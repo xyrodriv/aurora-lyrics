@@ -24,3 +24,15 @@ The separate API client SDK is downloaded during packaging and excluded from Git
 ## Release continuity
 
 The 1.11.0 baseline still checks the original public repository for updates. Keep that endpoint accessible to installed clients. A private repository cannot serve as the public update feed. The website is maintained separately.
+
+## Prepare a GitHub release
+
+1. On main, match the version in `manifest.json` to the first entry in `changelog.json`. Include a date, title and a summary or at least one feature, improvement or fix.
+2. Open [Actions → Create release](https://github.com/xyrodriv/aurora-lyrics/actions/workflows/release.yml). Select **Run workflow** on **main**.
+3. Choose **stable** or **beta**. For beta, enter a positive beta number, starting at 1. For example, version 1.12.0 and beta number 2 produce `v1.12.0-beta.2`. Beta affects the GitHub prerelease flag, tag, notes and ZIP name. The extension keeps its numeric Chrome version and uses the same build as stable for that commit.
+4. Open the draft from the run summary or [Releases](https://github.com/xyrodriv/aurora-lyrics/releases). Verify the target commit, notes and both attachments. Download both files together and run `sha256sum -c SHA256SUMS.txt` on Linux or compare `Get-FileHash .\aurora-lyrics-1.12.0.zip` on Windows with the checksum. Substitute your ZIP name.
+5. Publish manually when ready. Chrome Web Store submission, the website and Discord are separate.
+
+Only manual runs on main can create drafts. Existing drafts, releases and tags are never replaced. If a draft upload was interrupted, inspect the draft before removing an incomplete one and rerunning. Use a new version or beta number for an already published release.
+
+For a local preview, run `npm run build` and then `python scripts/prepare_release.py stable build/preview` with Python 3.10 or newer. Choose a fresh output directory each time. This generates the notes, ZIP and checksum locally without contacting GitHub.
