@@ -7219,8 +7219,8 @@
      all mean "show nothing" — never a broken or empty card. */
   const UPDATE_STORAGE_KEY = "ytmod_update_state";
   const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-  const UPDATE_REMOTE_URL = "https://raw.githubusercontent.com/xyrodriv/Aurora-Lyrics-/main/changelog.json";
-  const UPDATE_REPO_URL = "https://github.com/xyrodriv/Aurora-Lyrics-";
+  const UPDATE_REMOTE_URL = "https://raw.githubusercontent.com/xyrodriv/aurora-lyrics/main/changelog.json";
+  const UPDATE_REPO_URL = "https://github.com/xyrodriv/aurora-lyrics";
   const UPDATE_FETCH_TIMEOUT_MS = 6000;
 
   // Persistent top-bar banner (the "waiting for update" notice). Separate from

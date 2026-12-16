@@ -129,7 +129,7 @@ const AVAILABLE = [
     disclaimer: "Not affiliated with Spicy Lyrics · Unofficial",
     version: "0.2.0",
     lastUpdated: "2026-10-07",
-    github: "https://github.com/xyrodriv/Aurora-Lyrics-",
+    github: "https://github.com/xyrodriv/aurora-lyrics",
     jsUrl: chrome.runtime.getURL("src/extensions/aurora-lyrics.js"),
     settings: [
       // Lyric size ceiling is 600%. Default back to 130% —
