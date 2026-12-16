@@ -1,14 +1,36 @@
 # Aurora Lyrics Privacy Policy
 
-**Last updated:** 14 December 2026
+**Last updated:** 16 December 2026
 
 Aurora Lyrics is a browser extension for YouTube Music. This document explains what it does with your information.
 
-**The short version:** the extension requires no account and runs no analytics. The website uses Cloudflare analytics as described under [This website](#this-website). Aurora Lyrics reads a small public announcement feed, sends the current track's metadata to lyric services, uses the Spicy Lyrics SDK for community lyrics, and sends one view report when an Aurora Community sync starts. The SDK's verification frame is remote and performs a Cloudflare Turnstile human check; that is described under [What is transmitted, and to whom](#what-is-transmitted-and-to-whom). Makers may optionally sign in on the website with Discord to customise their public profile; that sign-in is described under [This website](#this-website). The optional community-offset feature shares a timing value and an optional display name; it is described under [Community offsets](#community-offsets).
+The extension requires no account and runs no analytics. It uses information about the current track to find lyrics and animated covers. [Animated Artwork](#animated-artwork) is on by default. You can turn it off in Add-ons.
+
+The [website](#this-website) uses Cloudflare Web Analytics. Makers can sign in with Discord to edit their public profiles.
 
 ## What we collect
 
-The extension runs no analytics and requires no account. The optional community-offset feature can store a display name you type and a random owner token on your device; no Aurora account is created. Aurora Lyrics has no crash reporting and no user accounts. The announcement relay stores only the announcement text you see in the app; it does not receive anything about you. Aurora Community lyric lookups send the current YouTube video ID and nothing else about you. Spicy Lyrics lookups send the track metadata described below and use the Spicy SDK's verification frame. When an Aurora Community-synced track starts playing, the extension sends one report containing that upload's id so its public profile can count the view. There is no account, install id, or other track metadata in that report.
+Aurora Lyrics sends the current YouTube video ID to Aurora Community to find lyrics. Other providers may need the title, artist, album and duration. The Spicy Lyrics SDK also checks that a person is using the lyrics feature, as described under [What is transmitted, and to whom](#what-is-transmitted-and-to-whom).
+
+When a community sync starts playing, the extension sends its upload ID to Aurora Community to count a view. This report contains no account, installation ID or other track metadata.
+
+## Animated Artwork
+
+On a fresh install, Animated Artwork is on by default. To stop these lookups, open **Aurora Lyrics → Add-ons → Animated Artwork** and turn it off.
+
+When Aurora needs to find an animated cover, it sends the artist and album to `artwork.m8tec.top`. If no match is found and the release name matches the song title, Aurora may send the artist and song title to Apple's iTunes Search API at `itunes.apple.com` to find the album. It can then try the artwork search again with that album name.
+
+When a cover is available, your browser requests the video playlist and clips from the media hosts listed in the artwork response and playlist. Those hosts and the search services receive your IP address with each request.
+
+Aurora saves the artist, album, lookup time and result (an artwork URL or an empty result) in YouTube Music's local storage. It reuses matches for up to 30 days and misses for up to 7 days. Older entries can remain until replaced or cleared. Turning the add-on off leaves the cache in place. Clearing site data for `music.youtube.com` removes it along with other settings and data saved by that site.
+
+## Problem reports
+
+Aurora does not automatically send crash reports. When you submit a problem report, the extension sends the add-on name and ID, extension version, selected issues, any message you wrote, a report ID and the time to Aurora Community.
+
+On the website, choosing **Report in Discord** on an error page sends the diagnostic details shown there to Aurora Community and opens the Discord invite. The report includes the error and reference codes, action, page URL, time, browser information, language, window size and API address. **Copy diagnostics** only copies the information to your clipboard.
+
+Aurora Community stores submitted reports with a hash of your IP address to limit abuse and forwards the reports to a Discord channel for review. Check links and messages for personal information or sign-in details before sending them.
 
 ## Community uploads
 
@@ -33,7 +55,6 @@ Aurora Lyrics stores data locally with `chrome.storage.local` and with the YouTu
 `chrome.storage.local` holds:
 
 - Your add-on settings and preferences, including YouTube Music player preferences.
-- Which announcements you have seen or dismissed.
 - A cache of fetched lyrics, so tracks you have already played do not need to be looked up again.
 - Any TTML lyric files you import, saved per track.
 - The public display name, Discord avatar, and public profile URL of a signed-in maker, so the offset form can show who is posting and link to their profile. The avatar is not uploaded with the offset.
@@ -45,20 +66,15 @@ The YouTube Music page's localStorage holds:
 - The owner token for an offset you posted, so Undo works after a reload.
 - Per-video offset values and fullscreen layout/rating choices.
 - Plain-text song notes you save for a track.
+- [Animated Artwork](#animated-artwork) search results and lookup times.
 
 The Spicy SDK frame's own localStorage keeps its six-hour verification pass, so the human check is not repeated for every song. The pass is scoped to the Spicy frame's origin and the current browser/network; Aurora does not read it. The frame deletes an expired pass the next time it loads, and clearing that site's data removes it immediately; Spicy's [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk) explains the pass and its lifetime. Cloudflare Turnstile may also store and read its own data in the frame under [Cloudflare's Turnstile privacy policy](https://www.cloudflare.com/turnstile-privacy-policy/).
 
-This data stays on your device. Only the posted community offset and its optional display name are sent to the community API; if you are signed in as a maker, only the display name is posted with an offset. Uninstalling the extension removes the extension's local data; site data can be cleared from the browser's site settings.
+When you undo a shared offset, the extension sends its owner token to Aurora Community to verify that you posted it. Uninstalling the extension removes its extension storage. Data saved by websites can remain until you clear it in your browser's site settings.
 
 ## What is transmitted, and to whom
 
-To find lyrics for the track you are playing, Aurora Lyrics sends the track's metadata (title, artist, album, and duration) to third-party lyric and metadata services. This is necessary: a lyric service cannot return lyrics without being told which song you want.
-
-Aurora's own lyric requests contain only track metadata. No account, no identifiers, no browsing history; they contain only what is needed to identify the song. They do come from your browser, so the service answering one sees your IP address, the same way it would for any page you opened. The Spicy Lyrics SDK also performs a verification check, described below, which processes the IP address and technical details of your browser and connection.
-
-Aurora Lyrics also reads a small public announcement feed. That is a plain GET for a JSON file: no track metadata, no account, and no identifier. The feed server sees your IP address, like any other request.
-
-The services contacted are:
+Your browser sends requests to the following services as you use the features described here. Each service can see your IP address when it receives a request from your browser.
 
 | Service | Purpose |
 | --- | --- |
@@ -67,26 +83,28 @@ The services contacted are:
 | Cloudflare Turnstile | Human-check challenge inside the Spicy SDK frame |
 | `unison.boidu.dev` | Synced lyrics |
 | `lrclib.net` | Synced lyrics |
-| `api.aurora-lyrics.com` | Aurora Community TTML, offsets, profiles, uploads and view counts |
-| `discord.com` | Optional Discord sign-in for maker profiles |
+| `api.aurora-lyrics.com` | Aurora Community TTML, offsets, profiles, uploads, lyric requests, reports and view counts |
+| `artwork.m8tec.top` | Animated cover search by artist and album |
+| `itunes.apple.com` | Album lookup by artist and song title when the artwork search needs a fallback |
+| Artwork media hosts | Playlists and video clips for animated covers |
+| `discord.com` | Optional maker sign-in and delivery of submitted reports by Aurora Community |
 | `cdn.discordapp.com` | Community uploader and maker avatars |
 | `raw.githubusercontent.com` | Update check (release notes only) |
-| `site-ecb11ddf30644a24b5d9f12c57480dbd.freebuff.page` | Announcements (read-only) |
 
 The Spicy Lyrics SDK is run by Spicy Lyrics. Its verification frame receives your IP address and technical details of your browser and connection, and passes them to Cloudflare Turnstile to check that a person is using the lyrics feature. The SDK keeps the short-lived session in page memory and hands it to its frame; Aurora does not store it. Spicy's [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk) explains what Spicy and Cloudflare process, why, and your rights, and applies to this SDK/Turnstile check. The SDK JavaScript is bundled inside Aurora Lyrics; its verification frame and session endpoint are remote.
 
-The lyrics and metadata services are independent third parties with their own privacy policies. Aurora Lyrics does not control them and is not responsible for their practices. The announcement relay is operated for Aurora Lyrics and stores only the announcement text; it receives nothing about you. The Aurora Community API is also operated for Aurora Lyrics; it serves community syncs keyed by YouTube video ID, builds public maker profiles, and records aggregate view counts. The view report contains the upload id and no account, install identifier, or other track metadata; like any request it carries an IP address. The count is an aggregate view total, not a unique-listener or profile-visit metric. Community credits may load an uploader's Discord avatar from `cdn.discordapp.com`; that image request goes to Discord and carries your IP address, like any other image request.
+The lyrics and artwork services have their own privacy policies. Aurora Community counts plays of each sync, not unique listeners. When community credits display a Discord avatar, your browser requests that image from Discord.
 
-The update check requests a release-notes file and nothing else; it carries no track metadata. The announcement feed is also read-only and carries nothing about you. The lyrics typeface ships inside the extension; no stylesheet is fetched from a third party for it.
+The extension checks GitHub for release notes without sending track metadata. It includes the lyrics typeface in the extension package.
 
 ## Data handled by the extension
 
 For Chrome Web Store disclosure, the extension handles these categories:
 
-- **Website content:** the video id, title, artist, album, and duration of the track playing on YouTube Music. They are read from the page and sent only to the lyric and metadata services listed above to find the track's lyrics.
-- **Personally identifiable information, only if you choose to provide it:** a signed-in maker's public display name, avatar, and profile URL are stored locally for the offset form. A community-offset display name is optional and is sent publicly only when you post an offset.
-- **User activity, limited to one anonymous view report:** when a community-synced track starts, the extension sends that upload's id so its aggregate view count can be updated. It contains no account, install id, or browsing history.
-- **Local-only data:** settings, player preferences, announcements, lyric cache, imported TTML, song notes, offsets, fullscreen choices, and owner tokens. These stay on your device.
+- **Website content** includes the video ID, title, artist, album and duration read from YouTube Music. Aurora uses these details to find lyrics and artwork, match offsets and handle lyric requests.
+- **Profile details** include a signed-in maker's public display name, avatar and profile URL. The extension saves these locally for the offset form. A display name is optional when posting an offset.
+- **Activity and submissions** include sync view counts, lyric requests, shared offsets and problem reports as described above.
+- **Local storage** includes add-on settings, player preferences, cached lyrics and artwork results, imported TTML files, song notes and fullscreen choices.
 
 The Spicy Lyrics SDK's verification frame also processes your IP address and
 technical details of your browser and connection, and passes them to Cloudflare
@@ -100,6 +118,8 @@ history data is collected.
 Public pages use [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/) to measure visits, referring sites and page performance without analytics cookies. The site excludes community profile pages, submission pages, error pages and embedded lyric previews from this beacon.
 
 When you click a Chrome Web Store install link, the website sends a separate request to our Cloudflare Worker. We count clicks using Cloudflare Workers Logs. The site logs the event name and button placement. Automatic request logging is disabled. A click does not tell us whether you installed the extension.
+
+For details about sending diagnostics from a website error page, see [Problem reports](#problem-reports).
 
 The homepage demo requests public lyrics from Aurora Community and cover art from YouTube. Choosing sound loads the YouTube player, which may use cookies.
 
@@ -132,18 +152,18 @@ request is never made.
 
 - No analytics or tracking pixels in the extension.
 - No advertising.
-- No selling or sharing of data.
+- No sale of personal information.
 - No reading of your browsing history, bookmarks, or other tabs.
 - No access to any site other than `music.youtube.com`, the Aurora Lyrics website for the optional maker identity handoff, and the services listed above.
 
 ## Permissions, and why each is needed
 
-- **`storage`:** saves your settings, player preferences, lyric cache, imported TTML, which announcements you have seen or dismissed, and maker identity locally on your device.
+- **`storage`:** saves your settings, player preferences, lyric cache, imported TTML, and maker identity locally on your device.
 - **Host permissions:** allow the extension to request lyrics and track metadata from the services listed above, and to run on YouTube Music.
 
 ## Limited Use
 
-Aurora Lyrics uses the information it accesses only to provide its single purpose: synced lyrics. It does not sell that information, use it for advertising, or share it outside the services and purposes described in this policy, except where the law requires it. The Spicy SDK's verification frame processes the IP address and technical details described above for its human check under the [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk). This use follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
+Aurora Lyrics uses track information to display synced lyrics and related player features, including animated covers. It does not sell that information, use it for advertising, or share it outside the services and purposes described in this policy, except where the law requires it. The Spicy SDK's verification frame processes the IP address and technical details described above for its human check under the [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk). This use follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
 ## Children
 
