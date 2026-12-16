@@ -1,98 +1,61 @@
-name: Bug report
-description: Something in the extension or the site is broken, wrong or stuck.
-title: "[bug] "
+name: Report a bug
+description: Something went wrong in Aurora Lyrics or on the website.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        If the lyrics for a track are missing, wrong or out of time, that usually comes from the lyric source rather than the extension — say so below and include the track.
+        Give your report a short title like **Lyrics freeze when I skip a song**. A few sentences below are enough. You can skip anything you're unsure about.
 
-        Loading the build from a folder rather than the store? Please try the current release first.
+        **Looking for lyrics for one song?** Try **Request lyrics** or **Request word-by-word** in YouTube Music if available. If the button itself is broken, you're in the right place.
+
   - type: textarea
-    id: what-happens
+    id: what-happened
     attributes:
-      label: What happens
-      description: What you see, and when it starts. A screenshot pasted straight into this box is fine.
+      label: What went wrong?
+      description: Tell us what you did, what you saw and what you expected. You can paste a screenshot here after hiding personal details.
+      placeholder: |
+        I opened Stage Mode and skipped to the next song.
+        The new song started, but the lyrics stayed on the last line of the old song.
+        It happens every time I skip a track.
     validations:
       required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: What you expected instead
-    validations:
-      required: true
+
   - type: dropdown
-    id: part
+    id: area
     attributes:
-      label: Where is it
+      label: Where did it happen?
       options:
-        - Lyrics panel (words, timing, translation)
-        - Fullscreen lyrics
-        - Aurora Bloom backdrop or artwork tinting
-        - Next Up
-        - Song notes
-        - Sleep timer
-        - Picture-in-picture lyrics
-        - A snippet (centered home, arrow keys, NPV panel, track toast)
-        - Settings or the add-ons panel
-        - The website
-        - Not sure
-    validations:
-      required: true
+        - Lyrics tab or timing
+        - Fullscreen or Stage Mode
+        - Playback or switching between Song and Video
+        - Backgrounds or album artwork
+        - Add-ons, settings or the extension popup
+        - Website, profiles or submissions
+        - Somewhere else or not sure
+
   - type: input
-    id: track
+    id: link
     attributes:
-      label: Track
-      description: Song and artist, when it happens on one track in particular.
-      placeholder: Song name — Artist
-  - type: dropdown
-    id: repeatable
-    attributes:
-      label: Does reloading the YouTube Music tab fix it?
-      options:
-        - "No, it comes back"
-        - "Yes, until the next reload"
-        - "Not tried"
-    validations:
-      required: true
+      label: Which song or page?
+      description: A song title and artist are enough. You can also paste a public song or profile link. Please leave out sign-in links and private playlists.
+      placeholder: SNAKE EYES by Aries
+
   - type: input
-    id: version
+    id: setup
     attributes:
-      label: Extension version
-      description: Shown on the Aurora Lyrics card in `chrome://extensions`.
-      placeholder: 0.7.5
-    validations:
-      required: true
+      label: What browser and device are you using?
+      description: If you know the extension version, include it too. In Chrome, open Extensions → Manage extensions and find Aurora Lyrics.
+      placeholder: Chrome on Windows 11, Aurora Lyrics 1.11.0
+
   - type: input
-    id: chrome
+    id: reference
     attributes:
-      label: Chrome version
-      description: First line of `chrome://version`, or Help → About Google Chrome.
-      placeholder: 141.0.7390.55
-    validations:
-      required: true
-  - type: dropdown
-    id: other-extensions
+      label: Did you see an error code or reference?
+      description: If an Aurora error page showed a reference, copy just that code here. No logs needed.
+      placeholder: Error 503, reference 1234abcd5678ef90
+
+  - type: markdown
     attributes:
-      label: Another extension that changes YouTube Music is enabled
-      description: Other lyric or theme extensions can fight over the same elements.
-      options:
-        - "No"
-        - "Yes — named below"
-        - "Not sure"
-    validations:
-      required: true
-  - type: textarea
-    id: console
-    attributes:
-      label: Console output
-      description: Only if something is throwing. On the YouTube Music tab press Ctrl+Shift+J (Cmd+Option+J on a Mac), open the panel again, and paste what turned red.
-      render: shell
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Before posting
-      options:
-        - label: I searched the open issues for the same problem.
-        - label: I am on the latest version from the Chrome Web Store.
+      value: |
+        **Before you post**, check that screenshots and links don't reveal your email, account details or login codes. [Report security issues privately](https://github.com/xyrodriv/aurora-lyrics/blob/main/SECURITY.md).
