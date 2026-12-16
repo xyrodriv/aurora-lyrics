@@ -1,0 +1,915 @@
+  /* ===================== renderer state ===================== */
+
+  let modelLines = [];
+  let lineElements = [];
+  let lastRendererContent = null;
+  const pendingAnimationLines = new Set();
+  let tabEl = null;
+  // The node the SYNCED tab was inserted into, captured at mount time. Comparing
+  // against this is an O(1) liveness check that stays correct even if YTM nests
+  // its tabs one level deeper than the element `findTabBar()` returns.
+  let tabMountParent = null;
+  let tabBar = null;
+  let panelEl = null;
+  let panelHost = null;
+  let fontLinkEl = null;
+  let panelVisible = false;
+  let lyricsTabObserver = null;
+  /* ---- external host (NPV dock) ----
+     The Now Playing snippet can claim the live panel and dock it inside its own
+     rail. Same idea as fullscreen: park the tab-driven visibility state, force
+     the render loop on, and stop mountPanel() from reclaiming the node. */
+  let externalHostActive = false;
+  let externalHostSavedVisible = null;
+  /* ---- fullscreen (video left, lyrics right) ----
+     Deliberately minimal: only one flag plus the DOM restore points needed to
+     put YTM's real <video> and our live lyrics panel back where they came from. */
+  let fsActive = false;
+  // Tab-driven panel state, parked while fullscreen owns the panel. Fullscreen
+  // forces panelVisible on (the render loop gates on it) but must put the tab
+  // state back on exit, or leaving fullscreen while another tab is active
+  // strands the panel on screen. null = nothing parked.
+  let fsSavedPanelVisible = null;
+  let fsOverlay = null;
+  // <html> inline overflow parked while in-page fullscreen locks page scrolling;
+  // null = not locked. Restored verbatim on exit rather than cleared.
+  let fsSavedHtmlOverflow = null;
+  // True only when THIS overlay asked for native fullscreen. The fullscreenchange
+  // watcher must not mistake the user's own F11 for ours.
+  let fsNativeRequested = false;
+  // In-page fullscreen entrance/exit animations, so a second toggle can cancel
+  // the first instead of stacking two opacity animations on one element.
+  let fsEnterAnimation = null;
+  let fsExitAnimation = null;
+  let fsMediaHost = null;
+  let fsLyricsHost = null;
+  let fsSavedVideo = null; // { node, parent, next }
+  let fsVideoModeSwapTimer = 0; // setTimeout handle for the in-flight backdrop swap
+  // True while the OLD cover card is deliberately kept on screen across a
+  // cover -> music-video swap, so the cut has something to cut FROM. Cleared the moment the video is revealed, so the 2s reconcile
+  // can resume tearing stray cards down.
+  let fsHoldCoverCard = false;
+  // ---- track-change media dissolve ----------------------
+  // ONE opacity value on the media host drives every transition: fade out on the
+  // track change, fade back in when the incoming media can paint. Deliberately
+  // sequential (out -> in), not a crossfade, so it works identically for
+  // cover->cover, cover->MV, MV->cover and MV->MV (where there is no swap at
+  // all — the same <video> is reused).
+  let fsMediaFadingOut = false;
+  let fsMediaFadeOutAt = 0;
+  let fsMediaFadeTimer = 0;
+  // Hard ceiling on how long the media may stay dissolved. Whatever the incoming
+  // media does (no artwork URL, a broken image, a stalled stream), the pane comes
+  // back — a dark pane is worse than a late one.
+  let fsMediaFadeSafetyTimer = 0;
+  // Which track the dissolve was last started for, plus when. Dedupes the two
+  // signals that can both report the same skip (see fsMaybeFadeForTrackChange).
+  let fsFadeTrackId = "";
+  let fsFadeAt = 0;
+  // When findPlayerVideo() first reported videoWidth 0 while a video was still
+  // attached. Debounces "the source is reloading" against "this is an audio
+  // track" (musicVideoType is NOT available on this build — probe confirmed).
+  let fsVideoZeroSince = 0;
+  // True while the CHROME (credit + transport + scrubber) is dissolved for a
+  // cover <-> MV mode change. MV -> MV never sets it, so those skips leave the
+  // chrome completely still.
+  let fsChromeFading = false;
+  // Backstop watchdog handle: force-restores the chrome if a mode-change fade is
+  // ever left stranded (see fsChromeFadeOut). Cleared by fsChromeFadeIn and on
+  // fullscreen exit.
+  let fsChromeFadeHealTimer = 0;
+  // Timestamp of the last fsChromeFadeOut, so fsChromeFadeIn can enforce a minimum
+  // visible hold (see FS_CHROME_FADE_MIN_MS). Without it an MV -> MV-style instant
+  // media-ready wipes the chrome-out class the same tick it was added and the
+  // dissolve is never seen.
+  let fsChromeFadeOutAt = 0;
+  // Deferred restore handle for the minimum-hold above; cleared on fullscreen exit.
+  let fsChromeFadeHoldTimer = 0;
+  let fsSavedPanel = null; // { parent, next }
+  let fsLayoutMode = "side";
+  // True once applyFullscreenLayout has painted a mode on this overlay. The
+  // side layout has no mode class of its own, so this lets the reverse handoff
+  // tell a real side composition apart from the very first paint on entry.
+  let fsLayoutApplied = false;
+  // Media host geometry transition used only while leaving Video Background.
+  // Cover-art side: which side the ARTWORK takes in the
+  // cover-art side layout. "right" is the composition the overlay shipped
+  // with (art left, words right); "left" mirrors it. Cover art only — the
+  // hover button that sets it is not built for music videos.
+  let fsCoverSide = "right";
+  let fsCoverSwitch = null; // { ui, btn } inside fsMediaHost
+  let fsArtLikeButton = null; // thumbs-up on the artwork hover surface (cover art only)
+  // ---- Hits fullscreen layout ---------------------------
+  // Built once per entry in 08. fsHits is the header model (root plus the
+  // nodes that change); the header's measured height is what positions the
+  // lyrics column beneath it.
+  let fsHits = null;
+  let fsHitsRO = null;
+  let fsHitsTrackKey = "";
+  let fsHitsMetaKey = "";
+  // Layout handoff (cover art): the artwork is carried between the Hits
+  // thumbnail and the side cover by a fixed flying card. Null when idle.
+  let fsHitsArtFly = null;
+  let fsHitsArtFlyTimer = 0;
+  // The Video Background switch still gets a transform-only handoff (see 07),
+  // so its geometry snaps once and this animation carries the visual move.
+  let fsCoverFlipTimer = 0; // drops the flip transition helper class
+  let fsCoverShadeTimer = 0; // drops the shade's longer dissolve helper class
+  let fsCoverShadeSideTimer = 0; // moves the shade to its new side once it is invisible
+  let fsControls = null;
+  let fsLayoutSelect = null;
+  let fsOptionsButton = null;
+  let fsLyricsToggle = null;
+  let fsLyricsHidden = false;
+  let fsLyricsGapDimmed = false;
+  let fsLyricsIntroDimmed = false;
+  let fsLyricsFinalDimmed = false;
+  let fsPlayerControls = null;
+  let fsPlayerPlayButton = null;
+  // Shuffle / Repeat chip buttons. They are TOGGLES and hold no state of their
+  // own — refreshFullscreenPlayerState() reads YTM's real buttons each tick and
+  // mirrors the result onto these.
+  let fsPlayerShuffleButton = null;
+  let fsPlayerRepeatButton = null;
+  let fsPlayerLikeButton = null;   // fullscreen "like" button (clones YTM's own icon)
+  let fsPlayerDislikeButton = null; // fullscreen "dislike" button (clones YTM's own icon)
+  let fsPlayerVolumeRange = null; // the custom <div> track (replaces native range input)
+  let fsPlayerVolumeValue = 100;   // 0-100 display volume (0 = actual minimum, 4%)
+  let fsPlayerVolumeActual = null; // last actual percent written/read, avoids round-trip snapping
+  let fsPlayerSeekRange = null;
+  let fsTimeCurrent = null;
+  let fsTimeTotal = null;
+  let fsScrubTip = null; // time bubble above the seek thumb while dragging
+  let fsVolumeTip = null; // percent bubble above the volume thumb while dragging
+  let fsPlayerStateTimer = 0;
+  let fsBgImg = null; // cover-art layer used when fullscreen has no live video
+  let fsArtImg = null; // sharp cover-art card in fsMediaHost (no-video tracks)
+  let fsBgRefresh = null; // interval id for tracking track changes during fs
+  // Kawarp WebGL backdrop for song fullscreen (handed off from the Dynamic add-on).
+  let fsKawarpCanvas = null;
+  let fsKawarp = null;
+  let fsKawarpModulePromise = null;
+  let fsKawarpArtUrl = ""; // artwork currently loaded into the Kawarp instance
+  let fsKawarpVideoEl = null; // live <video> currently feeding the Kawarp instance
+  let fsKawarpVideoIsArt = false; // ...and it is the Animated Artwork loop, not the MV
+  let fsKawarpSeq = 0; // guards async module/loadImage races
+  let fsKawarpActive = false;
+  // Music videos push a full frame of motion through the warp; even a little
+  // displacement reads as smearing, so the shader runs with warp off for them.
+  let fsKawarpSoftWarp = false;
+  const FS_KAWARP_VIDEO_WARP = 0;
+  let fsKawarpResizeObserver = null;
+  let fsLyricsShade = null;
+  let fsLyricsShadeTimer = 0;
+  let fsLyricsShadeLevel = 0;
+  let fsLyricsShadeTarget = 0;
+  let fsLyricsShadeLastSampleAt = 0;
+  let fsLyricsShadeCanvas = null;
+  let fsLyricsShadeCtx = null;
+  let fsLyricsShadeCanvasTainted = false;
+  let fsLyricsShadeStream = null;
+  let fsLyricsShadeTrack = null;
+  let fsLyricsShadeCapture = null;
+  let fsLyricsShadeReader = null;
+  let fsLyricsShadeSampleInFlight = false;
+  // Bright-video controls scrim (QoL). The fullscreen controls
+  // are deliberately surface-less, so over a bright / near-white music video
+  // (especially once the lyrics — and their readability shade — are hidden)
+  // they wash out completely. This flag drives a dark scrim behind the chrome
+  // only while the sampled video brightness is high. Hysteresis lives in
+  // setFullscreenBrightVideo() so a video hovering at the threshold cannot
+  // strobe it.
+  let fsBrightVideo = false;
+  // "Artist Track" overlay title. Rendered in BOTH fullscreen variants; the
+  // no-video variant gets it larger (see the CSS and refreshFsTitle()).
+  let fsTitleEl = null;
+  // In-flight FLIP when the stage's title moves between its dock and the
+  // idle corner.
+  let fsTitleCornerAnim = null;
+  // Fullscreen "Next up" list (bottom-left). Its OWN element, separate from the
+  // next-up add-on's pill (which hides in fullscreen).
+  let fsNextUp = null;
+  // Long-title marquee state. fsTitleInner is the nowrap wrapper
+  // that gets the translateX animation; the shift is passed in via the
+  // --ym-sl-fs-title-shift CSS variable on the inner. fsTitleRO watches
+  // fsTitleEl for resize and re-measures (text width or container width
+  // can change with layout, font size, or track info).
+  let fsTitleInner = null;
+  let fsTitleRO = null;
+  // Stable credit nodes, built once and patched with plain text. The whole
+  // block gets the cover-art scroll/fade on a track change.
+  let fsTitleParts = null;
+  let fsTitleDeferWriters = false;
+  // Cover-card crossfade state. fsArtImgSeq invalidates stale onload handlers
+  // when src changes mid-decode — without it a slow second load could land
+  // AFTER a third src swap and "reveal" the wrong src.
+  let fsArtImgSeq = 0;
+  // Blurred ambient backdrop: a low-res duplicate of the live video, scaled
+  // up and CSS-blurred to fill the overlay behind the sharp video. Drawn at
+  // the video's own paint cadence so it never competes with the lyrics loop.
+  let fsBgCanvas = null;
+  let fsBgCtx = null;
+  let fsBgRaf = null;
+  let fsBgLastDrawAt = 0;
+  // The ambient layer is blurred beyond recognition, so 24fps and a very small
+  // backing store are visually close to 60fps while costing a fraction of the
+  // draw + upload work. asked for 60fps anyway - the canvas is
+  // only ever created for music videos, so this raises the MV backdrop refresh
+  // rate without touching cover-art tracks (they use the static blurred image
+  // or Kawarp, not this loop). The loop is driven by requestVideoFrameCallback,
+  // so it draws once per real video frame and cannot outrun the source.
+  const FS_BG_RENDER_FPS = 60;
+  const FS_BG_FRAME_INTERVAL_MS = 1000 / FS_BG_RENDER_FPS;
+  // NOTE: FS_BAND_GAP was removed with the measured band anchor.
+  // Chrome positions are fixed lengths in 05-styles.jsfrag now, so nothing needs
+  // the old 18px pane-to-title gap as a variable.
+  const FS_LYRICS_SHADE_SAMPLE_MS = 240;
+  // Shade sampling geometry. The sample covers the FULL lyric band: from the
+  // left edge of the shade/lyric region, bottom to top, through to the right
+  // edge. .ym-sl-fs-lyrics-shade is `left: 57%; right: 0; top: 0; bottom: 0`,
+  // and the lyric column sits inside that at `left: 61%; width: 39%`, so 57% is
+  // the true start of the area that gets darkened.
+  const FS_SHADE_SAMPLE_W = 48;
+  const FS_SHADE_SAMPLE_H = 32;
+  const FS_SHADE_REGION_LEFT = 0.57; // matches the shade element's left: 57%
+  // Fallback band used only when the video/overlay geometry is unavailable.
+  const FS_SHADE_SAMPLE_X = Math.floor(FS_SHADE_SAMPLE_W * FS_SHADE_REGION_LEFT);
+  const FS_SHADE_SAMPLE_SW = FS_SHADE_SAMPLE_W - FS_SHADE_SAMPLE_X;
+  const FS_IDLE_HIDE_MS = 2000; // no input for this long -> hide cursor + controls
+  const FS_LYRICS_GAP_DIM_MS = 3000; // only dim genuinely long lyric gaps
+  const FS_LYRICS_RESTORE_LEAD_MS = 850; // restore shortly before the next line
+  const FS_FINAL_LYRICS_HIDE_MS = 6000; // stale final lyric -> hide after 6s
+  // Fullscreen Hits lifts the Spicy active lyric line above the true centre so
+  // the eye does not have to drop to read along. AMLL has its own higher Hits
+  // anchor in 22-amll-integration because it reads lower in the column.
+  const FS_HITS_ALIGN_POSITION = 0.38;
+  let fsIdleTimer = 0; // setTimeout id for the idle countdown
+  let fsIdleHidden = false; // is the overlay currently in the idle state?
+  let fsPointerDown = false; // is a button held (i.e. actively dragging)?
+  let mountTabTimer = 0;
+  let raf = 0;
+  // Auto-scroll state. The spring glide's own state (the Spring instance, its
+  // goal, the frame timestamps) lives with the glide in 13-loading-scroll.
+  // `lastScrollTargetLine` is the line we are currently gliding toward, which is
+  // NOT always `lastActiveLine` — see the early-scroll block in animate().
+  let lastScrollTargetLine = -1;
+  // Set by any structural change that invalidates the scroll position: a new
+  // track, entering or leaving fullscreen, or switching the fullscreen layout.
+  // While set, the next placement snaps instead of gliding. See
+  // recentreActiveLine().
+  let pendingInstantScroll = false;
+  // While `performance.now() < recentreUntilMs`, animate() pins the camera to the
+  // active line EVERY frame, instantly. A one-shot placement is not enough for
+  // the fullscreen layout switch: that resizes the lyrics column with a CSS
+  // transition, so the geometry keeps moving for a few hundred ms and a single
+  // placement would be correct only for the first frame of it.
+  let recentreUntilMs = 0;
+  const RECENTRE_WINDOW_MS = 600;
+  let lastFrameTime = performance.now();
+  let lastActiveLine = -1;
+  // Whether the depth-blur pass last ran in Low mode. A mode switch changes what
+  // the pass writes (see 19-animation-modes), so it has to re-rank every line
+  // immediately instead of waiting for the next line boundary.
+  let lastDepthBlurLow = false;
+  // Last answer from the all-lines-sung check, so the class is only written
+  // when the answer changes instead of on every animation frame.
+  let lastAllLinesSung = null;
+  // Last offset-adjusted playhead. A large backwards step between frames is a
+  // seek or a repeat-one restart, handled by restartPlayheadScroll().
+  let lastLyricPositionMs = -1;
+  let manualScrollActive = false;
+  // After the user scrolls/keys away to browse lyrics, automatically return to
+  // the active line if they stop interacting this long.
+  const FS_JUMP_RETURN_MS = 8000;
+  let manualScrollReturnTimer = 0;
+  let jumpButton = null;
+  // File actions and status updates share these references with buildUI().
+  let deletePermanentButton = null;
+  let fileImportedNote = null;
+  let exportButton = null;          // exports an imported TTML, nothing else
+  let songCacheStatus = null;       // this-song cache line
+  let songCacheClearButton = null;  // "Clear cache for this song"
+  // { trackKey, track } queued by that button and released on the next track
+  // change, so a clear can never blank the lyrics of the song you are on.
+  let pendingSongCacheClear = null;
+  let wpObserver = null;
+  let lineScrollEl = null;
+  let linesRoot = null;
+  let scrollCandidateIndices = [];
+  // Loading-skeleton plumbing. `lyricsSkeletonToken` is bumped by every panel
+  // reset, which invalidates a skeleton paint still queued on rAF/`setTimeout`.
+  // Without it the placeholder can land AFTER the lyrics it stood in for: the
+  // paint is deferred on purpose (see showLyricsSkeleton), so a fast fetch wins
+  // the race and then gets clobbered a frame later.
+  let lyricsSkeletonToken = 0;
+  let lyricsSkeletonShown = false;
+  let currentTrackKey = "";
+  // Separate sequence for prefetch so an in-flight next-track lookup can never
+  // collide with or abort the current track's lyric request (which uses
+  // trackRequestSeq / activeTrackAbort).
+  let prefetchSeq = 0;
+  // Final, ready-to-render payload for the upcoming track. fetchLRCLyrics
+  // consumes it before running any source, so a prefetched hit paints without
+  // another network round-trip. Bounded in 15-prefetch-search.
+  let prefetchedLyrics = new Map();
+  // Per-track offset slots: one for music-video playback, one for the regular
+  // (audio) song. See setVideoOffsetMs / loadVideoOffsetForTrack.
+  let offsetVideoMs = 0;
+  let offsetSongMs = 0;
+  let activeOffsetMode = "video";   // which slot is applied to playback (auto by hasMusicVideo)
+  let editingOffsetMode = "video";  // which slot the on-screen control edits / displays
+  let lastOffsetModeCheckAt = 0;
+
+  /* ---- Community-shared offsets ---------------------------------------------
+     `communityOffsetData` holds the public offsets the server returned for the
+     track's video id, keyed by slot. Community offsets are music-video only, so
+     only the video slot is ever shown or applied; `song` mirrors the response
+     and nothing reads it. A fetch happens once per track. The shared value is
+     applied on load; any slider edit after that is a local, session-only
+     override. The owner token is kept in localStorage by 12-track-offset-sync,
+     never in this object, and is only used for the Undo request. */
+  let communityOffsetStatus = null;
+  let communityOffsetName = null;
+  let communityOffsetAccount = null;
+  let communityOffsetAccountAvatar = null;
+  let communityOffsetAccountName = null;
+  let communityOffsetIdentity = null;
+  let communityOffsetIdentityListenerAttached = false;
+  let communityOffsetPostButton = null;
+  let communityOffsetUndoButton = null;
+  let communityOffsetReportButton = null;
+  let communityOffsetTrackKey = "";
+  let communityOffsetData = { video: null, song: null };
+  let communityOffsetManual = false;
+  let communityOffsetLoading = false;
+  let communityOffsetLoadError = false;
+  let communityOffsetBusy = false;
+  let communityOffsetRequestSeq = 0;
+  let communityOffsetNotice = "";
+  let communityOffsetNoticeError = false;
+  let communityOffsetErrorInfo = null;
+  let communityOffsetError = null;
+  let communityOffsetErrorCode = null;
+  let communityOffsetErrorMessage = null;
+  let communityOffsetErrorTitle = null;
+  let communityOffsetErrorRef = null;
+  let communityOffsetErrorCopy = null;
+  let communityOffsetErrorRetry = null;
+  // The ref whose error card is currently painted. The copy pill's "Copied"
+  // feedback survives ordinary re-renders; only a new failure or a hidden card
+  // resets it (see renderCommunityOffsetUI).
+  let communityOffsetErrorRenderedRef = "";
+  const communityOffsetReported = new Set();
+
+  let manualLyricsTrackKey = "";
+  let manualLyricsIsPermanent = false;
+  let fileImportRequestSeq = 0;
+  // Set by the ALRC codec when a file is rejected, so the File tab can show the
+  // parser's line-numbered reason instead of a generic failure.
+  let lastLyricsFileError = "";
+  let importedLyricsFormat = "";
+  let currentLyricsIsTTML = false;
+  // Raw TTML is retained only for lyrics the user imported, because those are
+  // the only lyrics the File tab may export. Auto-fetched lyrics never populate
+  // this value. See canExportTTML / exportTTMLFile.
+  let importedTTMLXml = "";
+  let currentTTMLSource = "none";
+  // "Delete saved" should only act on the stored file currently on screen.
+  let currentLyricsFromSavedFile = false;
+  // True when the currently displayed lyrics are plain (unsynced) text loaded
+  // from an LRCLIB result that had no synced lyrics. Static lines render fully
+  // filled and never auto-scroll — see loadLRCLyrics / makeWord.
+  let staticLyricsActive = false;
+  // For static (unsynced) lyrics: when the user manually scrolls, auto-scroll is
+  // paused and a "Auto scroll" popup is shown to resume it.
+  let autoScrollUserPaused = false;
+  let lastObservedTrackKey = "";
+  let lastObservedPositionMs = null;
+  let currentSongwriters = [];
+  // Lyricsfile (LRCLIB) metadata for the current set. Kept separate from
+  // songwriters: metadata.artist is the performing artist, not the writers, so
+  // it must not feed the "Written by" line or the fullscreen byline.
+  let currentLyricsfileArtist = "";
+  // True only when the visible lines came from an LRCLIB Lyricsfile with real
+  // per-word timings. Drives the quality notice at the top of the lyrics.
+  let currentWordSyncQualityWarning = false;
+  // Top-of-panel notice for that warning (built in 06-panel-ui). It runs once
+  // per track: five seconds of countdown, then a fade. The key keeps renderer
+  // rebuilds from restarting it while still allowing a new track to show it.
+  let wordSyncQualityNoticeEl = null;
+  let wordSyncQualityNoticeShownFor = "";
+  let wordSyncQualityNoticeFadeTimer = 0;
+  let wordSyncQualityNoticeHideTimer = 0;
+  // Fullscreen writers belong to the track that was on screen when they were
+  // painted. Keep their source array and track boundary separate from the
+  // attribution state so a skip can hide the old names without wiping data the
+  // incoming lyrics fetch is about to use.
+  let fsFullscreenWritersTrackKey = "";
+  let fsFullscreenWritersSourceRef = null;
+  let fsFullscreenWritersStaleRef = null;
+  // Attribution for the currently loaded lyrics. `currentProvider` is a display
+  // name ("Spicy Lyrics", "Apple Music", ...) and is set for EVERY API source.
+  // `currentUploader` / `currentMaker` are the credited people and are only ever
+  // non-null for a community sync (Spicy Lyrics or Aurora Community). Shape
+  // mirrors the API's Body.UploadAttribution.{Uploader,Maker}:
+  //   { id, username, avatar, hasProfileBanner, url }
+  let currentUploader = null;
+  let currentMaker = null;
+  let currentProvider = "";
+  // Community sync identity for play-view reporting. Only Aurora Community
+  // results carry an upload id; Spicy/LRCLIB loads leave this empty and never
+  // report a view. Test rows are excluded as well.
+  let currentCommunityUploadId = "";
+  let currentCommunityUploadTest = false;
+  // Match the API's per-upload UTC hour bucket even across Song/Video toggles.
+  const communityViewHours = new Map();
+  let communityViewSentFor = "";
+  // Ad break. YouTube Music plays ads through the SAME #movie_player element as
+  // the song, so during an ad the lyric clock is reading the ad's position. The
+  // panel covers itself with a notice instead of showing out-of-sync lyrics.
+  // The real track's lookup keeps running behind that notice, so the source
+  // line stays live and can report what answered (or that nothing did).
+  let adBreakActive = false;
+  let adBreakOverlayEl = null;
+  let adBreakTitleEl = null;
+  let adBreakSubEl = null;
+  let adBreakSourceEl = null;
+  // idle | loading | found | none, for the track identified by adBreakLyricsKey.
+  let adBreakLyricsState = "idle";
+  let adBreakLyricsProvider = "";
+  let adBreakLyricsKey = "";
+  // Credits carried by the *next* loadTTML call. Set immediately before an
+  // external load so loadTTML (which is also used for imports and cached TTML)
+  // can attach them without changing its signature for every caller.
+  let pendingSpicyCredits = null;
+  let cachedFirstRealLyricStartMs = Infinity;
+  let cachedLastRealLyricEndMs = 0;
+  let trackRequestSeq = 0;
+  let activeTrackAbort = null;
+  const lrclibCache = new Map();
+  let adaptiveLayoutLastAt = 0;
+  // Defaults track the Synced Lyrics settings popup so a fresh install (and the
+  // host's "Reset to defaults" button) open at the preferred look: big lyrics,
+  // pushed up, full-strength background vocals, adaptive spacing
+  // on. The popup schema in src/content/content.js mirrors these values; if you
+  // change one, change both.
+  // Animation intensity is fixed at the shipped defaults now that the hidden
+  // developer sliders are gone. Scale and glow run at upstream parity; the
+  // vertical rise keeps its extra 1.25x travel.
+  const ANIMATION_INTENSITY = 1.0;
+  const SYLLABLE_ANIMATION_INTENSITY = 1.0;
+  const VERTICAL_ANIMATION_INTENSITY = 1.25;
+  // Fullscreen's MV backdrop is no longer adjustable: the hidden dev slider in
+  // Aurora Bloom was removed, so this is the shipped value.
+  const BACKDROP_BRIGHTNESS = 1.15;
+  // Background-vocal lines are always painted at full strength.
+  const BG_VOCAL_SCALE = 1;
+  const DEFAULT_SETTINGS = {
+    // 1.30. Was 1.45 ; that read too big, so it is
+    // back to the original 130% look. The slider ceiling stays at 600%.
+    size: 1.30,
+    offset: -80,
+    // On-device English translation of non-English lines (Chrome 138+ desktop).
+    // ON by default: a song in a language you don't read is the
+    // one case where the second line is the point. The model download is what
+    // the switch costs, and only a foreign line starts it.
+    autoTranslate: true,
+    legibilityBackdrop: false,
+    fullscreenLyricsGradient: true,
+    // Fade the line that has just ended out and recede it slightly, so the eye
+    // follows the line being sung. ON by default; matches Apple Music and
+    // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
+    fadePreviousLines: false,
+    // Scroll behaviour. smoothScrolling ON by default: the eased glide into
+    // the active line. Earlier builds turned it off to match a screenshot,
+    // but that no longer applies. The Apple
+    // engine springs its own scroll and ignores it; the Spicy renderer honours
+    // it, whichever kind of track Spicy is drawing.
+    smoothScrolling: true,
+    scrollLeadEnabled: false,
+    scrollLeadMs: 250,
+    globalOffsetMs: 0,
+    // Fullscreen without the Fullscreen API: the overlay is a fixed, inset-0
+    // surface already, so requesting native fullscreen is the ONLY thing that
+    // takes over the display. OFF by default, which keeps the previous behaviour
+    // (and Chrome's Escape/F11 path) exactly as it was. ON keeps the tab strip
+    // and every other tab usable while the fullscreen view is up.
+    fullscreenInPage: false,
+    // Apple-Music-style rendering (schema row lives in content.js). OFF by default
+    // so the existing karaoke look is unchanged until the user opts in. When ON,
+    // the gradient sweep is driven by a CSS animation on a registered custom
+    // property instead of per-frame JS writes — see the Simple lyrics CSS block.
+    // PINNED, not user-facing. "Apple style" stopped being a
+    // master switch when the renderer became per-kind; what is left of it is the
+    // LOOK question (which splines, which body class), and that is derived from
+    // who owns the track. Pinned like `offset` below, so a value stored back when
+    // this was a toggle cannot leave half the renderer switched off.
+    simpleLyrics: true,
+    // Which renderer draws which KIND of track (the Renderer rows in the panel).
+    // Each row names its own renderer instead of being an inverse toggle, so a
+    // third renderer can be added without a second boolean. The legacy
+    // amllWordTracks/spicyLineTracks booleans are still read once to migrate an
+    // existing install, then ignored.
+    wordRenderer: "spicy",
+    lineRenderer: "spicy",
+    // Better Lyrics' per-letter rise/fall. ON by default; the Renderer tab
+    // exposes it so a quieter karaoke look is one switch away.
+    braccatoLetterWave: true,
+    // "Glow on sung words": ON. Shipped off first on the theory
+    // that the halos were the cost; A/B/A then measured glow-on FASTER than
+    // glow-off, so the cost is inside the noise and this is purely the look.
+    braccatoGlow: true,
+    // "Satoshi font": OFF, so the Better Lyrics lines keep the engine's own
+    // face unless the panel is asked to match its chrome.
+    braccatoSatoshi: false,
+    amllWordTracks: false,
+    spicyLineTracks: false,
+    // Custom lyrics font. Empty = the bundled SpicyLyrics face. When set, holds a
+    // CSS url() value for a user-uploaded @font-face (HTTPS/data: URLs only; an
+    // http:/host-relative URL is rejected server-side and downgraded here), e.g.
+    // `url(https://...) format("woff2")`.
+    customFont: "",
+    // Performance mode. ONE global governor, stored by the
+    // content script (not by this add-on) and mirrored into every add-on's
+    // settings payload, so the page backdrop, the Now Playing rail and this
+    // fullscreen view all agree. "ultra" is the untouched product; "normal"
+    // caps Kawarp at 30fps (24 on the rail) and stops live-video sampling;
+    // "low" runs Kawarp at 24fps, leaves the rail without a backdrop and drops
+    // the blur from the shade under the lyrics (the shade stays).
+    performanceMode: "ultra",
+  };
+
+  function normalizeRendererChoice(value, fallback) {
+    const name = String(value || "").trim();
+    if (name === "spicy" || name === "amll" || name === "braccato") return name;
+    return fallback;
+  }
+
+  let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
+
+  // ---- performance modes ------------------------------------------------
+  // The mapping lives here and is duplicated ONLY in the two add-ons that own
+  // their own Kawarp (dynamic.js, snippet-npv-panel.js) because they are separate
+  // scripts with separate settings envelopes.
+  const PERFORMANCE_MODES = ["ultra", "normal", "low"];
+
+  function normalizePerformanceMode(value) {
+    const mode = String(value || "").toLowerCase();
+    return PERFORMANCE_MODES.indexOf(mode) === -1 ? "ultra" : mode;
+  }
+
+  function kawarpFpsForPerformance() {
+    const mode = currentSettings.performanceMode;
+    // Match Bloom's cap on high-refresh displays so the backdrop leaves time
+    // for the lyric animation.
+    return mode === "low" ? 24 : mode === "normal" ? 30 : 60;
+  }
+
+  // A live video backdrop is sampled at 30 fps and smoothed over 120 ms, so
+  // painting it at the full 60 only does the same work twice. Halving the paint
+  // rate is what keeps a 4K music video + karaoke at 60 fps in fullscreen;
+  // artwork (which still moves) keeps the mode's full rate.
+  function kawarpFpsForBackdrop(videoBacked) {
+    const base = kawarpFpsForPerformance();
+    return videoBacked ? Math.min(base, 30) : base;
+  }
+
+  function videoSamplingAllowed() {
+    return currentSettings.performanceMode === "ultra";
+  }
+
+  // Everything this side owns that a mode changes: the fullscreen Kawarp's frame
+  // rate, whether it may sample the live video, and the shade under the lyrics
+  // (Low keeps the darkening, drops only the backdrop blur that costs a full-pane
+  // composite every frame — see body.ym-sl-perf-low in 05-styles).
+  function applyPerformanceMode() {
+    document.body.classList.toggle("ym-sl-perf-low", currentSettings.performanceMode === "low");
+    if (fsKawarp) {
+      try { fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl && videoSamplingAllowed())); } catch (_) {}
+    }
+    if (!fsKawarpActive || !fsKawarp || videoSamplingAllowed() || !fsKawarpVideoEl) return;
+    // A running video feed must not survive a mode that forbids sampling. The
+    // artwork takes over in place (loadImage, no restart) so no second canvas
+    // is ever created.
+    const track = getCurrentTrack();
+    const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
+    fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
+    // Artwork is back in charge, so the backdrop may paint at the mode's rate
+    // again (the 30 cap exists only for the live-video path).
+    if (fsKawarp) {
+      try { fsKawarp.setMaxFps(kawarpFpsForPerformance()); } catch (_) {}
+    }
+    if (artUrl) {
+      fsKawarpArtUrl = hiResArt(artUrl);
+      try { fsKawarp.loadImage(fsKawarpArtUrl); } catch (_) {}
+    }
+    applyStaticVideoBackdrop();
+  }
+
+  // ---- Custom lyrics font -----------------------------------
+  // `customFont` is the src descriptor of a user-supplied @font-face (already
+  // sanitised in applySettings) or "" for the bundled SpicyLyrics face.
+  // The family is published through `--ym-sl-lyric-font`, which every lyric
+  // font-family rule reads first and falls back to SpicyLyrics when unset.
+  let appliedCustomFontKey = "";
+  let customFontStyleEl = null;
+  function applyCustomFont() {
+    const css = currentSettings.customFont || "";
+    // The size slider is PREVIEW-ONLY: the lyrics already have
+    // their own Lyrics size setting, and letting the custom face carry a second
+    // size-adjust made the two fight. The face is always registered at 100%.
+    const key = css;
+    if (key === appliedCustomFontKey) return;
+    appliedCustomFontKey = key;
+    if (!customFontStyleEl || !customFontStyleEl.isConnected) {
+      customFontStyleEl = document.createElement("style");
+      customFontStyleEl.id = "ym-sl-custom-font";
+      document.head.appendChild(customFontStyleEl);
+    }
+    if (css) {
+      // `src` MUST be a url()/local() function — a bare data:/https: token is an
+      // invalid descriptor, so the browser silently drops the whole @font-face
+      // and the lyrics fall back to the system font (the "apply does nothing,
+      // it just goes to the Windows font" bug). Escape quotes so
+      // a crafted URL can never break out of the descriptor. `format()` hints
+      // are optional; the browser sniffs from the URL. Registered at 100% on
+      // purpose: the preview slider must NOT resize the real lyrics, which
+      // already have their own Lyrics size setting.
+      const srcUrl = String(css).replace(/["\\]/g, "\\$&");
+      customFontStyleEl.textContent =
+        '@font-face{font-family:"ym-sl-custom-font";src:url("' + srcUrl +
+        '");font-display:swap;size-adjust:100%;}';
+      document.documentElement.style.setProperty("--ym-sl-lyric-font", '"ym-sl-custom-font"');
+    } else {
+      customFontStyleEl.textContent = "";
+      document.documentElement.style.removeProperty("--ym-sl-lyric-font");
+    }
+  }
+
+  const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+
+  function refreshGlobalTiming(previousGlobalOffset) {
+    currentSettings.globalOffsetMs = clamp(Math.round(finite(currentSettings.globalOffsetMs, 0) / 10) * 10, -2000, 2000);
+    if (previousGlobalOffset !== currentSettings.globalOffsetMs) {
+      if (currentSettings.globalOffsetMs) closeCommunityOffsetGuide(false);
+      lastActiveLine = -1;
+      refreshVideoOffsetControl();
+      renderCommunityOffsetUI();
+      publishSyncState();
+    }
+  }
+
+  function applySettings(next) {
+    const prevAutoTranslate = currentSettings.autoTranslate;
+    const prevSize = currentSettings.size;
+    const previousGlobalOffset = currentSettings.globalOffsetMs;
+    // Only merge a plain object. `Object.assign` will happily spread a string or
+    // an array by index, so a corrupted stored value would inject junk keys
+    // ("0", "1", ...) into the settings object and leave it permanently out of
+    // shape. Spicy Lyrics shipped a release where a bad settings entry made the
+    // extension unusable until storage was cleared by hand; the clamps below
+    // cover bad VALUES, this covers a bad SHAPE.
+    const incoming = next && typeof next === "object" && !Array.isArray(next) ? next : {};
+    // Migration has to look at the INCOMING payload: currentSettings already
+    // carries the new defaults, so a legacy install (no wordRenderer key) would
+    // otherwise be pinned to Spicy/AMLL before its old toggles are read.
+    const incomingHasWordRenderer = incoming.wordRenderer != null;
+    const incomingHasLineRenderer = incoming.lineRenderer != null;
+    const incomingHasLegacyRenderer =
+      incoming.amllWordTracks != null || incoming.spicyLineTracks != null;
+    const previousWordRenderer = currentSettings.wordRenderer;
+    const previousLineRenderer = currentSettings.lineRenderer;
+    currentSettings = Object.assign({}, currentSettings, incoming);
+    const booleanValue = (value, fallback) => {
+      if (value == null) return fallback;
+      if (typeof value === "string") return !/^(false|0|off|no)$/i.test(value.trim());
+      return Boolean(value);
+    };
+    currentSettings.size = clamp(finite(currentSettings.size, DEFAULT_SETTINGS.size), 0.75, 6.0);
+    // "Vertical position" is no longer a user setting: its slider
+    // is gone and the panel simply sits at the default -80px. PINNED rather than
+    // merely defaulted, because a value stored back when the slider existed would
+    // otherwise keep shifting the lyrics with no UI left to move it back.
+    currentSettings.offset = DEFAULT_SETTINGS.offset;
+    currentSettings.autoTranslate = booleanValue(
+      currentSettings.autoTranslate,
+      DEFAULT_SETTINGS.autoTranslate
+    );
+    // Turning translation off must release the translator and the chip now,
+    // not on the next track: the language pack is the largest thing this add-on
+    // holds in memory.
+    if (!currentSettings.autoTranslate) autoTranslateShutdown();
+    currentSettings.legibilityBackdrop = booleanValue(
+      currentSettings.legibilityBackdrop,
+      DEFAULT_SETTINGS.legibilityBackdrop
+    );
+    currentSettings.fullscreenLyricsGradient = booleanValue(
+      currentSettings.fullscreenLyricsGradient,
+      DEFAULT_SETTINGS.fullscreenLyricsGradient
+    );
+    currentSettings.fadePreviousLines = booleanValue(
+      currentSettings.fadePreviousLines,
+      DEFAULT_SETTINGS.fadePreviousLines
+    );
+    currentSettings.smoothScrolling = booleanValue(
+      currentSettings.smoothScrolling,
+      DEFAULT_SETTINGS.smoothScrolling
+    );
+    currentSettings.scrollLeadEnabled = booleanValue(
+      currentSettings.scrollLeadEnabled,
+      DEFAULT_SETTINGS.scrollLeadEnabled
+    );
+    refreshGlobalTiming(previousGlobalOffset);
+    currentSettings.scrollLeadMs = clamp(
+      finite(currentSettings.scrollLeadMs, DEFAULT_SETTINGS.scrollLeadMs),
+      0,
+      800
+    );
+    // Pinned: the Apple look is chosen per track by the renderer rows now, so
+    // this can no longer be turned off from the UI (see DEFAULT_SETTINGS).
+    currentSettings.simpleLyrics = true;
+    // New per-kind renderer names, seeded from the old pairs of booleans when
+    // this install predates them. The old values are defaults here, not live
+    // settings: once the name exists the name is the only thing consulted.
+    const legacyWordRenderer = booleanValue(currentSettings.amllWordTracks, false) ? "amll" : "spicy";
+    const legacyLineRenderer = incomingHasLegacyRenderer && !booleanValue(currentSettings.spicyLineTracks, false)
+      ? "amll"
+      : DEFAULT_SETTINGS.lineRenderer;
+    // A partial settings patch (Aurora Bloom sends brightness only) has neither
+    // shape and must not re-run migration against stale defaults: preserve the
+    // choice it did not mention. Only a payload that actually carries the old
+    // booleans is treated as the legacy migration pass.
+    currentSettings.wordRenderer = incomingHasWordRenderer
+      ? normalizeRendererChoice(incoming.wordRenderer, legacyWordRenderer)
+      : incomingHasLegacyRenderer
+        ? normalizeRendererChoice("", legacyWordRenderer)
+        : normalizeRendererChoice(previousWordRenderer, legacyWordRenderer);
+    currentSettings.lineRenderer = incomingHasLineRenderer
+      ? normalizeRendererChoice(incoming.lineRenderer, legacyLineRenderer)
+      : incomingHasLegacyRenderer
+        ? normalizeRendererChoice("", legacyLineRenderer)
+        : normalizeRendererChoice(previousLineRenderer, legacyLineRenderer);
+    currentSettings.braccatoLetterWave = booleanValue(
+      currentSettings.braccatoLetterWave,
+      DEFAULT_SETTINGS.braccatoLetterWave
+    );
+    currentSettings.braccatoGlow = booleanValue(
+      currentSettings.braccatoGlow,
+      DEFAULT_SETTINGS.braccatoGlow === true
+    );
+    currentSettings.braccatoSatoshi = booleanValue(
+      currentSettings.braccatoSatoshi,
+      DEFAULT_SETTINGS.braccatoSatoshi === true
+    );
+    currentSettings.amllWordTracks = booleanValue(
+      currentSettings.amllWordTracks,
+      DEFAULT_SETTINGS.amllWordTracks
+    );
+    currentSettings.spicyLineTracks = booleanValue(
+      currentSettings.spicyLineTracks,
+      DEFAULT_SETTINGS.spicyLineTracks
+    );
+    currentSettings.fullscreenInPage = booleanValue(
+      currentSettings.fullscreenInPage,
+      DEFAULT_SETTINGS.fullscreenInPage
+    );
+    currentSettings.performanceMode = normalizePerformanceMode(currentSettings.performanceMode);
+    // Custom lyrics font normalisation. Only a safe src survives: an https: URL or
+    // a base64 data: URL whose MIME is a real font type. Anything else — a stale
+    // relative path, javascript:, an SVG (which can smuggle markup) — is dropped
+    // to "" so we keep the bundled SpicyLyrics face instead of a broken @font-face.
+    {
+      const rawFont = typeof currentSettings.customFont === "string" ? currentSettings.customFont.trim() : "";
+      currentSettings.customFont =
+        (/^https:\/\/\S+$/.test(rawFont) ||
+          /^data:(?:font\/[\w.+-]+|application\/(?:font-[\w.+-]+|x-font-[\w.+-]+|octet-stream)|application\/vnd\.ms-fontobject);base64,[A-Za-z0-9+/=]+$/i.test(rawFont))
+          ? rawFont
+          : "";
+    }
+    // Simple lyrics is MOSTLY a curve swap: the letter-scale and Y-offset splines
+    // get gentler, non-bouncing variants. Re-point them on every settings pass so
+    // the toggle lands without a reload.
+    applySimpleLyricsSplines();
+    applyCustomFont();
+    // The published kit holds a SNAPSHOT of the spline objects, and
+    // applySimpleLyricsSplines REPLACES them — so a consumer (the PiP) would keep
+    // the NORMAL-mode curves, which is why its Apple Music style motion kept
+    // bouncing. FORCE, because publishRendererKit is otherwise one-shot and the
+    // re-publish would be a silent no-op.
+    try { publishRendererKit(true); } catch (e) {}
+    document.body.classList.toggle("ym-sl-legibility-backdrop", !!currentSettings.legibilityBackdrop);
+    applyFullscreenLyricsGradient();
+    // A body class survives fullscreen's reparenting of the panel, so the fade
+    // follows the lyrics into fullscreen for free, like the backdrop class.
+    document.body.classList.toggle("ym-sl-fade-previous-lines", !!currentSettings.fadePreviousLines);
+    applyPerformanceMode();
+    // NOTE: the page-wide YouTube font swap moved to the panel's own YouTube
+    // page (content.js, YT_FONT_CLASS), so it no longer depends on this add-on
+    // being installed.
+    // Simple lyrics is a RENDER MODE, not a per-element tweak, so it is a BODY
+    // class — the same shape as the legibility backdrop above. A body class also
+    // covers the fullscreen overlay, which reparents the panel but leaves body
+    // alone, so the mode follows the lyrics into fullscreen for free.
+    // Which renderer owns the current content decides the LOOK as well as the
+    // engine, and it is the user's per-kind choice (the two Renderer rows:
+    // wordRenderer / lineRenderer). Recompute before the body class so a
+    // settings change can never leave a track dressed in the other renderer's
+    // clothing.
+    let rendererChanged = false;
+    try {
+      rendererChanged = amllApplyTrackRenderer(lastRendererContent) === true;
+    } catch (e) {}
+    amllApplySimpleLookClass();
+    // amllApplyTrackRenderer above already started, showed or hid the engine for
+    // the renderer the settings now point at. Every path into the engine goes
+    // through it, so there is no separate "mode" to flip here.
+    // Turning Smooth Scrolling off mid-glide hands the move off to the instant
+    // path (upstream does the same — their $smoothScrolling listener calls
+    // _handOffSmoothScroll). Stopping here means the glide cannot keep steering
+    // the list after the setting that owns it is gone.
+    if (!currentSettings.smoothScrolling) stopScrollGlide();
+    // The real Spicy renderer runs in its own iframe, so tell it when the
+    // Smooth Scrolling toggle changes instead of waiting for the next line.
+    spicyLiveSyncSettings();
+    // Publish the live scroll/motion settings so a consumer (the PiP) follows a
+    // toggle IMMEDIATELY instead of waiting for the next lyrics payload. The
+    // payload only re-emits on a track/lyrics change, which is exactly why
+    // turning Smooth Scrolling off — or Simple Lyrics on — did nothing in the PiP
+    // until the next song.
+    try {
+      if (window.YTMod && window.YTMod.bus) {
+        window.YTMod.bus.emit("lyrics:settings", {
+          smoothScrolling: currentSettings.smoothScrolling !== false,
+          simpleLyrics: currentSettings.simpleLyrics === true,
+          // Flipping a Renderer row re-homes the CURRENT track, so the PiP has to
+          // switch renderer now rather than on the next song. Braccato is
+          // panel-only for now; the PiP's existing fallback keeps drawing the
+          // Spicy surface for it.
+          renderer: rendererOwner,
+          scrollLeadEnabled: currentSettings.scrollLeadEnabled === true,
+          scrollLeadMs: Number(currentSettings.scrollLeadMs) || 0,
+        });
+      }
+    } catch (e) {}
+    adaptiveLayoutLastAt = 0;
+    // The glow and font flags are classes on the panel, so they have to land on
+    // every settings pass rather than on the next lyric payload.
+    syncBraccatoPanelFlags();
+    if (lineScrollEl) {
+      lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));
+      lineScrollEl.style.setProperty("--ym-sl-lyrics-offset", `${currentSettings.offset}px`);
+      lineScrollEl.style.setProperty("--ym-sl-bg-vocal-scale", String(BG_VOCAL_SCALE));
+      if (braccatoOwnsTrack()) braccatoRelayout();
+    }
+    // A size change reflows EVERY line, so the scroll offset that was correct for
+    // the old line heights no longer points at the active line — the same "camera
+    // drifted off the line" complaint as a track change or a fullscreen toggle,
+    // with a fifth trigger. Re-centre after the write. recentreActiveLine() holds
+    // a window open and re-pins each frame, which is what covers the reflow
+    // actually landing a frame after the custom property is set.
+    if (prevSize !== currentSettings.size && !braccatoOwnsTrack()) recentreActiveLine();
+    // Translation slots are per line, so turning it on or off has to rebuild the
+    // current lines rather than wait for the next song.
+    if (prevAutoTranslate !== currentSettings.autoTranslate && lastRendererContent) {
+      buildRendererLines(lastRendererContent);
+    }
+    // The renderer choice (the mode itself, or WHICH KIND of track it draws)
+    // changes how the gradient is driven and which spline set is installed, and
+    // existing words hold their old inline --gradient-position. The CSS redirect
+    // is !important so it beats those, but an already-Sung word would then fall
+    // back to the registered property's -50% default and read as un-sung until
+    // its next state flip. A rebuild puts every word back through the animator
+    // under the new owner.
+    if (rendererChanged && lastRendererContent) {
+      buildRendererLines(lastRendererContent);
+    }
+  }
+
+  // These intensities are fixed at the shipped defaults now that the hidden
+  // dev sliders are gone. Scale and glow are at upstream parity; the vertical
+  // rise keeps its deliberate 1.25x travel.
+  function blendAnimation(resting, target) {
+    return resting + (target - resting) * ANIMATION_INTENSITY;
+  }
+
+  function blendSyllableAnimation(resting, target) {
+    const intensity = clamp(
+      ANIMATION_INTENSITY * SYLLABLE_ANIMATION_INTENSITY,
+      0,
+      1.5
+    );
+    return resting + (target - resting) * intensity;
+  }
+
+  function blendVerticalAnimation(resting, target) {
+    const intensity = clamp(
+      ANIMATION_INTENSITY *
+        SYLLABLE_ANIMATION_INTENSITY *
+        VERTICAL_ANIMATION_INTENSITY,
+      0,
+      3
+    );
+    return resting + (target - resting) * intensity;
+  }
+

@@ -1,0 +1,562 @@
+  /* ---- bus publishing -------------------------------------------------------
+     Other add-ons (PiP lyrics, and anything later) must not scrape this panel's
+     DOM — that is what makes cross-add-on work fragile. So publish the parsed
+     data and the active index on YTMod.bus instead. Guarded, so this is a no-op
+     when the host does not expose a bus. Payloads are plain data, times in ms.
+  */
+  /* Publish the animation machinery itself, not just the data. A consumer that
+     re-implements these would drift from the panel the moment a spring or spline
+     is tuned here; handing over the actual objects means the PiP window runs
+     literally the same spring integrator and the same curves. The blend helpers
+     read currentSettings, so the user's animation-intensity settings come along
+     for free. */
+  let rendererKitPublished = false;
+  // `force` exists because the kit holds the SPLINE OBJECTS, and
+  // applySimpleLyricsSplines() REPLACES them — a consumer would otherwise keep the
+  // normal-mode curves for the whole session (the one-shot guard below made the
+  // re-publish a no-op, which is why the PiP's Apple Music mode kept bouncing:
+  // normal Y-offset is 0 -> -1/60 -> 0, i.e. down and BACK, while Simple is a
+  // monotonic 0 -> -0.033).
+  function publishRendererKit(force) {
+    if (rendererKitPublished && !force) return;
+    if (!window.YTMod || !window.YTMod.bus) return;
+    rendererKitPublished = true;
+    window.YTMod.bus.emit("lyrics:renderer", {
+      Spring: Spring,
+      easeSinOut: easeSinOut,
+      clamp: clamp,
+      splines: {
+        ScaleSpline: ScaleSpline,
+        LetterScaleSpline: LetterScaleSpline,
+        YOffsetSpline: YOffsetSpline,
+        LetterYOffsetSpline: LetterYOffsetSpline,
+        GlowSpline: GlowSpline,
+      },
+      createLetterSprings: createLetterSprings,
+      createWordSprings: createWordSprings,
+      blendSyllableAnimation: blendSyllableAnimation,
+      blendVerticalAnimation: blendVerticalAnimation,
+      storeNeedsAnimation: storeNeedsAnimation,
+      setStyleIfChanged: setStyleIfChanged,
+      // The compositor hint matters as much as the springs: without it the
+      // consumer animates unpromoted and reads as low frame rate even when it is
+      // stepping at full rate.
+      setAnimatingHint: setAnimatingHint,
+      HINT_ON: HINT_ON,
+      // Player toggles the PiP also needs. These drive YTM's OWN player-bar
+      // buttons (shuffle/repeat have no YTMod API), and they read the LIVE state
+      // rather than any local toggle, so a consumer's buttons can never lie about
+      // the real mode. Exposed instead of duplicated: the shuffle read has a
+      // colour fallback and the label anchoring is subtle.
+      clickPlayerButton: clickPlayerButton,
+      readPlayerToggle: readPlayerToggle,
+    });
+    // Observable diagnostic: a consumer that cannot see this is running without
+    // the springs. Check <html data-ym-lyric-renderer="kit">.
+    try {
+      document.documentElement.dataset.ymLyricRenderer = "kit";
+    } catch (e) {}
+  }
+
+  // A line's PLAIN TEXT, with spaces between words.
+  // Joining the syllables with "" is wrong: `IsPartOfWord` means "glues to the
+  // NEXT syllable" (parseTTML infers it from the absence of whitespace between
+  // spans — see the word-scan above), so a space belongs before every syllable
+  // whose PREDECESSOR is not part of a word. The empty join produced
+  // "Breadonmelikeabaker" for syllable-level lyrics, which
+  // then rendered as one giant word on the share card. The panel itself never
+  // showed this because it renders from `words`, not from `text` — but `text`
+  // is a published bus field, so every consumer was getting the broken form.
+  // Module scope (not inside publishLyricLines) so the on-device translator
+  // reads the SAME text the bus publishes.
+  function syllablesToText(syllables) {
+    const list = syllables || [];
+    let out = "";
+    for (let i = 0; i < list.length; i++) {
+      const prev = list[i - 1];
+      const prevText = prev ? (prev.Text || "") : "";
+      const curText = list[i].Text || "";
+      // Guard against double spaces if a source ever ships the whitespace
+      // inside the syllable text itself.
+      if (i > 0 && prev && !prev.IsPartOfWord && !/\s$/.test(prevText) && !/^\s/.test(curText)) {
+        out += " ";
+      }
+      out += curText;
+    }
+    return out;
+  }
+
+  function publishLyricLines(content) {
+    if (editorPreviewDraft) return;
+    if (!window.YTMod || !window.YTMod.bus) return;
+    publishRendererKit(); // before the lines, so a consumer has the springs ready
+    let track = null;
+    try { track = typeof getCurrentTrack === "function" ? getCurrentTrack() : null; } catch (e) {}
+
+    // One syllable -> the same shape makeWord()/makeLetterGroup() consume, so a
+    // consumer can reproduce the exact markup: .word vs .letterGroup > .letter,
+    // .PartOfWord, .LastWordInLine, .SpaceLetter.
+    const mapWords = (syllables, lineTimed = false) => {
+      const list = syllables || [];
+      return list.map((w, index) => {
+        const startMs = w.StartTime * 1000;
+        const endMs = Math.max(startMs + 1, w.EndTime * 1000);
+        let letterCapable = false;
+        try {
+          letterCapable =
+            !lineTimed &&
+            !w.DisableLetterAnimation &&
+            !w.disableLetterAnimation &&
+            typeof isLetterCapable === "function" &&
+            isLetterCapable(w.Text, endMs - startMs);
+        } catch (e) {}
+        return {
+          text: w.Text || "",
+          startMs,
+          endMs,
+          letterCapable: !!letterCapable,
+          isPartOfWord: !!w.IsPartOfWord,
+          isLast: index === list.length - 1,
+        };
+      });
+    };
+
+    const lines = [];
+    (content || []).forEach((line) => {
+      const lead = line && line.Lead;
+      if (!lead || !lead.Syllables || !lead.Syllables.length) return;
+      lines.push({
+        text: syllablesToText(lead.Syllables),
+        startMs: lead.StartTime * 1000,
+        endMs: lead.EndTime * 1000,
+        lineTimed: !!line.LineTimed,
+        opposite: !!line.OppositeAligned,
+        words: mapWords(lead.Syllables, !!line.LineTimed),
+        // Background vocals render as their own .line.bg-line elements right
+        // after the main line, with .bg-word children.
+        background: (line.Background || []).map((bg) => ({
+          startMs: bg.StartTime * 1000,
+          endMs: bg.EndTime * 1000,
+          lineTimed: !!bg.LineTimed,
+          words: mapWords(bg.Syllables, !!bg.LineTimed),
+        })),
+      });
+    });
+    window.YTMod.bus.emit("lyrics:lines", {
+      trackKey: currentTrackKey || null,
+      videoId: track ? track.videoId : null,
+      title: track ? track.title : null,
+      artist: track ? track.artist : null,
+      lines,
+      staticLyrics: !!staticLyricsActive,
+      // Which renderer draws this track. The PiP runs the SAME one for its
+      // line-by-line surface, so it must not infer it from the timings.
+      renderer: rendererOwner,
+      songwriters: currentSongwriters.slice(),
+      smoothScrolling: currentSettings.smoothScrolling !== false,
+      simpleLyrics: currentSettings.simpleLyrics === true,
+      scrollLeadEnabled: currentSettings.scrollLeadEnabled === true,
+      scrollLeadMs: Number(currentSettings.scrollLeadMs) || 0,
+      attribution: {
+        provider: currentProvider || "",
+        uploader: currentUploader ? {
+          id: currentUploader.id || "",
+          username: currentUploader.username || "",
+          avatar: currentUploader.avatar || "",
+          url: currentUploader.url || "",
+          creditLabel: currentUploader.creditLabel || "",
+          profileLabel: currentUploader.profileLabel || "",
+          level: currentUploader.level || 0,
+          createdAt: currentUploader.createdAt || 0,
+        } : null,
+        maker: currentMaker ? {
+          id: currentMaker.id || "",
+          username: currentMaker.username || "",
+          avatar: currentMaker.avatar || "",
+          url: currentMaker.url || "",
+          creditLabel: currentMaker.creditLabel || "",
+          profileLabel: currentMaker.profileLabel || "",
+          level: currentMaker.level || 0,
+          createdAt: currentMaker.createdAt || 0,
+        } : null,
+      },
+    });
+    // Cheap observable diagnostic: if the bus ever stops publishing, this stays
+    // stale. Inspect <html data-ym-lyric-lines="..."> to check.
+    try {
+      document.documentElement.dataset.ymLyricLines = String(lines.length);
+      let bgRuns = 0;
+      lines.forEach((l) => { bgRuns += (l.background || []).length; });
+      document.documentElement.dataset.ymLyricBg = String(bgRuns);
+    } catch (e) {}
+  }
+
+  function publishActiveLine(index) {
+    if (editorPreviewDraft) return;
+    if (!window.YTMod || !window.YTMod.bus) return;
+    window.YTMod.bus.emit("lyrics:active", { trackKey: currentTrackKey || null, index });
+  }
+
+  /* The resolved sync state a consumer needs to re-derive the lyric clock itself.
+     The panel shifts the lyric position by getOffsetForPosition(positionMs) every
+     frame (see animate()); a consumer that reads the raw player clock — the PiP
+     window, which cannot see the panel's internal offset vars — must apply the
+     SAME shift or every line and word lands that offset early/late. Published on
+     every change and retained by the bus, so a PiP opened mid-track replays it. */
+  function publishSyncState() {
+    if (!window.YTMod || !window.YTMod.bus) return;
+    window.YTMod.bus.emit("lyrics:sync", { offsetMs: getOffsetForPosition() });
+    // Observability: confirm the sync topic is firing and what it carries, without
+    // dumping the console. Inspect <html data-ym-lyric-sync="...">.
+    try {
+      document.documentElement.dataset.ymLyricSync = (getOffsetForPosition() / 1000).toFixed(2) + "s";
+    } catch (e) {}
+  }
+
+  /* A browser refresh makes word-by-word songs fast again after a long session.
+     `buildRendererLines` already replaces every line, but it does so inside the
+     same VirtualLyricsContainer, and the container/its old raster layers are the
+     only lyric nodes that survive a track. Recreate that one wrapper on each
+     track change so the next song starts on a fresh layer tree, while keeping the
+     panel, scroll box, settings and skeleton machinery intact. */
+  function recycleLyricsSurfaceForTrackChange() {
+    if (!linesRoot || !linesRoot.parentElement) return;
+    const fresh = h("div", { class: "VirtualLyricsContainer" });
+    linesRoot.replaceWith(fresh);
+    linesRoot = fresh;
+  }
+
+  function buildRendererLines(content) {
+    lastRendererContent = content;
+    syncWordSyncQualityNotice();
+    // Build the translation plan before the first line exists, so every line
+    // finds its slot. Translations arrive later and fill those slots in place.
+    // The async work is deliberately detached: a translation failure must never
+    // surface as an unhandled rejection or delay the lyrics themselves.
+    autoTranslateBegin(content).catch(() => {});
+    publishLyricLines(content);
+    stopScrollGlide();
+    lastScrollTargetLine = -1;
+    modelLines = [];
+    lineElements = [];
+    cachedFirstRealLyricStartMs = Infinity;
+    cachedLastRealLyricEndMs = 0;
+    pendingAnimationLines.clear();
+    scrollCandidateIndices = [];
+    manualScrollActive = false;
+    if (manualScrollReturnTimer) {
+      clearTimeout(manualScrollReturnTimer);
+      manualScrollReturnTimer = 0;
+    }
+    setJumpButtonVisible(false);
+    // The skeleton goes away with everything else on the next line; the token
+    // bump inside hideLyricsSkeleton is the part that matters, because a paint
+    // queued on rAF would otherwise land on top of the lyrics we are about to
+    // build — the skeleton showing up AFTER the thing it was standing in for.
+    const loadingRows = lyricsSkeletonShown ? linesRoot.querySelector(".ym-sl-skeleton") : null;
+    hideLyricsSkeleton();
+    linesRoot.replaceChildren();
+    const scrollContainer = linesRoot.parentElement;
+    const hasDuetLines = content.some((line) => line.OppositeAligned);
+    if (scrollContainer) {
+      scrollContainer.classList.toggle("HasDuetLines", hasDuetLines);
+    }
+
+    const addLine = (lineModel) => {
+      lineModel.RenderState = null;
+      modelLines.push(lineModel);
+      lineElements.push(lineModel.HTMLElement);
+      if (lineModel.isPrimary || lineModel.DotLine) scrollCandidateIndices.push(modelLines.length - 1);
+      linesRoot.appendChild(lineModel.HTMLElement);
+    };
+
+    const firstStart = content[0] && content[0].Lead ? content[0].Lead.StartTime * 1000 : 0;
+    if (firstStart >= GAP_DOTS_AFTER_SECONDS * 1000) {
+      addLine(makeDotLine(0, firstStart, !!content[0].OppositeAligned));
+    }
+
+    content.forEach((contentLine, index) => {
+      const lead = contentLine.Lead;
+      if (!lead || !lead.Syllables || !lead.Syllables.length) return;
+      cachedFirstRealLyricStartMs = Math.min(cachedFirstRealLyricStartMs, lead.StartTime * 1000);
+      cachedLastRealLyricEndMs = Math.max(cachedLastRealLyricEndMs, lead.EndTime * 1000);
+      // Static (unsynced) lines get the .static class so CSS can paint them at
+      // full opacity / alpha-1 regardless of the per-state Sung/NotSung dim
+      const lineElement = h("div", {
+        class: staticLyricsActive ? "line static" : "line",
+      });
+      const lineModel = {
+        HTMLElement: lineElement,
+        StartTime: lead.StartTime * 1000,
+        EndTime: lead.EndTime * 1000,
+        TotalTime: (lead.EndTime - lead.StartTime) * 1000,
+        Syllables: { Lead: [] },
+        isPrimary: true,
+        LineTimed: !!contentLine.LineTimed,
+        AnimatorStore: null,
+      };
+      if (lineModel.LineTimed) {
+        lineElement.classList.add("line-timed");
+      }
+      if (contentLine.OppositeAligned) {
+        lineElement.classList.add("OppositeAligned");
+      }
+      if (isRtl(lead.Syllables.map((word) => word.Text).join(" "))) {
+        lineElement.classList.add("rtl");
+      }
+
+      // A singer's name sits above the first line of their part, in the same
+      // column as the words: the line is a wrapping flex row, so a full-basis
+      // child takes its own row and the translation below wraps to the next one.
+      if (contentLine.Singer && contentLine.Singer.name) {
+        const singerElement = h("div", { class: "line-singer" });
+        singerElement.appendChild(
+          h("span", { class: "line-singer-name", text: contentLine.Singer.name })
+        );
+        if (contentLine.Singer.realName) {
+          singerElement.appendChild(
+            h("span", { class: "line-singer-real", text: contentLine.Singer.realName })
+          );
+        }
+        lineElement.appendChild(singerElement);
+      }
+
+      // A line with neither line-level sync nor real span timing is unsynced:
+      // render it as a static block (no syllable/letter karaoke).
+      const noKaraoke = !!(contentLine.LineTimed || !contentLine.Timed);
+      appendWords(lineElement, lineModel, lead.Syllables, false, noKaraoke);
+      appendTranslation(lineElement, index, -1);
+      lineElement.addEventListener("click", (event) => {
+        if (editDraftWord(lineModel, event.target, false)) return;
+        if (window.YTMod && window.YTMod.player) {
+          window.YTMod.player.seek(Math.max(0, lineModel.StartTime + getOffsetForLine(lineModel.StartTime)));
+        }
+      });
+      addLine(lineModel);
+      // The lead's own slot, captured now: the bg vocals below are pushed after
+      // it, so the depth-of-field pass needs a pointer back to the line they
+      // belong to instead of ranking them by their own index.
+      const leadIndex = modelLines.length - 1;
+
+      (contentLine.Background || []).forEach((background, backgroundIndex) => {
+        if (!background.Syllables || !background.Syllables.length) return;
+        const backgroundElement = h("div", { class: "line bg-line" });
+        const backgroundModel = {
+          HTMLElement: backgroundElement,
+          StartTime: background.StartTime * 1000,
+          EndTime: background.EndTime * 1000,
+          TotalTime: (background.EndTime - background.StartTime) * 1000,
+          Syllables: { Lead: [] },
+          isPrimary: false,
+          BGLine: true,
+          LeadIndex: leadIndex,
+          AnimatorStore: null,
+        };
+        if (isRtl(background.Syllables.map((word) => word.Text).join(" "))) {
+          backgroundElement.classList.add("rtl");
+        }
+        if (contentLine.OppositeAligned) {
+          backgroundElement.classList.add("OppositeAligned");
+        }
+        appendWords(backgroundElement, backgroundModel, background.Syllables, true, noKaraoke);
+        appendTranslation(backgroundElement, index, backgroundIndex);
+        backgroundElement.addEventListener("click", (event) => {
+          if (editDraftWord(backgroundModel, event.target, true)) return;
+          if (window.YTMod && window.YTMod.player) {
+            // Same rule as the lead line above: the media has to run `offset` ms
+            // past the lyric's own timestamp before that line is the one playing.
+            window.YTMod.player.seek(Math.max(0, backgroundModel.StartTime + getOffsetForLine(backgroundModel.StartTime)));
+          }
+        });
+        addLine(backgroundModel);
+      });
+
+      const next = content[index + 1] && content[index + 1].Lead;
+      if (next) {
+        const gapStart = lead.EndTime * 1000;
+        const gapEnd = next.StartTime * 1000;
+        if (gapEnd - gapStart >= GAP_DOTS_AFTER_SECONDS * 1000) {
+          addLine(makeDotLine(
+            gapStart,
+            gapEnd,
+            !!content[index + 1].OppositeAligned
+          ));
+        }
+      }
+    });
+
+    // The provider counts on its own: a non-community source (apple_music,
+    // spotify) has no credited people, and the provider must still be shown.
+    if (currentSongwriters.length || currentLyricsfileArtist || currentProvider || currentUploader || currentMaker) {
+      linesRoot.appendChild(buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)));
+    }
+    // The Hits header mirrors this attribution; refresh it now rather than
+    // waiting for the next 500ms tick.
+    if (fsHits) syncFsHitsCredits();
+    // The offset panel's sharing controls depend on this provider. It is only
+    // known once the lyrics land, so hide/show Post offset immediately instead
+    // of waiting for the user to move the slider.
+    renderCommunityOffsetUI();
+
+    lineScrollEl.classList.remove("offline");
+    // The rows were just replaced, so any hover-revealed stack belongs to the
+    // previous song. The class is otherwise cleared on pointerleave.
+    clearSungRowHover();
+    // Static (unsynced) lyrics begin at the top; the auto-scroll driver eases
+    // from here through the song.
+    if (staticLyricsActive && lineScrollEl && !braccatoOwnsTrack()) {
+      // Instant: a reset, not a scroll to animate.
+      writeScrollTop(0, true);
+    }
+    // The scroll position is now meaningless: the PREVIOUS song's scrollTop is
+    // still in effect (the reset above is static-only) against completely
+    // different line geometry. Place the camera instantly. Letting the spring
+    // handle it is what made a new song glide all the way up from the last
+    // song's final line.
+    if (braccatoOwnsTrack()) {
+      recentreUntilMs = 0;
+      manualScrollActive = false;
+      setJumpButtonVisible(false);
+      braccatoSetContent(content);
+    }
+    spicyLiveMount(content, loadingRows);
+    if (!spicyLiveFrame && !braccatoOwnsTrack()) recentreActiveLine();
+  }
+
+  function escapeDownloadName(value) {
+    return String(value || "lyrics")
+      .replace(/[<>:"/\\|?*\x00-\x1F]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 100) || "lyrics";
+  }
+
+  function parseExportTime(value) {
+    const seconds = Number(value) / 1000;
+    if (!Number.isFinite(seconds)) return "0:00.000";
+    const safe = Math.max(0, seconds);
+    const minutes = Math.floor(safe / 60);
+    const remainder = (safe - minutes * 60).toFixed(3).padStart(6, "0");
+    return `${minutes}:${remainder}`;
+  }
+
+  // TTML time expressions come in three shapes and one file can MIX them:
+  // "59.505" (plain seconds), "1:00.124" (minutes:seconds) and "1:02:03.456"
+  // (hours:minutes:seconds). The old parser returned early whenever the value
+  // had no colon, so every plain-seconds timestamp kept its old value while the
+  // colon ones moved by the offset. A line straddling 60 s then had its begin
+  // frozen and its end shifted - the words stretched across the whole verse -
+  // and the first minute of the song looked like no offset had been applied.
+  function parseTTMLTimeMs(value) {
+    const text = String(value == null ? "" : value).trim();
+    // Reject anything that is not a bare time: "2:35.926", "59.505", "1:02:03.4".
+    if (!/^\d+(?:\.\d+)?(?::\d+(?:\.\d+)?){0,2}$/.test(text)) return NaN;
+    const parts = text.split(":");
+    let seconds = 0;
+    for (let i = 0; i < parts.length; i++) seconds = seconds * 60 + Number(parts[i]);
+    return Number.isFinite(seconds) ? seconds * 1000 : NaN;
+  }
+
+  function shiftTTMLSync(xml, offsetMs) {
+    if (!offsetMs) return xml;
+    return String(xml).replace(/(\b(?:begin|end|itunes:begin|itunes:end)\s*=\s*["'])([^"']+)(["'])/gi,
+      (match, prefix, time, suffix) => {
+        const ms = parseTTMLTimeMs(time);
+        if (!Number.isFinite(ms)) return match;
+        // Clamp at zero: TTML has no negative time, and dropping the attribute
+        // outright would break the document.
+        return `${prefix}${parseExportTime(Math.max(0, ms + offsetMs))}${suffix}`;
+      });
+  }
+
+  // ---- export ---------------------------------------------------------------
+  // The File tab exports ONE thing: the TTML the user imported, written back
+  // from its own XML so styles, metadata and word markup survive. The active
+  // track offset is baked into every begin/end, which is also how an imported
+  // file gets its sync fixed. Lyrics fetched from a provider are never
+  // exportable, and there is no ALRC export.
+  function exportTTMLFile() {
+    if (!canExportTTML()) {
+      setFileImportedNote("Only a TTML file you imported can be exported.");
+      return;
+    }
+    const offset = getActiveOffsetMs();
+    downloadTTMLFile(
+      offset ? shiftTTMLSync(importedTTMLXml, offset) : importedTTMLXml,
+      offset
+        ? "Exported the imported TTML with this track's offset applied."
+        : "Exported the imported TTML."
+    );
+  }
+
+  function downloadTTMLFile(output, note) {
+    const track = getCurrentTrack();
+    const title = escapeDownloadName(track && track.title ? track.title : "lyrics");
+    const blob = new Blob([output], { type: "application/ttml+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${title}.ttml`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFileImportedNote(note);
+  }
+
+  function readFile(file, importMode) {
+    const track = getCurrentTrack();
+    const trackKey = getTrackKey(track);
+    const importId = ++fileImportRequestSeq;
+    if (!trackKey) {
+      setFileImportedNote("Play a song before importing lyrics.");
+      return;
+    }
+    const isImportTrack = () => panelEl && trackKey === getTrackKey(getCurrentTrack());
+    const isCurrentImport = () => isImportTrack() && importId === fileImportRequestSeq;
+    const isLrc = /\.lrc$/i.test(file.name);
+    const isAlf = /\.(?:alf|alrc)$/i.test(file.name);
+    const reader = new FileReader();
+    reader.onerror = () => {
+      if (isCurrentImport()) setFileImportedNote("Could not read that lyrics file.");
+    };
+    reader.onload = async () => {
+      if (!isCurrentImport()) return;
+      const text = String(reader.result || "");
+      const lyricsFile = isLrc
+        ? { format: "lrc", text }
+        : (isAlf ? { format: "alrc", text } : text);
+      if (!loadLyricsFile(lyricsFile, track.durationMs, "imported")) {
+        let note = "Could not read the timings in that TTML file.";
+        if (isLrc) note = "This LRC file has no timed lyrics.";
+        else if (isAlf) note = lastLyricsFileError || "Could not read that ALRC file.";
+        setFileImportedNote(note);
+        return;
+      }
+
+      if (activeTrackAbort) {
+        activeTrackAbort.abort();
+        activeTrackAbort = null;
+      }
+      const requestId = ++trackRequestSeq;
+      manualLyricsIsPermanent = importMode === "permanent";
+      manualLyricsTrackKey = manualLyricsIsPermanent ? "" : trackKey;
+      let saveFailed = false;
+      if (manualLyricsIsPermanent) {
+        try {
+          await saveLyricsFile(trackKey, lyricsFile);
+        } catch (error) {
+          if (!isImportTrack() || requestId !== trackRequestSeq) return;
+          manualLyricsIsPermanent = false;
+          manualLyricsTrackKey = trackKey;
+          saveFailed = true;
+          alWarn("Could not save the lyrics file:", error);
+        }
+      }
+      if (!isCurrentImport() || requestId !== trackRequestSeq) return;
+      await refreshFileTabState();
+      if (saveFailed && isCurrentImport() && requestId === trackRequestSeq) {
+        setFileImportedNote("Could not save this file. The lyrics are loaded temporarily.");
+      }
+    };
+    reader.readAsText(file);
+  }
+

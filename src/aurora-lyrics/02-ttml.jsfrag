@@ -1,0 +1,661 @@
+  /* ===================== TTML adapter ===================== */
+
+  function tsToSec(value) {
+    if (value == null) return 0;
+    const s = String(value).trim();
+    let m = /^([\d.]+)ms$/i.exec(s);
+    if (m) return parseFloat(m[1]) / 1000;
+    m = /^([\d.]+)s$/i.exec(s);
+    if (m) return parseFloat(m[1]);
+    m = /^([\d.]+)m$/i.exec(s);
+    if (m) return parseFloat(m[1]) * 60;
+    m = /^([\d.]+)h$/i.exec(s);
+    if (m) return parseFloat(m[1]) * 3600;
+    m = /^(\d+)f(?:@(\d+))?$/i.exec(s);
+    if (m) return parseInt(m[1], 10) / (m[2] ? parseInt(m[2], 10) : 30);
+
+    // Clock time: seconds, minutes:seconds, or hours:minutes:seconds.
+    // Splitting the fields avoids treating `01:02.345` as one hour.
+    if (!/^\d+(?::\d+){0,2}(?:\.\d+)?$/.test(s)) return 0;
+    const fields = s.split(":");
+    const seconds = parseFloat(fields.pop());
+    if (fields.length === 0) return seconds;
+    if (fields.length === 1) return parseInt(fields[0], 10) * 60 + seconds;
+    return parseInt(fields[0], 10) * 3600 +
+      parseInt(fields[1], 10) * 60 +
+      seconds;
+  }
+
+  function attrsOf(source) {
+    const out = {};
+    const re = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let match;
+    while ((match = re.exec(source))) out[match[1].toLowerCase()] = match[2] != null ? match[2] : (match[3] || "");
+    return out;
+  }
+
+  function decodeEntities(text) {
+    return String(text)
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+        const cp = parseInt(hex, 16);
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+      })
+      .replace(/&#(\d+);/g, (_, dec) => {
+        const cp = parseInt(dec, 10);
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+      })
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&#39;/g, "'")
+      .replace(/&#x27;/gi, "'");
+  }
+
+  function textOf(markup) {
+    return decodeEntities(String(markup).replace(/<[^>]+>/g, ""))
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function parseSpanTree(markup) {
+    const root = { children: [] };
+    const stack = [root];
+    const tokenRe = /<\/?span\b[^>]*>/gi;
+    let token;
+
+    while ((token = tokenRe.exec(markup))) {
+      const source = token[0];
+      if (source[1] === "/") {
+        if (stack.length === 1) continue;
+        const node = stack.pop();
+        node.closeStart = token.index;
+        node.closeEnd = tokenRe.lastIndex;
+        node.inner = markup.slice(node.openEnd, node.closeStart);
+        node.text = textOf(node.inner);
+      } else {
+        const node = {
+          attrs: attrsOf(source),
+          openStart: token.index,
+          openEnd: tokenRe.lastIndex,
+          children: [],
+        };
+        stack[stack.length - 1].children.push(node);
+        stack.push(node);
+      }
+    }
+
+    return root.children.filter((node) => node.closeEnd != null);
+  }
+
+  function parseTimedSpanNodes(nodes, markup, fallbackStart, fallbackEnd, options = null) {
+    // Background vocals in some TTML exports are wrapped in parentheses as a
+    // visual cue, e.g. "(background line)". The renderer already marks these
+    // lines as background, so the parentheses are redundant chrome. Strip them
+    // here, and only when the caller says this is a background-vocal run:
+    // parentheses in a lead lyric may be part of the words themselves.
+    const stripParentheses = !!(options && options.stripParentheses);
+    const words = nodes
+      .map((node) => {
+        const beginAttr = node.attrs.begin || node.attrs["ttm:begin"] || "";
+        const endAttr = node.attrs.end || node.attrs["ttm:end"] || "";
+        const durAttr = node.attrs.dur || node.attrs["ttm:dur"] || "";
+        const beginValue = tsToSec(beginAttr);
+        const endValue = tsToSec(endAttr);
+        const durValue = tsToSec(durAttr);
+        // A line written with begin="00:00.000" end="00:00.000" is unsynced,
+        // not a real timestamp at t=0. Treat all-zero timing as absent,
+        // otherwise every such line pins to the top and renders karaoke at
+        // once for the length of the fallback window.
+        const hasRealTiming =
+          (!!beginAttr && beginValue > 0) ||
+          (!!endAttr && endValue > 0) ||
+          (!!durAttr && durValue > 0) ||
+          (!!beginAttr && !!endAttr && endValue > beginValue);
+        const start = hasRealTiming && beginAttr ? beginValue : fallbackStart;
+        const duration = hasRealTiming && durAttr ? durValue : 0;
+        const end = hasRealTiming
+          ? (endAttr && endValue > start
+              ? endValue
+              : (duration ? start + duration : fallbackEnd))
+          : fallbackEnd;
+        const rawText = node.text || textOf(node.inner);
+        return {
+          text: stripParentheses
+            ? rawText.replace(/[()\uff08\uff09]/g, "").replace(/\s+/g, " ").trim()
+            : rawText,
+          start,
+          end,
+          // True only when this span carried real timing. Drives the
+          // no-karaoke decision so partially-synced TTML lines that lack
+          // genuine timing are rendered as a static block.
+          timed: hasRealTiming,
+          node,
+          hasSpaceBefore: false,
+          explicitPartOfWord:
+            node.attrs["part-of-word"] ||
+            node.attrs["itunes:part-of-word"] ||
+            node.attrs["ttm:part-of-word"],
+        };
+      })
+      .filter((word) => word.text);
+
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      const next = words[i + 1];
+      const previous = words[i - 1];
+      if (previous) {
+        const between = markup.slice(previous.node.closeEnd, word.node.openStart);
+        word.hasSpaceBefore = /\s/.test(between);
+      }
+      if (word.explicitPartOfWord != null) {
+        word.isPartOfWord = /^(1|true|yes)$/i.test(word.explicitPartOfWord);
+        word.partOfWordExplicit = true;
+      } else if (next) {
+        const between = markup.slice(word.node.closeEnd, next.node.openStart);
+        word.isPartOfWord = !/\s/.test(between);
+        // INFERRED, not declared. The join only trusts explicit markers: the
+        // inference says "no whitespace between the tags", which is also true
+        // for adjacent whole words and was merging entire lines.
+        word.partOfWordExplicit = false;
+      } else {
+        word.isPartOfWord = false;
+        word.partOfWordExplicit = false;
+      }
+    }
+    for (const word of words) {
+      delete word.node;
+      delete word.explicitPartOfWord;
+    }
+
+    return words;
+  }
+
+  // lrc.red TTML often splits one word into syllable spans ("shi" + "ning").
+  // Merge each part-of-word run back into its head word so the renderer fills
+  // and glows the WHOLE word instead of per syllable. The settings toggle can
+  // turn this off.
+
+  // Group spans by the line's OWN whitespace: a run of non-space characters is
+  // one word, so "Un"+"der" merges and " con" starts a new word. This follows
+  // the text instead of the tag adjacency (which is true for every adjacent
+  // span and was merging whole lines). Falls back to explicit markers when the
+  // line has no usable word boundary (CJK, or a single word).
+
+  // Each singer is named once, in the head, and the timed lines point at them
+  // with ttm:agent. Apple exports put the stage name in <ttm:name type="full">
+  // and the real name in <ttm:name type="alias">; AMLL files usually carry only
+  // the stage name, and files with no names at all yield nothing here. Returns
+  // xml:id -> { name, realName }.
+  function parseAgents(xml) {
+    const agents = new Map();
+    // Read the OPENING tags, then take each one's own body. A file may name an
+    // agent with a self-closing tag (`<ttm:agent type="person" xml:id="v2"/>`)
+    // right before one that carries names, and a lazy body match would swallow
+    // the next agent's names whole, naming the wrong singer.
+    const agentRe = /<ttm:agent\b([^>]*?)(\/?)>/gi;
+    let agentMatch;
+    while ((agentMatch = agentRe.exec(xml))) {
+      const agentAttrs = attrsOf(agentMatch[1]);
+      const id = agentAttrs["xml:id"] || agentAttrs.id || "";
+      if (!id) continue;
+      // A self-closing agent is a lane with no name of its own.
+      if (agentMatch[2]) continue;
+      const rest = xml.slice(agentRe.lastIndex);
+      const closeAt = rest.search(/<\/ttm:agent>/i);
+      if (closeAt === -1) continue;
+      const nextOpenAt = rest.search(/<ttm:agent\b/i);
+      const body = rest.slice(
+        0,
+        nextOpenAt !== -1 && nextOpenAt < closeAt ? nextOpenAt : closeAt
+      );
+      let name = "";
+      let realName = "";
+      const nameRe = /<ttm:name\b([^>]*)>([\s\S]*?)<\/ttm:name>/gi;
+      let nameMatch;
+      while ((nameMatch = nameRe.exec(body))) {
+        const type = (attrsOf(nameMatch[1]).type || "").toLowerCase();
+        const value = textOf(nameMatch[2]);
+        if (!value) continue;
+        if (type === "alias") {
+          if (!realName) realName = value;
+        } else if (!name) {
+          name = value;
+        }
+      }
+      if (!name && !realName) continue;
+      // A singer with only an alias is still a named singer; it is not a real
+      // name under a stage name, so it fills the name slot instead.
+      agents.set(id, { name: name || realName, realName: name ? realName : "" });
+    }
+    return agents;
+  }
+
+  // A singer's name belongs above the FIRST line they sing, not on every line of
+  // their part, so each run of lines gets one label. The lead is labelled the
+  // same way, so a song that opens on its artist shows that artist above the
+  // first line. The side decides the part: a line that is not a duet line always
+  // belongs to the lead, whichever agent the file happens to name it with.
+  function attachSingerLabels(lines, agents, primaryAgent) {
+    if (!agents || !agents.size) return;
+    let previousPart = null;
+    for (const line of lines) {
+      const part = line.oppositeAligned
+        ? line.agent || "v2"
+        : primaryAgent || "lead";
+      const startsRun = part !== previousPart;
+      previousPart = part;
+      if (!startsRun) continue;
+      const agent = agents.get(part);
+      if (agent) line.singer = agent;
+    }
+  }
+
+  // The body of a <p> with its backing vocals taken out. A line-synced export
+  // writes its lead as bare text and its backing vocals as <span ttm:role="x-bg">,
+  // so stripping tags alone would read the backing vocal as part of the line —
+  // the whole point of this helper (used for the span-less text fallback below).
+  function leadBodyWithoutBackground(markup, backgroundNodes) {
+    return backgroundNodes
+      .slice()
+      .sort((a, b) => b.openStart - a.openStart)
+      .reduce(
+        (rest, node) => rest.slice(0, node.openStart) + " " + rest.slice(node.closeEnd),
+        String(markup)
+      );
+  }
+
+  // Returns the compact TTML form used by the YTMod adapter.
+  function parseTTML(xml) {
+    const parsed = [];
+    const lineRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+    // Collect every timed line first so the primary (lead) artist can be chosen
+    // by how many lines they sing, not by whoever happens to open the file. A
+    // duet that begins on the second artist's line would otherwise annotate the
+    // whole file backwards — lead on the right, partner on the left.
+    const rawLines = [];
+    const agentCounts = new Map();
+    let lineMatch;
+    while ((lineMatch = lineRe.exec(xml))) {
+      const lineAttrs = attrsOf(lineMatch[1]);
+      const agent = lineAttrs["ttm:agent"] || lineAttrs.agent || "";
+      rawLines.push({ lineAttrs, body: lineMatch[2], agent });
+      if (agent) agentCounts.set(agent, (agentCounts.get(agent) || 0) + 1);
+    }
+
+    // The primary artist is the one with the most timed lines. Ties keep the
+    // first-seen agent (harmless); the case that matters is a duet opening on the
+    // partner's line, where the majority vote still lands on the real lead.
+    let primaryAgent = "";
+    let primaryCount = -1;
+    for (const [agent, count] of agentCounts) {
+      if (count > primaryCount) {
+        primaryCount = count;
+        primaryAgent = agent;
+      }
+    }
+    if (!primaryAgent) {
+      const firstAgented = rawLines.find((l) => l.agent);
+      primaryAgent = firstAgented ? firstAgented.agent : "";
+    }
+
+    for (const { lineAttrs, body, agent } of rawLines) {
+      const lineBeginAttr = lineAttrs.begin || lineAttrs["ttm:begin"] || "";
+      const lineEndAttr = lineAttrs.end || lineAttrs["ttm:end"] || "";
+      const lineDurAttr = lineAttrs.dur || lineAttrs["ttm:dur"] || "";
+      let start = tsToSec(lineBeginAttr);
+      const lineDuration = tsToSec(lineDurAttr);
+      let end = tsToSec(lineEndAttr);
+      if (!end && lineDuration) end = start + lineDuration;
+      // Real line timing needs at least one positive timestamp. An all-zero
+      // <p begin="00:00.000" end="00:00.000"> is an unsynced line, and the
+      // gap-fill below must be allowed to place it.
+      const lineHasTiming = !!(
+        (lineBeginAttr && start > 0) ||
+        (lineEndAttr && end > 0) ||
+        (lineDurAttr && lineDuration > 0) ||
+        (lineBeginAttr && lineEndAttr && end > start)
+      );
+      const topLevelSpans = parseSpanTree(body);
+      const leadNodes = topLevelSpans.filter((node) => node.attrs["ttm:role"] !== "x-bg");
+      const backgroundNodes = topLevelSpans.filter((node) => node.attrs["ttm:role"] === "x-bg");
+      const words = parseTimedSpanNodes(leadNodes, body, start, end);
+      if (!start && words.length) start = words[0].start;
+      if (!end && words.length) end = words[words.length - 1].end;
+
+      // An x-bg wrapper usually carries NO timing of its own — the times live on
+      // its child spans. Resolving the window wrapper-first and falling back to
+      // the PARENT LINE put the background's window entirely BEFORE it played.
+      // Measured on a real file (glaive "60.000 ISK", L15): the line ran 46.448
+      // to 49.066 while its bg ran 49.176 to 51.876. So the bg line was Active
+      // while every one of its words was still NotSung, and Sung by the time they
+      // were due — the fill never ran and the vocal rendered dead (no fill at
+      // all). Upstream's order is children -> wrapper -> line; ours never
+      // consulted the children.
+      //
+      // NOTE: untimed wrappers are not an exotic input — parseSpicyLyrics BELOW
+      // emits exactly this shape (`<span ttm:role="x-bg">` with the timing only on
+      // the child spans), so our own API round-trip manufactures it. The parser
+      // must therefore never rely on the wrapper's timing.
+      const background = backgroundNodes
+        .map((node) => {
+          const rawBegin = node.attrs.begin || node.attrs["ttm:begin"];
+          const rawEnd = node.attrs.end || node.attrs["ttm:end"];
+          const rawDur = node.attrs.dur || node.attrs["ttm:dur"];
+          // null, NOT 0: tsToSec reports a missing value as 0, and 0 is a legal
+          // timestamp, so a falsy sentinel would be indistinguishable from a real
+          // one — and the Math.min below would then drag the window to t=0.
+          const wrapStart = rawBegin ? tsToSec(rawBegin) : null;
+          const wrapEnd = rawEnd ? tsToSec(rawEnd) : null;
+          const wrapDur = rawDur ? tsToSec(rawDur) : 0;
+
+          const bgWords = parseTimedSpanNodes(
+            node.children,
+            body,
+            wrapStart == null ? start : wrapStart,
+            wrapEnd == null ? end : wrapEnd,
+            { stripParentheses: true }
+          );
+          if (!bgWords.length) return null;
+
+          const wordStart = bgWords.reduce((a, w) => Math.min(a, w.start), Infinity);
+          const wordEnd = bgWords.reduce((a, w) => Math.max(a, w.end), -Infinity);
+          // children first, then the wrapper — and never narrower than the
+          // children either way. Trusting the wrapper verbatim would clip what it
+          // wraps, which is the whole failure this block exists to avoid.
+          const bgStart = wrapStart == null ? wordStart : Math.min(wrapStart, wordStart);
+          let bgEnd = wrapEnd == null ? wordEnd : Math.max(wrapEnd, wordEnd);
+          if (wrapDur) {
+            bgEnd = Math.max(bgEnd, (wrapStart == null ? wordStart : wrapStart) + wrapDur);
+          }
+          return { start: bgStart, end: bgEnd, words: bgWords };
+        })
+        .filter(Boolean);
+
+      // ⭐ Background vocals can start before, or run past, the lead line, and the
+      // lead's window has to COVER them or they get clipped. Every bg fill rule is
+      // gated on `.line.bg-line.Active`, so a bg that outlives its line would sit
+      // at WordNotSung for the whole of the line's window and Sung afterwards —
+      // never filled. Upstream widens the lead here for exactly this reason.
+      //
+      // ⚠️ This makes the line's window OVERLAP its neighbour's — measured 494 ms
+      // on a real file. The renderer is fine with that (it states each line from
+      // its own times, so a widened line cannot suppress its neighbour), but the
+      // active-line lookup was NOT: it used to be a binary search, which is only
+      // valid on disjoint windows and would return the previous line, or -1
+      // ("no line playing", which dims the whole panel). findLineIndexAt is now a
+      // linear scan for exactly this reason — do NOT reintroduce a binary search
+      // over these windows.
+      for (const bg of background) {
+        if (bg.start < start) start = bg.start;
+        if (bg.end > end) end = bg.end;
+      }
+
+      const plainText = words.length
+        ? words
+            .map((word) => (word.hasSpaceBefore ? " " : "") + word.text)
+            .join("")
+            .trim()
+        : // No inner spans: a line-only body (lrc.red `lrc:timing="Line"`, plain
+          // TTML exports) carries its whole line as bare <p> text. Derive the text
+          // from the body so the line SURVIVES — otherwise empty plainText hits the
+          // `continue` below, the parse returns nothing, and loadTTML reports a
+          // failure. That is why lrc.red fetched line-level TTML and then silently
+          // fell through to the next source.
+          decodeEntities(leadBodyWithoutBackground(body, backgroundNodes).replace(/<[^>]*>/g, " "))
+            .replace(/\s+/g, " ")
+            .trim();
+      if (!plainText && !words.length && !background.length) continue;
+      const pTiming = lineHasTiming;
+      const hasSpanTiming = words.some((w) => w.timed);
+      parsed.push({
+        start,
+        end,
+        words,
+        background,
+        text: plainText,
+        // Which singer the line points at. The names live in the head, so this
+        // id is resolved into a label by attachSingerLabels below.
+        agent,
+        oppositeAligned: !!agent && !!primaryAgent && agent !== primaryAgent,
+        // True when the line carried at least one genuinely-timed span. Lines
+        // without it are rendered as a static block, not karaoke.
+        timed: hasSpanTiming,
+        // True when the line had any real, positive timing (a <p> begin/end/dur
+        // or a timed span). All-zero timing counts as absent: those lines get a
+        // synthesized t=0 and would pile at the top of the panel, burying the
+        // synced lines - see the gap-fill pass below.
+        positioned: !!(pTiming || hasSpanTiming),
+      });
+    }
+
+    // Some exports contain no inner spans. Treat each line as one timed word
+    // so the original Syllable renderer still handles the file gracefully.
+    // NOTE: we deliberately do NOT sort here. The gap-fill pass below must see
+    // the lines in their original document order so it can slide each untimed
+    // line into the gap between the timed neighbours it actually sits between
+    // (an untimed line that follows S1 in the file must land between S1 and S2,
+    // not get swept to the top by a t=0 sort). The final time sort happens
+    // after the gap-fill (see just before the return).
+    for (let i = 0; i < parsed.length; i++) {
+      const line = parsed[i];
+      const nextStart = parsed[i + 1] ? parsed[i + 1].start : 0;
+      if (!line.end || line.end <= line.start) {
+        const lastWordEnd = line.words.length
+          ? line.words[line.words.length - 1].end
+          : 0;
+        line.end = lastWordEnd > line.start
+          ? lastWordEnd
+          : (nextStart > line.start ? nextStart : line.start + 4);
+      }
+      if (!line.words.length && line.text) {
+        line.words.push({ text: line.text, start: line.start, end: line.end, timed: false });
+      }
+      for (const word of line.words) {
+        if (!word.end || word.end <= word.start) word.end = line.end;
+        word.start = Math.max(line.start, word.start);
+        word.end = Math.max(word.start + 0.01, Math.min(line.end, word.end));
+      }
+      for (const bg of line.background || []) {
+        if (!bg.end || bg.end <= bg.start) {
+          bg.end = bg.words.length ? bg.words[bg.words.length - 1].end : line.end;
+        }
+        for (const word of bg.words) {
+          if (!word.end || word.end <= word.start) word.end = bg.end;
+          word.start = Math.max(bg.start, word.start);
+          word.end = Math.max(word.start + 0.01, Math.min(bg.end, word.end));
+        }
+      }
+    }
+
+    // Untimed lines (no <p> begin/end and no span timing, including the
+    // all-zero begin="00:00.000" end="00:00.000" form) were pinned to t=0 by
+    // the fallback above, so they all pile at the top of the panel and bury the
+    // synced lines underneath. Slide each one into the gap between the nearest
+    // timed line before and after it so it sits roughly where it belongs in the
+    // song.
+    {
+      const timedIdx = [];
+      parsed.forEach((line, idx) => {
+        if (line.positioned) timedIdx.push(idx);
+      });
+      if (timedIdx.length) {
+        for (let t = 0; t <= timedIdx.length; t++) {
+          const prevTimedIdx = t === 0 ? -1 : timedIdx[t - 1];
+          const nextTimedIdx = t === timedIdx.length ? parsed.length : timedIdx[t];
+          const prevEnd = prevTimedIdx >= 0 ? parsed[prevTimedIdx].end : 0;
+          const nextStart = nextTimedIdx < parsed.length ? parsed[nextTimedIdx].start : prevEnd + 4;
+          const untimed = [];
+          for (let i = (prevTimedIdx >= 0 ? prevTimedIdx + 1 : 0); i < nextTimedIdx; i++) {
+            if (!parsed[i].positioned) untimed.push(i);
+          }
+          if (!untimed.length) continue;
+          // Trailing unsynced lines have no following timed line, so the old
+          // fixed 4s window packed a whole unsynced verse into four seconds
+          // (and into overlapping 1s windows). Give each line its own 1.5s
+          // slot instead, and never overlap two unsynced lines.
+          const trailing = nextTimedIdx >= parsed.length;
+          const gap = trailing
+            ? Math.max(4, untimed.length * 1.5)
+            : Math.max(1, nextStart - prevEnd);
+          const slot = gap / (untimed.length + 1);
+          const slotDuration = Math.min(1, slot);
+          untimed.forEach((lineIdx, k) => {
+            const at = prevEnd + slot * (k + 1);
+            const line = parsed[lineIdx];
+            line.start = at;
+            line.end = at + slotDuration;
+            line.words.forEach((w) => { w.start = at; w.end = at + slotDuration; });
+            if (line.background) line.background.forEach((bg) => {
+              bg.start = at;
+              bg.end = at + slotDuration;
+              bg.words.forEach((w) => { w.start = at; w.end = at + slotDuration; });
+            });
+          });
+        }
+      }
+    }
+
+    // Final time sort. The gap-fill above has now assigned every line its final
+    // start time (untimed lines slid into the gaps between their document-order
+    // timed neighbours), but the array is still in document order. Sort by start
+    // here so untimed lines interleave with the synced lines at their real
+    // position in the song instead of piling on top and burying the synced
+    // words.
+    parsed.sort((a, b) => a.start - b.start);
+
+    // Labels go on after the sort, so "the first line of a part" means the first
+    // one SUNG, not the first one written down in the file.
+    attachSingerLabels(parsed, parseAgents(xml), primaryAgent);
+
+    return parsed.filter((line) => line.text || line.words.length);
+  }
+
+  // Pulls songwriter credits out of a TTML string. Apple Music exports nest them
+  // in <iTunesMetadata><songwriters><songwriter>NAME</songwriter>…</songwriters></iTunesMetadata>,
+  // which lives outside the timed <p> lines and is skipped by parseTTML. Some AMLT
+  // exports instead expose them as a comma/semicolon list on amll:meta, so we catch
+  // that as a fallback. Returns a de-duplicated array of display names.
+  function extractSongwriters(xml) {
+    const names = [];
+    const pushName = (raw) => {
+      const name = decodeEntities(raw).replace(/\s+/g, " ").trim();
+      if (name && !names.includes(name)) names.push(name);
+    };
+
+    const metaBlock = /<iTunesMetadata\b[^>]*>([\s\S]*?)<\/iTunesMetadata>/i.exec(xml);
+    if (metaBlock) {
+      const swBlock = /<songwriters\b[^>]*>([\s\S]*?)<\/songwriters>/i.exec(metaBlock[1]);
+      const source = swBlock ? swBlock[1] : metaBlock[1];
+      const tagRe = /<songwriter\b[^>]*>([\s\S]*?)<\/songwriter>/gi;
+      let match;
+      while ((match = tagRe.exec(source))) pushName(match[1]);
+    }
+
+    if (!names.length) {
+      // Parse the tag's attributes instead of assuming key-before-value: AMLL
+      // producers emit both orders.
+      const metaTagRe = /<amll:meta\b[^>]*>/gi;
+      let match;
+      while ((match = metaTagRe.exec(xml))) {
+        const attrs = attrsOf(match[0]);
+        const key = String(attrs.key || "").toLowerCase();
+        if (key !== "songwriters" && key !== "lyricist" && key !== "lyricists") continue;
+        String(attrs.value || "")
+          .split(/[,;、]/)
+          .forEach((part) => pushName(part));
+      }
+    }
+    return names;
+  }
+
+  // Adapts parseTTML's line model into the renderer's content shape.
+  //
+  // `LineTimed` IS NOT "THIS LINE IS SYNCED" — that mistake collapses the whole
+  // animation. It means "this line has NO word-level timing", and it feeds
+  // straight into karaoke suppression:
+  //
+  //   makeWord(word, isLast, lineTimed, noKaraoke)
+  //     suppressKaraoke = !!(noKaraoke && !lineTimed)      // lineTimed true => keep? No:
+  //   noKaraoke = !!(contentLine.LineTimed || !contentLine.Timed)
+  //
+  // A true `LineTimed` marks the line `line-timed`, which forces the whole line
+  // to fill as ONE unit instead of sweeping word by word, AND short-circuits the
+  // background-vocal pass. Setting it for a word-by-word body (Spicy
+  // `Body.Type:"Syllable"`, i.e. anything with per-syllable times) turns CRANK's
+  // syllable karaoke into a line fill and makes its `<span ttm:role="x-bg">`
+  // background vocals disappear entirely.
+  //
+  // So derive it from the WORDS, exactly like the LRC producer does (one word,
+  // letter animation disabled). The two producers that must stay `true` are
+  // `parseLRC` (line-synced LRC) and nothing else; a Syllable body has real
+  // per-word timing and must stay `false` to keep its karaoke.
+  //
+  // `positioned` (timing exists somewhere) is NOT a substitute for any of this —
+  // it is true for word-timed lines too. It only distinguishes "has a time
+  // window" from "fully unsynced", which is what `Timed` already covers for the
+  // noKaraoke calculation.
+  function toSyllableContent(sourceLines) {
+    return sourceLines.map((line) => {
+      const syllables = line.words || [];
+      // Word-level timing present? Then this is a karaoke line, not a line-filled
+      // one. Mirrors parseLRC's contract: lineTimed === no word timing.
+      const hasWordTiming = syllables.some((word) => word.timed === true);
+      const explicitLineTimed = line.lineTimed === true;
+      if (explicitLineTimed) {
+        // parseLRC / parsePlain speak this dialect directly — trust it verbatim
+        // so the LRCLIB path keeps behaving exactly as it did.
+        return {
+          Type: "Vocal",
+          LineTimed: true,
+          Timed: true,
+          OppositeAligned: !!line.oppositeAligned,
+          Singer: line.singer || null,
+          Lead: {
+            StartTime: line.start,
+            EndTime: line.end,
+            Syllables: buildRendererSyllables(syllables),
+          },
+          Background: buildRendererBackground(line.background),
+        };
+      }
+      return {
+        Type: "Vocal",
+        LineTimed: !hasWordTiming,
+        Timed: !!(line.timed || line.positioned),
+        OppositeAligned: !!line.oppositeAligned,
+        Singer: line.singer || null,
+        Lead: {
+          StartTime: line.start,
+          EndTime: line.end,
+          Syllables: buildRendererSyllables(syllables),
+        },
+        Background: buildRendererBackground(line.background),
+      };
+    });
+  }
+
+  function buildRendererSyllables(words) {
+    return (words || []).map((word) => ({
+      Text: word.text,
+      StartTime: word.start,
+      EndTime: word.end,
+      IsPartOfWord: !!word.isPartOfWord,
+      // HasSpaceBefore is the ONLY trustworthy word-boundary signal: it comes
+      // from the real markup between the two <span>s. IsPartOfWord is inferred
+      // from "no whitespace between the tags", which is also true for adjacent
+      // whole words, so it cannot be used to decide where spaces go.
+      HasSpaceBefore: word.hasSpaceBefore === true,
+      DisableLetterAnimation: !!word.disableLetterAnimation,
+    }));
+  }
+
+  function buildRendererBackground(background) {
+    return (background || []).map((bg) => ({
+      StartTime: bg.start,
+      EndTime: bg.end,
+      Syllables: buildRendererSyllables(bg.words),
+    }));
+  }
+

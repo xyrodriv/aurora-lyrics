@@ -1,0 +1,1300 @@
+  // The fullscreen instance follows the page analyser on its own faster clock;
+  // the 500 ms player-chrome tick was far too slow for an audio response.
+  let fsKawarpAudioTimer = 0;
+  let fsKawarpAppliedAudioSpeed = 0;
+
+  function getKawarpConstructor() {
+    if (!KAWARP_CORE_URL) return Promise.reject(new Error("Kawarp module URL unavailable."));
+    if (!fsKawarpModulePromise) {
+      fsKawarpModulePromise = import(KAWARP_CORE_URL).then((module) => {
+        const Kawarp = module.default || module.Kawarp;
+        if (typeof Kawarp !== "function") throw new Error("Kawarp module did not export a constructor.");
+        return Kawarp;
+      });
+    }
+    return fsKawarpModulePromise;
+  }
+
+  function sizeFullscreenKawarp() {
+    if (!fsKawarpCanvas || !fsOverlay) return;
+    const rect = fsOverlay.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    // Match Bloom's half-resolution warp and output targets. CSS scales the
+    // soft backdrop to the viewport independently of the lyrics and media.
+    const scale = Math.min(window.devicePixelRatio || 1, 1.5) * 0.5;
+    const width = Math.max(1, Math.round(rect.width * scale));
+    const height = Math.max(1, Math.round(rect.height * scale));
+    if (fsKawarpCanvas.width === width && fsKawarpCanvas.height === height) return;
+    fsKawarpCanvas.width = width;
+    fsKawarpCanvas.height = height;
+    if (fsKawarp) fsKawarp.resize();
+  }
+
+  function stopFullscreenKawarp() {
+    fsKawarpActive = false;
+    if (fsKawarpAudioTimer) { window.clearInterval(fsKawarpAudioTimer); fsKawarpAudioTimer = 0; }
+    fsKawarpAppliedAudioSpeed = 0;
+    ++fsKawarpSeq;
+    if (fsKawarpResizeObserver) { try { fsKawarpResizeObserver.disconnect(); } catch (_) {} }
+    fsKawarpResizeObserver = null;
+    if (fsKawarp) { try { fsKawarp.dispose(); } catch (_) {} }
+    fsKawarp = null;
+    if (fsKawarpCanvas && fsKawarpCanvas.parentElement) {
+      fsKawarpCanvas.parentElement.removeChild(fsKawarpCanvas);
+    }
+    fsKawarpCanvas = null;
+    fsKawarpArtUrl = "";
+    fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
+    fsKawarpSoftWarp = false;
+    if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
+  }
+
+  function bloomSettings() {
+    const dyn = window.__ymAuroraDynamic;
+    if (!dyn || typeof dyn.getSettings !== "function") return null;
+    try { return dyn.getSettings() || null; } catch (_) { return null; }
+  }
+  function clampOption(value, lo, hi, fallback) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(hi, Math.max(lo, n));
+  }
+  function fullscreenKawarpOptions(changes) {
+    const defaults = FS_KAWARP_OPTIONS;
+    const s = Object.assign({}, bloomSettings(), changes);
+    const saturation = clampOption(s.saturation, 0.5, 2.5, defaults.saturation);
+    const warp = clampOption(s.warpIntensity, 0.2, 1, defaults.warpIntensity);
+    // Bloom grades the image in Kawarp's output shader, in the same pass
+    // that paints the canvas. A CSS filter adds a viewport-sized composite.
+    return {
+      saturation,
+      outputSaturation: saturation,
+      brightness: clampOption(s.brightness, 0.5, 1.2, defaults.brightness),
+      contrast: clampOption(s.contrast, 0.6, 1.6, defaults.contrast),
+      dithering: clampOption(s.dithering, 0, 0.1, defaults.dithering),
+      warpIntensity: fsKawarpSoftWarp ? Math.min(warp, FS_KAWARP_VIDEO_WARP) : warp,
+      blurPasses: Math.round(clampOption(s.blurPasses, 2, 8, defaults.blurPasses)),
+    };
+  }
+  function applyFullscreenKawarpLook(changes) {
+    if (!fsKawarp) return;
+    try { fsKawarp.setOptions(fullscreenKawarpOptions(changes)); } catch (_) {}
+  }
+
+  // The page Kawarp is suspended while this one is on screen, but Dynamic keeps
+  // its audio analyser alive and exposes the current target through
+  // getAudioSpeed(). Drive this instance from the same signal so the audio
+  // reaction does not disappear in fullscreen.
+  function syncFullscreenKawarpAudioSpeed() {
+    if (!fsKawarpActive || !fsKawarp) return;
+    const dyn = window.__ymAuroraDynamic;
+    // No page instance means no audio signal: Kawarp's add-on is disabled or
+    // uninstalled, or it has not mounted yet. Fall through with the base speed
+    // instead of returning, which used to leave this instance pinned at the
+    // last audio-driven speed - the reaction appeared to stay on after the
+    // switch (or the theme) went away.
+    let speed = 1;
+    if (dyn && typeof dyn.getAudioSpeed === "function") {
+      try { speed = dyn.getAudioSpeed(); } catch (_) { speed = 1; }
+    }
+    if (!Number.isFinite(speed)) speed = 1;
+    // Dynamic already clamps its target; let the core's setter own the absolute
+    // bounds so this copy cannot drift from the page's audio mapping.
+    const next = Math.max(0.1, speed);
+    if (Math.abs(next - fsKawarpAppliedAudioSpeed) < 0.01) return;
+    try {
+      fsKawarp.setOptions({ animationSpeed: next });
+      fsKawarpAppliedAudioSpeed = next;
+    } catch (_) {}
+  }
+
+  /* Cross-add-on bridge for the standalone Animated Artwork add-on. That add-on
+     owns the artwork <video> (inside a closed shadow root), so it hands the
+     element over by reference and Kawarp samples it exactly like a music video.
+     The perf gate lives here: video sampling stays an Ultra-only feature. */
+  window.__ymAuroraKawarp = {
+    adopt: adoptFullscreenKawarpArt,
+    release: releaseFullscreenKawarpArt,
+  };
+
+  function loadFullscreenKawarpVideo(video, isArt) {
+    fsKawarp.loadVideo(video, {
+      sampleWidth: 72,
+      sampleHeight: 128,
+      smoothing: 120,
+      frameRate: 30,
+    });
+    fsKawarp.setMaxFps(kawarpFpsForBackdrop(true));
+    fsKawarpVideoEl = video;
+    fsKawarpVideoIsArt = !!isArt;
+    fsKawarpArtUrl = "";
+  }
+
+  // The Animated Artwork add-on hands over its looping cover <video>. It is
+  // separate from a music video: when that add-on tears its surface down for a
+  // track without animated art, this reference has to go too or Kawarp keeps
+  // sampling the previous album's loop forever.
+  function adoptFullscreenKawarpArt(videoEl) {
+    if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
+    if (videoEl === fsKawarpVideoEl && fsKawarpVideoIsArt) return true;
+    try {
+      loadFullscreenKawarpVideo(videoEl, true);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function fsKawarpArtVideoAlive() {
+    const video = fsKawarpVideoEl;
+    if (!video || !fsKawarpVideoIsArt || !video.isConnected || !video.currentSrc) return false;
+    try {
+      const root = video.getRootNode ? video.getRootNode() : null;
+      const host = root && root.host;
+      // The add-on clears .is-live as soon as it stops a surface. Checking it
+      // catches the in-between where the host is still attached but its source
+      // has already been removed.
+      if (host && host.classList && !host.classList.contains("is-live")) return false;
+    } catch (_) { return false; }
+    return true;
+  }
+
+  // Drop an adopted artwork video and put the current track's still cover back
+  // into the same Kawarp instance (loadImage, never a restart). `artUrl` is
+  // optional so the add-on can release without knowing which URL is current.
+  function releaseFullscreenKawarpArt(videoEl, artUrl) {
+    if (!fsKawarpVideoEl || !fsKawarpVideoIsArt) return false;
+    if (videoEl && videoEl !== fsKawarpVideoEl) return false;
+    fsKawarpVideoEl = null;
+    fsKawarpVideoIsArt = false;
+    fsKawarpArtUrl = "";
+    if (!fsKawarp || !fsKawarpActive) return true;
+    try { fsKawarp.unloadVideo(); } catch (_) {}
+    try { fsKawarp.setMaxFps(kawarpFpsForBackdrop(false)); } catch (_) {}
+    let hi = artUrl || "";
+    if (!hi) {
+      const track = getCurrentTrack();
+      const fallback = (track && track.artworkUrl) || getDomArtworkUrl();
+      hi = fallback ? hiResArt(fallback) : "";
+    }
+    if (!hi || isVideoThumbnailUrl(hi)) return true;
+    fsKawarpArtUrl = hi;
+    try { fsKawarp.loadImage(hi); } catch (_) {}
+    return true;
+  }
+
+  async function startFullscreenKawarp(artUrl, videoEl) {
+    if (!fsOverlay) return false;
+    // Performance modes: outside "ultra" the backdrop must not sample the live
+    // video at all (that is the per-frame colour read the mode exists to stop).
+    // The track's cover takes over, so the view still has a backdrop instead of
+    // falling back to the blurred-canvas path, which is heavier still.
+    if (videoEl && !videoSamplingAllowed()) {
+      videoEl = null;
+      if (!artUrl) {
+        const track = getCurrentTrack();
+        const fallback = (track && track.artworkUrl) || getDomArtworkUrl();
+        artUrl = fallback ? hiResArt(fallback) : "";
+      }
+    }
+    // Gate on the Dynamic add-on: its handshake object is our signal that the
+    // page-wide Kawarp exists, and we take the backdrop over from it.
+    const dyn = window.__ymAuroraDynamic;
+    if (!dyn || typeof dyn.suspend !== "function") return false;
+    // Defensive: never stack a second canvas. Every canvas is inserted as
+    // fsOverlay.firstChild, so a restart that left the old one in place put the
+    // stale canvas LATER in document order - where it painted over the new art.
+    if (fsKawarpCanvas || fsKawarp) stopFullscreenKawarp();
+    // A live video is a whole frame of motion; still artwork is not.
+    fsKawarpSoftWarp = !!videoEl;
+    fsKawarpActive = true;
+    const seq = ++fsKawarpSeq;
+    fsKawarpCanvas = h("canvas", { class: "ym-sl-fs-kawarp", "aria-hidden": "true" });
+    fsOverlay.insertBefore(fsKawarpCanvas, fsOverlay.firstChild);
+    fsOverlay.classList.add("ym-sl-fs-has-kawarp");
+    if (typeof ResizeObserver === "function") {
+      fsKawarpResizeObserver = new ResizeObserver(() => sizeFullscreenKawarp());
+      fsKawarpResizeObserver.observe(fsOverlay);
+    }
+    try {
+      const Kawarp = await getKawarpConstructor();
+      if (seq !== fsKawarpSeq || !fsKawarpCanvas || !fsOverlay) return false;
+      sizeFullscreenKawarp();
+      fsKawarp = new Kawarp(fsKawarpCanvas, { ...FS_KAWARP_OPTIONS, ...fullscreenKawarpOptions() });
+      if (videoEl) {
+        // Music videos: feed the LIVE <video> so the backdrop reacts to the
+        // picture instead of a heavily blurred + dimmed copy of it. Kawarp samples a small colour map, so this is far
+        // cheaper than the old full-viewport canvas blur.
+        loadFullscreenKawarpVideo(videoEl, false);
+      } else if (artUrl) {
+        await fsKawarp.loadImage(artUrl);
+        if (seq !== fsKawarpSeq) return false;
+        // Animated artwork may have taken over while its poster was loading.
+        if (!fsKawarpVideoEl) fsKawarpArtUrl = artUrl;
+      }
+      fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
+      fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl));
+      fsKawarp.start();
+      syncFullscreenKawarpAudioSpeed();
+      if (!fsKawarpAudioTimer) {
+        fsKawarpAudioTimer = window.setInterval(syncFullscreenKawarpAudioSpeed, 40);
+      }
+      fsKawarpCanvas.classList.add("ready");
+      return true;
+    } catch (error) {
+      if (seq !== fsKawarpSeq) return false;
+      // Any failure (module load, WebGL context, image) falls back to the
+      // static blurred cover by dropping the canvas and the hiding class.
+      alWarn("Kawarp backdrop failed:", error);
+      stopFullscreenKawarp();
+      return false;
+    }
+  }
+
+  // Swap the backdrop source of an ALREADY running Kawarp (no restart: a second
+  // canvas would stack and the older one would paint over the new source).
+  function syncFullscreenKawarpVideo(videoEl) {
+    if (!fsActive || !fsKawarpActive || !fsKawarp || !videoEl || !videoSamplingAllowed()) return false;
+    if (videoEl === fsKawarpVideoEl) return true;
+    try {
+      loadFullscreenKawarpVideo(videoEl, false);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function syncFullscreenKawarpArt(artUrl) {
+    if (!fsKawarpActive || !fsKawarp) return;
+    // Never replace a LIVE music video with a still. An ADOPTED animated cover
+    // is different: once its host is stopped it is a dead source, and keeping
+    // the reference is what left the previous track's loop on the backdrop.
+    if (fsKawarpVideoEl) {
+      if (!fsKawarpVideoIsArt || fsKawarpArtVideoAlive()) return;
+      releaseFullscreenKawarpArt(null, artUrl);
+      return;
+    }
+    if (!artUrl || artUrl === fsKawarpArtUrl) return;
+    fsKawarpArtUrl = artUrl;
+    try { fsKawarp.loadImage(artUrl); } catch (_) {}
+  }
+
+  /* ---- static-upload music videos -> Kawarp backdrop ---------------------
+     A music video whose title says it is a still upload has nothing moving in
+     the frame, so the blurred-video backdrop is just a frozen blur of the same
+     picture. Those get Kawarp instead - the same animated cover-art backdrop
+     that cover-art tracks already use. */
+  const FS_STATIC_VIDEO_RE =
+    /\(\s*(?:official\s+audio|lyric\s+video|audio|visuali[sz]er|static\s+video|audio\s+only)\s*\)/i;
+
+  // YTM's parsed track title strips the "(Official Audio)" / "(Lyric Video)"
+  // suffix, so the raw YouTube title is the only place it survives. The player
+  // chrome's title link holds it; the page title is the second choice and the
+  // parsed title the last, which degrades to "never static" rather than
+  // guessing wrong.
+  function getRawVideoTitle() {
+    const selectors = [
+      "#movie_player .ytp-title-link",
+      "ytmusic-player-bar .title",
+      "ytmusic-miniplayer .ytmusicTrackInfoTitle",
+    ];
+    for (let i = 0; i < selectors.length; i++) {
+      const el = document.querySelector(selectors[i]);
+      const text = el && el.textContent ? el.textContent.trim() : "";
+      if (text) return text;
+    }
+    const track = getCurrentTrack();
+    if (track && track.title) return track.title;
+    return document.title || "";
+  }
+
+  // Keyed on the raw title so this is idempotent (safe to call on every 2s
+  // tick) and so a failed Kawarp attempt is not retried in a loop.
+  let fsStaticVideoKey = "";
+
+  function applyStaticVideoBackdrop() {
+    if (!fsActive || !fsOverlay || !fsSavedVideo) return;
+    const raw = getRawVideoTitle();
+    // Music videos now ALWAYS use Kawarp fed by the live video: it replaces the
+    // old full-viewport blurred/dimmed canvas copy, which was both heavier and
+    // visually muddier.
+    const liveVideo = fsSavedVideo.node
+      ? fsSavedVideo.node.querySelector("video") || fsSavedVideo.node
+      : null;
+    // Outside "ultra" a music video must not feed the backdrop either: the
+    // cover art is the backdrop and the video stays only in the media pane.
+    const videoNode = liveVideo && liveVideo.tagName === "VIDEO" && videoSamplingAllowed()
+      ? liveVideo
+      : null;
+    if (videoNode) {
+      if (fsKawarpActive) syncFullscreenKawarpVideo(videoNode);
+      else startFullscreenKawarp("", videoNode);
+      return;
+    }
+    // No video element: fall back to the artwork-backed backdrop.
+    const wantKawarp = FS_STATIC_VIDEO_RE.test(raw);
+    const key = (wantKawarp ? "kawarp|" : "canvas|") + raw;
+    if (key === fsStaticVideoKey) return;
+    fsStaticVideoKey = key;
+    if (wantKawarp) {
+      const track = getCurrentTrack();
+      const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
+      if (fsKawarpActive) {
+        // Already running: swap the IMAGE only. Restarting would build a second
+        // canvas, and startFullscreenKawarp does not remove the old one - each
+        // new canvas is inserted as firstChild, so the OLD one ends up LATER in
+        // document order and paints straight over the new art (both are
+        // z-index 0). That is why the Kawarp backdrop stopped changing on a
+        // track change.
+        if (artUrl) syncFullscreenKawarpArt(hiResArt(artUrl));
+      } else {
+        startFullscreenKawarp(artUrl ? hiResArt(artUrl) : "");
+      }
+    } else if (fsKawarpActive) {
+      stopFullscreenKawarp();
+    }
+  }
+
+  function suspendPageKawarp() {
+    const dyn = window.__ymAuroraDynamic;
+    if (dyn && typeof dyn.suspend === "function") {
+      try { dyn.suspend(); } catch (_) {}
+    }
+  }
+
+  function resumePageKawarp() {
+    const dyn = window.__ymAuroraDynamic;
+    if (dyn && typeof dyn.resume === "function") {
+      try { dyn.resume(); } catch (_) {}
+    }
+  }
+
+  // Swap the fullscreen backdrop between music-video mode and cover-art mode
+  // when the track changes mid-fullscreen (no-MV -> MV or vice versa).
+  // enterFullscreenMode() decides once at entry; this catches the transitions.
+  // A guard timer prevents re-entry while a swap is already in flight.
+  //
+  // ===== INTENT vs READINESS ==============================
+  // This used to key off findPlayerVideo(), which requires videoWidth > 0 — a
+  // READINESS test. On an MV -> audio skip YTM's recycled <video> keeps its old
+  // dimensions for a beat, so the detach could not fire until the new (audio)
+  // media reset them; on a cover -> MV skip it could not fire until the new
+  // video decoded. Both directions therefore waited, and the 2s tick was the
+  // only thing that re-checked. The player response's musicVideoType answers the
+  // INTENT question the moment the new track's response lands, so the mode is
+  // decided immediately and readiness is only used for the attach path.
+
+  // Last decisive answer. During a skip the player response can be briefly
+  // unavailable AND the recycled <video> reports videoWidth 0 at the same time —
+  // that pair used to read as "this track is audio", so the video was detached
+  // mid-reload. That is what made the CONTROLS restack into the cover-art
+  // arrangement between two music videos and then snap back.
+  // Holding the previous answer until a new one arrives makes the mode decision
+  // stable across a reload. Reset on fullscreen exit.
+  let fsLastKnownHasVideo = null;
+
+  function trackHasVideoByType() {
+    try {
+      const p = document.querySelector("ytmusic-player");
+      const resp = p && p.getPlayerResponse && p.getPlayerResponse();
+      const vd = resp && resp.videoDetails;
+      const type = vd && vd.musicVideoType;
+      // MUSIC_VIDEO_TYPE_ATV = album track (audio only). OMV / UGC / anything
+      // else that is present means there is a video to show.
+      if (typeof type === "string" && type) {
+        fsLastKnownHasVideo = type !== "MUSIC_VIDEO_TYPE_ATV";
+        return fsLastKnownHasVideo;
+      }
+    } catch (_) {}
+    // Unknown right now (mid-skip, older response shape, podcast): keep the last
+    // decision instead of letting a transient state flip the layout.
+    return fsLastKnownHasVideo;
+  }
+
+  function syncFsVideoMode() {
+    if (!fsActive || !fsMediaHost) return;
+    if (fsVideoModeSwapTimer) return; // a swap is already in flight
+    const liveVideo = findPlayerVideo();
+    const hasAttached = !!fsSavedVideo;
+    const byType = trackHasVideoByType();
+    const wantVideo = byType === null ? !!liveVideo : byType;
+    // The recycled element reports videoWidth 0 for a beat on EVERY source
+    // change, so a single zero read must not be taken as "this track is audio".
+    if (liveVideo) fsVideoZeroSince = 0;
+    if (wantVideo && hasAttached) {
+      // MV -> MV: YTM reuses the SAME <video>, so there is no swap to perform —
+      // only its source changed. The media still has to fade back in, and it may
+      // only do so once the NEW stream is actually presenting frames.
+      if (fsMediaFadingOut) awaitFsVideoReady(fsSavedVideo.node);
+      return;
+    }
+    if (!wantVideo && !hasAttached) {
+      // A previous skip may have flipped the layout optimistically (below) and
+      // then been overtaken by an audio track. Drop the class or the pane would
+      // stay in video geometry with nothing in it.
+      if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-has-video")) {
+        setFsVideoLayout(false);
+        syncFsChromeStructure();
+        // The optimistic video flip is being rolled back to cover art. If its
+        // chrome fade already started, restore it now instead of waiting for
+        // the heal timer.
+        fsChromeFadeIn();
+        // No video left to blur; drop Video Background back to side-by-side
+        // without rewriting the audio layout preference.
+        if (fsLayoutMode === "background") applyFullscreenLayout("side", false);
+      }
+      return;
+    }
+    // Attaching still needs a real, decoded element; detaching does not.
+    if (wantVideo && !liveVideo) {
+      // ⭐ INTENT FIRST. Flip the LAYOUT to video geometry the
+      // moment the track is KNOWN to have a video — not when its element is
+      // decodable. Without this the pane stayed in cover geometry (tall, ~960x862)
+      // for the whole load window, so the new video first appeared in a tall
+      // cover-art-shaped box and then snapped to its real aspect ratio: exactly
+      // the "cover art format, then regular video" symptom. Readiness is handled separately (the video stays at opacity 0
+      // until frames advance), so this cannot show a stale frame.
+      if (fsOverlay && !fsOverlay.classList.contains("ym-sl-fs-has-video")) {
+        // This is the cover-art composition changing to video geometry.
+        fsChromeFadeOut();
+        setFsVideoLayout(true);
+        syncFsChromeStructure();
+        // Hits is cover-art only; a video appearing mid-session moves straight
+        // to the side-by-side composition without rewriting the stored MV layout.
+        if (fsLayoutMode === "hits") applyFullscreenLayout("side", false);
+      }
+      // The new MV's <video> is not decodable yet. Poll for it instead of leaving
+      // the attach to the 2s refresh tick — THAT tick was the visible delay on a
+      // cover -> MV skip. Bounded, and it stops the moment the intent changes.
+      retryVideoModeUntilReady();
+      return;
+    }
+
+    // Reaching this point means the mode is UNCERTAIN (the no-op cases above
+    // already returned): a transient videoWidth 0 during a reload lands here just
+    // as a real MV <-> cover change would. So the swap timer below RE-EVALUATES
+    // and only COMMITS a swap once it has a decisive answer. The chrome dissolve
+    // is applied INSIDE the commit branches (attach / detach), not up here — that
+    // is what keeps an MV -> MV reload from fading the controls out at all. The media is already dissolving from fsFadeOutMedia(), so the
+    // wait here only delays the layout restructure, not the track-change effect.
+    fsVideoModeSwapTimer = setTimeout(() => {
+      fsVideoModeSwapTimer = 0;
+      // Guard each separately: touching fsMediaHost.style when fsMediaHost is
+      // null would throw (fullscreen can exit mid-swap).
+      if (!fsMediaHost) return;
+      // revealFsMediaPaneNow() (not a bare opacity reset) so the chrome class
+      // comes off with the pane on these bail-out paths too.
+      if (!fsActive) { revealFsMediaPaneNow(); return; }
+      // Re-read state inside the timer (the interval could have ticked again).
+      const lv = findPlayerVideo();
+      const ha = !!fsSavedVideo;
+      // ⚠️ `trackHasVideoByType()` is effectively always null on this YTM build —
+      // a probe confirmed `getPlayerResponse()` returns nothing, so there is no
+      // videoDetails and no musicVideoType. `want` therefore means "the <video>
+      // has dimensions", which is why the debounce below exists.
+      const byTypeNow = trackHasVideoByType();
+      const want = byTypeNow === null ? !!lv : byTypeNow;
+      if (want && ha) { revealFsMediaPaneNow(); return; }
+      if (!want && !ha) { revealFsMediaPaneNow(); return; }
+      if (want && !lv) {
+        // The element lost its dimensions between the call and this timer. Do NOT
+        // fade back in — the pane would show the backdrop with no video. Keep the
+        // dissolve parked and poll instead.
+        retryVideoModeUntilReady();
+        return;
+      }
+      if (want && !ha) {
+        // Committed cover -> MV swap: the control column restructures in place;
+        // the chrome fades while that happens, then returns with the video.
+        fsChromeFadeOut();
+        // Attach the live video (mirrors enterFullscreenMode).
+        fsSavedVideo = {
+          node: lv,
+          parent: lv.parentElement,
+          next: lv.nextSibling,
+          cssText: lv.style.cssText,
+        };
+        setFsVideoLayout(true);
+        publishFsVideoAspect(lv);
+        // The mode changed, so the volume group's home may have to change with it.
+        syncFsChromeStructure();
+        if (fsLayoutMode === "hits") applyFullscreenLayout("side", false);
+        // Defensive: drop any stale canvas before creating a new one so a repeated
+        // attach can never leave two ambient backdrops stacked.
+        if (fsBgCanvas && fsBgCanvas.parentElement) {
+          fsBgCanvas.parentElement.removeChild(fsBgCanvas);
+        }
+        fsBgCanvas = h("canvas", { class: "ym-sl-fs-bg-canvas" });
+        fsBgCtx = fsBgCanvas.getContext("2d", { alpha: false });
+        fsOverlay.insertBefore(fsBgCanvas, fsMediaHost);
+        fsBgLastDrawAt = 0;
+        requestAnimationFrame(() => {
+          drawBgFrame();
+          startBgDrawLoop();
+        });
+        fsMediaHost.appendChild(lv);
+        lv.style.setProperty("position", "absolute", "important");
+        lv.style.setProperty("top", "0", "important");
+        lv.style.setProperty("left", "0", "important");
+        lv.style.setProperty("right", "0", "important");
+        lv.style.setProperty("bottom", "0", "important");
+        lv.style.setProperty("width", "100%", "important");
+        lv.style.setProperty("height", "100%", "important");
+        lv.style.setProperty("max-width", "none", "important");
+        lv.style.setProperty("max-height", "none", "important");
+        lv.style.setProperty("object-fit", "cover", "important");
+        lv.style.setProperty("background", "transparent", "important");
+        try { lv.play().catch(() => {}); } catch (_) {}
+        // The static card STAYS: removing it here left the pane
+        // empty for the whole video-ready wait. It is now the outgoing image the
+        // cut happens FROM — awaitFsVideoReady()'s finish() removes it at the same
+        // moment the video is revealed, so the swap is one hard cut.
+        // fsHoldCoverCard stops the 2s reconcile from tearing the card down while
+        // that wait is still running (it would re-open the gap we just closed).
+        fsHoldCoverCard = true;
+        stopFullscreenKawarp();
+        // Hide the whole PANE, not just the video. The pane still carries the
+        // cover-art geometry and animates to the video's aspect ratio, so
+        // revealing it here showed a SQUARE card with the old art's shape
+        //. awaitFsVideoReady() reveals the pane and the video
+        // together, once frames are actually advancing.
+        // Hidden until frames advance (the ready gate below), but with NO
+        // transition: the reveal is a cut, not a fade.
+        lv.style.setProperty("opacity", "0", "important");
+        awaitFsVideoReady(lv);
+        return;
+      } else if (!want && ha) {
+        if (byTypeNow === null) {
+          // No type signal on this build, so `want` is only !!lv — a READINESS
+          // answer. A skip reloads the reused <video>, so videoWidth reads 0
+          // while the NEW source is still loading; a plain time debounce could
+          // not tell that from an audio track and detached mid-reload, which
+          // restacked the chrome into the cover-art layout and faded it out a
+          // second time. Hold the video while its new source has no metadata
+          // (readyState HAVE_NOTHING) and only read a LOADED source with no
+          // picture as "audio".
+          const attached = fsSavedVideo && fsSavedVideo.node;
+          const loadingSource = !!attached && attached.readyState < 1;
+          if (!fsVideoZeroSince) fsVideoZeroSince = performance.now();
+          const limit = loadingSource ? FS_VIDEO_SOURCE_LOAD_MAX_MS : FS_VIDEO_ZERO_DEBOUNCE_MS;
+          if (performance.now() - fsVideoZeroSince < limit) {
+            retryVideoModeUntilReady();
+            return;
+          }
+        }
+        // Committed MV -> cover swap: the chrome fades while the column
+        // restructures, then returns with the new cover. (The debounce above
+        // already ruled out a mere reload.)
+        fsChromeFadeOut();
+        // Detach the stale video and fall back to cover art.
+        const saved = fsSavedVideo;
+        // Stop the draw loop FIRST, while fsSavedVideo is still set:
+        // stopBgDrawLoop() picks its cancel method from that video
+        // (cancelVideoFrameCallback vs cancelAnimationFrame), and
+        // cancelAnimationFrame CANNOT cancel a requestVideoFrameCallback
+        // handle — clearing fsSavedVideo first left the video-frame loop
+        // running forever on a detached video (the 1 fps symptom).
+        stopBgDrawLoop();
+        // Restore the video to the slot it came from so YTM keeps ownership
+        // and can reuse it for the next music video. Orphaning it here is
+        // what broke MV loading after a skip (-confirmed).
+        if (saved && saved.node && saved.parent) {
+          if (saved.next && saved.next.parentNode === saved.parent) {
+            saved.parent.insertBefore(saved.node, saved.next);
+          } else {
+            saved.parent.appendChild(saved.node);
+          }
+          if (Object.prototype.hasOwnProperty.call(saved, "cssText")) {
+            saved.node.style.cssText = saved.cssText;
+          }
+        } else if (saved && saved.node && saved.node.parentElement === fsMediaHost) {
+          fsMediaHost.removeChild(saved.node);
+        }
+        fsSavedVideo = null;
+        setFsVideoLayout(false);
+        // The mode changed, so the volume group's home may have to change with it.
+        syncFsChromeStructure();
+        // Drop the video's aspect ratio too — it is stale the instant the video
+        // goes, and leaving it behind kept the pane on the MV's shape (it still
+        // read 1920/1080 at the cover reveal).
+        fsOverlay.style.removeProperty("--ym-sl-fs-video-ar");
+        fsOverlay.style.removeProperty("--ym-sl-fs-video-ratio");
+        // The video is gone, so any pending "waiting for it to be ready" is moot
+        // — drop it, or its spinner could appear over the cover art that is
+        // about to load.
+        cancelFsVideoReady();
+        // If we were in Video Background, it has nothing to blur now - drop
+        // back to Video + Lyrics so a non-MV skip can't strand a broken
+        // backdrop. This is a fallback, not a preference, so
+        // do not rewrite the stored audio layout.
+        if (fsLayoutMode === "background") applyFullscreenLayout("side", false);
+        if (fsBgCanvas && fsBgCanvas.parentElement) {
+          fsBgCanvas.parentElement.removeChild(fsBgCanvas);
+        }
+        fsBgCanvas = null;
+        fsBgCtx = null;
+        fsBgLastDrawAt = 0;
+        const t = getCurrentTrack();
+        // Fall back to the player bar's thumbnail: right after a skip the
+        // parsed track can still be the old one.
+        const artUrl = (t && t.artworkUrl) || getDomArtworkUrl();
+        if (artUrl) {
+          // Reuse the card the reconcile tick may already have made — creating a
+          // second one here left the pane showing the cover twice, side by side
+          const img = ensureFsArtImg();
+          // instant = no decode fade: this is a mode swap, so the card must
+          // appear in the same frame the video leaves.
+          if (img) setFsArtSrc(img, hiResArt(artUrl));
+        }
+        startFullscreenKawarp(artUrl ? hiResArt(artUrl) : "");
+        // No band re-publish: the chrome sits at fixed offsets,
+        // so a pane geometry change no longer has to move it.
+      }
+      // Fade back in. The MV attach path returns above and reveals once frames
+      // present. The COVER path waits for the new image to decode — its onload
+      // calls fsFadeInMedia — with a fallback timer so a missing or broken
+      // artwork URL can never leave the pane dark.
+      if (fsMediaFadingOut) {
+        window.setTimeout(() => { if (fsActive) fsFadeInMedia(); }, 420);
+      }
+    }, FS_MEDIA_SWAP_MS);
+  }
+
+  // ===== event-driven track detection =====================
+  // ⭐ The track watcher that calls refreshTrack() -> syncFsVideoMode() lives in
+  // housekeeping(), which runs on a 500ms INTERVAL. That interval was the last
+  // real source of the cover -> MV delay: the skip had to wait up to half a
+  // second before the mode was even evaluated, by which time the new video was
+  // already attached and the pane had been sitting in the previous layout.
+  //
+  // YTM's recycled <video> tells us sooner:
+  //   emptied / loadstart  -> the source was torn down (skip has begun)
+  //   loadedmetadata       -> the NEW stream is decodable (videoWidth is valid)
+  // Media events do not bubble, so they are captured at the document level.
+  // Both handlers are no-ops unless fullscreen is open.
+  let fsMediaWatchersOn = false;
+
+  function isFsPlayerVideo(node) {
+    if (!node || node.tagName !== "VIDEO") return false;
+    if (fsSavedVideo && node === fsSavedVideo.node) return true;
+    // Once reparented the node leaves ytmusic-player, so the container test is
+    // only the pre-attach case.
+    return !!(node.closest && (node.closest("ytmusic-player") || node.closest("#movie_player")));
+  }
+
+  function handleFsMediaEvent(event) {
+    if (!fsActive || !isFsPlayerVideo(event.target)) return;
+    if (event.type === "loadedmetadata") {
+      // Decodable now — evaluate immediately so the attach does not wait a tick.
+      syncFsVideoMode();
+      return;
+    }
+    // emptied / loadstart: a source was torn down and a new one is loading. This
+    // is ONE of the two track-change signals (see fsMaybeFadeForTrackChange); it
+    // is the fast one for cover -> *, and the LATE one for MV -> cover.
+    // Restart the zero-width clock with the reload, so the readiness gate in
+    // syncFsVideoMode measures THIS load instead of an older zero reading.
+    fsVideoZeroSince = performance.now();
+    // Pass the CURRENT id, not "": an id match is a stronger dedupe than the time
+    // window, so a late loadstart from our own re-attach can never fade twice.
+    fsMaybeFadeForTrackChange("");
+    // The player response may still describe the OLD track, so give it a couple
+    // of frames before asking which mode this track wants. reconcileFsMediaArt()
+    // runs here too so a COVER -> COVER skip swaps the artwork on the same beat
+    // instead of waiting for the 500ms housekeeping pass.
+    window.setTimeout(() => {
+      if (!fsActive) return;
+      syncFsVideoMode();
+      reconcileFsMediaArt();
+    }, 80);
+  }
+
+  function startFsMediaWatchers() {
+    if (fsMediaWatchersOn) return;
+    fsMediaWatchersOn = true;
+    document.addEventListener("emptied", handleFsMediaEvent, true);
+    document.addEventListener("loadstart", handleFsMediaEvent, true);
+    document.addEventListener("loadedmetadata", handleFsMediaEvent, true);
+    // Seed so entering fullscreen mid-song never fades the media out, and so
+    // the repeat-one check below has an identity to compare against.
+    fsFadeAt = 0;
+    fsFadeTrackId = getCurrentFsVideoId() || "";
+    // ⚠️ The videoId poll that used to live here is GONE. The probe proved
+    // `getPlayerResponse()` returns null on this build (vdKeys=NONE), so the id
+    // was always "" and the poll could never detect a change — it was 8Hz of
+    // nothing. The media events (emptied / loadstart) are the real signal and
+    // they DO fire at skip time, including on an MV -> cover skip.
+  }
+
+  function stopFsMediaWatchers() {
+    if (!fsMediaWatchersOn) return;
+    fsMediaWatchersOn = false;
+    document.removeEventListener("emptied", handleFsMediaEvent, true);
+    document.removeEventListener("loadstart", handleFsMediaEvent, true);
+    document.removeEventListener("loadedmetadata", handleFsMediaEvent, true);
+  }
+
+  // Short poll for a pending MV attach. syncFsVideoMode() can only attach once
+  // findPlayerVideo() reports real dimensions, and that happens when the NEW
+  // stream's metadata lands — anywhere from ~80ms to over a second after the
+  // skip. Leaving that to the 2s refresh tick is what made cover -> MV feel
+  // slow. 60ms cadence, 5s ceiling, and it stops the instant
+  // the intent stops being "video".
+  let fsVideoWaitTimer = 0;
+  function retryVideoModeUntilReady() {
+    if (fsVideoWaitTimer) return;
+    const deadline = performance.now() + 5000;
+    const tick = () => {
+      fsVideoWaitTimer = 0;
+      if (!fsActive || !fsOverlay) return;
+      syncFsVideoMode();
+      if (fsSavedVideo) return;                    // attached — done
+      if (performance.now() >= deadline) return;    // give the 2s tick the rest
+      if (trackHasVideoByType() === false) return;  // track changed to audio
+      fsVideoWaitTimer = window.setTimeout(tick, 60);
+    };
+    fsVideoWaitTimer = window.setTimeout(tick, 60);
+  }
+
+  // ---- music-video ready gate -------------------------------------------
+  // A skip attaches YTM's ONE recycled <video>, which still reports readyState /
+  // videoWidth / !paused from the PREVIOUS track — so those alone revealed a
+  // stale or poster frame (the "thumbnail" kept seeing). The gate
+  // therefore ALSO requires the playback clock to move, the only reliable proof
+  // that the NEW content is rendering.
+  //
+  // The caller leaves the media PANE hidden while it waits — the pane still has
+  // the cover-art geometry, so showing it exposed a square card. This reveals the
+  // pane AND the video together, and shows a DEDICATED spinner (not the shared
+  // lyrics one, so the two lifecycles can never hide each other) once the wait
+  // passes FS_SPINNER_DELAY_MS. FS_VIDEO_READY_MAX_MS is the hard cap so it can
+  // never get stuck.
+  //
+  // 350 -> 60 -> 140. Originally the media fade duration; then a couple of frames
+  // for the DOM to settle. Now it must also outlast the CHROME fade (.14s) so the
+  // control column is invisible when it restructures. The media
+  // dissolve is 220ms, so the swap still happens inside the dark window and costs
+  // nothing perceptible.
+  const FS_MEDIA_SWAP_MS = 140;
+  // How long a zero videoWidth must persist before it is read as "audio track".
+  // A source change zeroes it for a beat; an audio track keeps it at 0.
+  const FS_VIDEO_ZERO_DEBOUNCE_MS = 450;
+  // The reused <video> reports videoWidth 0 for the WHOLE reload, not for a beat:
+  // its new source has no metadata until YTM finishes loading it. While
+  // readyState is 0 the zero means "still loading", so the detach waits this
+  // long for metadata before it gives up and treats the track as cover art.
+  const FS_VIDEO_SOURCE_LOAD_MAX_MS = 6000;
+  // Minimum time the chrome must stay dissolved on a mode change before it is
+  // allowed to fade back in. fsChromeFadeIn can be called the instant the media is
+  // ready (which on a cover -> MV skip is the same tick the fade-out started), and
+  // without this floor the class is removed before it paints — so the dissolve is
+  // invisible. A touch above the .22s fade-out so the out always completes.
+  const FS_CHROME_FADE_MIN_MS = 280;
+  const FS_VIDEO_READY_MAX_MS = 8000;
+  const FS_VIDEO_READY_POLL_MS = 60;
+  let fsVideoReadySeq = 0;
+  let fsVideoSpinnerEl = null;
+
+  // FS_MEDIA_SETTLE_MS / fsMediaSwapAt / fsPaneRevealSeq are GONE: they existed to hold the pane hidden until its geometry had
+  // animated, and the geometry is static now. The media is revealed by the
+  // track-change dissolve instead.
+
+  // ===== track-change media dissolve ====================
+  // "When the song ends fade the video out, then when the next song starts fade
+  // it back in" — and the same for every combination of cover art / music video.
+  //
+  // The opacity lives on the media HOST, not on the <video>/<img>, so these two
+  // functions cover all four cases. MV -> MV has no swap at all (YTM reuses the
+  // element, only the source changes), so an element-level fade could not work.
+  // The backdrop (Kawarp / bg canvas) is a SIBLING of the host, so the media
+  // dissolves to the blurred backdrop rather than to black.
+  //
+  // Sequential by design (out, then in) rather than a crossfade: a crossfade
+  // needs both media on screen at once, and on a mode swap they share one pane.
+  const FS_MEDIA_FADE_OUT_MS = 220;
+
+  // Silent diagnostic (no console noise): keeps the last few dissolves on the
+  // overlay as a data attribute so the sequence can be read straight off the DOM
+  // with a selector inspect. Costs one attribute write per fade.
+  function fsNoteDissolve(kind) {
+    try {
+      if (!fsOverlay) return;
+      const prev = fsOverlay.getAttribute("data-ym-dissolve") || "";
+      const next = (prev + " " + kind + "@" + Math.round(performance.now())).slice(-160);
+      fsOverlay.setAttribute("data-ym-dissolve", next);
+    } catch (_) {}
+  }
+
+  // ===== chrome dissolve, MODE CHANGES ONLY ==============
+  // Between the cover and MV layouts the whole control column restructures: the
+  // credit moves from under the artwork to under the video, the transport swaps
+  // between a centred row and a spread row, and the volume changes rows. None of
+  // that is interpolatable, so it fades out, the swap happens while it is
+  // invisible, and it fades back in with the media.
+  // MV -> MV does NOT go through here — nothing restructures, so the chrome must
+  // stay perfectly still while only the media dissolves.
+  // The chrome dissolve is ONLY for a committed cover <-> MV mode change. Callers
+  // invoke this from the attach / detach branches of syncFsVideoMode() once the
+  // mode has DECISIVELY flipped — never during the reload window where
+  // findPlayerVideo() transiently reports videoWidth 0. Calling it up front used
+  // to make an MV -> MV skip fade the controls out (the element reuses itself on a
+  // track change, so only its source changes) and, through a race in the
+  // detach/re-attach, sometimes strand them invisible until fullscreen was
+  // reopened.
+  // The heal timer is the backstop: a real swap restores the chrome through
+  // fsFadeInMedia() -> fsChromeFadeIn(). If that path is ever missed, the timer
+  // force-restores it after the longest legitimate swap (a cover -> MV wait is
+  // capped by FS_VIDEO_READY_MAX_MS), so the controls can never stay hidden for
+  // the rest of the session.
+  function fsChromeFadeOut() {
+    if (!fsOverlay || fsChromeFading) return;
+    fsChromeFading = true;
+    fsChromeFadeOutAt = performance.now();
+    fsOverlay.classList.add("ym-sl-fs-chrome-out");
+    if (fsChromeFadeHealTimer) clearTimeout(fsChromeFadeHealTimer);
+    fsChromeFadeHealTimer = window.setTimeout(() => {
+      fsChromeFadeHealTimer = 0;
+      if (fsActive && fsChromeFading && fsOverlay) {
+        fsChromeFading = false;
+        fsOverlay.classList.remove("ym-sl-fs-chrome-out");
+      }
+    }, FS_VIDEO_READY_MAX_MS + 1000);
+  }
+
+  function fsChromeFadeIn() {
+    if (fsChromeFadeHealTimer) { clearTimeout(fsChromeFadeHealTimer); fsChromeFadeHealTimer = 0; }
+    if (fsChromeFadeHoldTimer) { clearTimeout(fsChromeFadeHoldTimer); fsChromeFadeHoldTimer = 0; }
+    if (!fsOverlay || !fsChromeFading) return;
+    // Minimum visible hold: if the media was ready the same tick the fade-out
+    // started (the cover -> MV case, where awaitFsVideoReady resolves before a
+    // frame paints), do not restore yet — defer so the dissolve actually reads.
+    const wait = FS_CHROME_FADE_MIN_MS - (performance.now() - fsChromeFadeOutAt);
+    if (wait > 0) {
+      fsChromeFadeHoldTimer = window.setTimeout(() => {
+        fsChromeFadeHoldTimer = 0;
+        if (fsActive && fsChromeFading && fsOverlay) {
+          fsChromeFading = false;
+          fsOverlay.classList.remove("ym-sl-fs-chrome-out");
+        }
+      }, wait);
+      return;
+    }
+    fsChromeFading = false;
+    fsOverlay.classList.remove("ym-sl-fs-chrome-out");
+  }
+
+  function fsFadeOutMedia() {
+    if (!fsOverlay) return;
+    fsMediaFadingOut = true;
+    fsMediaFadeOutAt = performance.now();
+    if (fsMediaFadeTimer) { clearTimeout(fsMediaFadeTimer); fsMediaFadeTimer = 0; }
+    // The class fades the media AND its ambient backdrop together — see the
+    // .ym-sl-fs-dissolving rules in 05-styles. Fading the media alone was
+    // invisible on music videos, because the backdrop is a blurred copy of the
+    // same frame.
+    fsOverlay.classList.add("ym-sl-fs-dissolving");
+    fsNoteDissolve("out");
+    // Safety net: never leave the pane dissolved. 1.5s is longer than a normal
+    // image decode or video-metadata load, so it only fires on a real failure.
+    if (fsMediaFadeSafetyTimer) clearTimeout(fsMediaFadeSafetyTimer);
+    fsMediaFadeSafetyTimer = setTimeout(() => {
+      fsMediaFadeSafetyTimer = 0;
+      if (fsActive) fsFadeInMedia();
+    }, 1500);
+  }
+
+  function fsFadeInMedia() {
+    // The chrome fade lives on this path because a mode swap reveals the media
+    // and the control column together. A swap that lands AFTER the media has
+    // settled calls this with nothing to fade in, and returning early skipped
+    // the chrome half of the deal: the controls stayed dissolved until
+    // fsChromeFadeOut's 9s heal timer restored them.
+    if (!fsOverlay) return;
+    if (!fsMediaFadingOut) {
+      fsChromeFadeIn();
+      return;
+    }
+    fsMediaFadingOut = false;
+    if (fsMediaFadeSafetyTimer) { clearTimeout(fsMediaFadeSafetyTimer); fsMediaFadeSafetyTimer = 0; }
+    // Never cut the fade-out short: if the incoming media is ready before the
+    // 220ms out has elapsed, wait out the remainder so the dip always completes
+    // instead of bouncing back from half opacity.
+    const wait = Math.max(0, FS_MEDIA_FADE_OUT_MS - (performance.now() - fsMediaFadeOutAt));
+    if (fsMediaFadeTimer) { clearTimeout(fsMediaFadeTimer); fsMediaFadeTimer = 0; }
+    const run = () => {
+      if (!fsOverlay || fsMediaFadingOut) return;
+      // The incoming media has settled: this is now the track the repeat-one
+      // check compares against.
+      const settledId = getCurrentFsVideoId();
+      if (settledId) fsFadeTrackId = settledId;
+      // Removing the class lets each layer return to its own natural opacity via
+      // its own transition (media .25s, Kawarp .6s) — no inline values to clean up.
+      fsOverlay.classList.remove("ym-sl-fs-dissolving");
+      fsNoteDissolve("in");
+      // No-op unless a mode change faded the chrome out.
+      fsChromeFadeIn();
+    };
+    if (wait > 0) fsMediaFadeTimer = setTimeout(run, wait);
+    else run();
+  }
+
+  // ---- one fade-out per track change ------------------------------------
+  // Two independent signals report a skip and they do NOT agree on timing:
+  //  - a media event (emptied / loadstart) fires when YTM reloads the <video>.
+  //    On a COVER -> * skip that is immediate. On an MV -> COVER skip the element
+  //    is not reloaded until WE restore it, so the first event lands AFTER the new
+  //    cover is already on screen — which is exactly the "cover shows first, then
+  // disappears, then fades in" reported.
+  //  - the player response's videoId changes on every skip, immediately.
+  // Both funnel through here, and only ONE fade-out is allowed per track change.
+  const FS_MEDIA_FADE_DEDUPE_MS = 1200;
+
+  function fsMaybeFadeForTrackChange(id) {
+    // Repeat-one restarts the SAME stream, and YTM reloads it, so we get the
+    // same emptied/loadstart a real skip produces. Nothing on screen is being
+    // replaced, so dissolving the cover and the chrome is pure noise — the
+    // user sees a pointless dip once per loop.
+    //
+    // Identity is the URL's ?v=. It does not change when the loop restarts, and
+    // it DOES change on a real skip. fsFadeTrackId holds the id of the last
+    // track whose media settled, refreshed in fsFadeInMedia().
+    const urlId = getCurrentFsVideoId() || "";
+    if (
+      urlId &&
+      urlId === fsFadeTrackId &&
+      readPlayerToggle("repeat") === "one"
+    ) {
+      return;
+    }
+    if (id && id === fsFadeTrackId) return; // same track — nothing to do
+    const now = performance.now();
+    if (now - fsFadeAt < FS_MEDIA_FADE_DEDUPE_MS) {
+      // Already dissolving for this change. Remember the id so the second signal
+      // cannot start a second fade on top of the one in flight.
+      if (id) fsFadeTrackId = id;
+      return;
+    }
+    fsFadeAt = now;
+    if (id) fsFadeTrackId = id;
+    // The chrome stays visible across track changes. Only the media dissolves;
+    // a cover <-> MV switch restructures the column in place when it commits.
+    fsFadeOutMedia();
+  }
+
+  function revealFsMediaPaneNow() {
+    // Every "the pane may come back" path funnels through the dissolve now; if
+    // no fade-out is pending this is a no-op.
+    fsFadeInMedia();
+  }
+
+  // Kept as the call-site name, but no longer gated on FS_MEDIA_SETTLE_MS: that
+  // gate existed to let the pane's geometry transition finish before revealing,
+  // and the geometry is static now. Holding the fade-in for it added up to 800ms
+  // of black between the outgoing and incoming media.
+  function revealFsMediaPane() {
+    revealFsMediaPaneNow();
+  }
+
+  // Dedicated to the video-ready wait: same look as the loading spinner but a
+  // separate node, driven by its own lifecycle.
+  function ensureFsVideoSpinner() {
+    if (fsVideoSpinnerEl) return fsVideoSpinnerEl;
+    if (!fsOverlay) return null;
+    fsVideoSpinnerEl = h("div", { class: "ym-sl-fs-spinner", "aria-hidden": "true" });
+    const svg = fsSvgIcon(FS_ICON_SPINNER, "0 0 24 24");
+    svg.setAttribute("class", "ym-sl-fs-spinner-icon");
+    fsVideoSpinnerEl.appendChild(svg);
+    return fsVideoSpinnerEl;
+  }
+
+  function hideFsVideoSpinner() {
+    if (fsVideoSpinnerEl) fsVideoSpinnerEl.classList.remove("visible");
+  }
+
+  // Invalidate a pending wait (video detached, or fullscreen exited) so its
+  // spinner can never linger over a later track.
+  function cancelFsVideoReady() {
+    fsVideoReadySeq++;
+    // The held card is released with the wait — reconcile owns it again.
+    fsHoldCoverCard = false;
+    hideFsVideoSpinner();
+  }
+
+  function awaitFsVideoReady(video) {
+    const seq = ++fsVideoReadySeq;
+    hideFsVideoSpinner();
+    if (!fsActive || !video) { fsHoldCoverCard = false; revealFsMediaPane(); return; }
+    let spinnerTimer = 0;
+    let pollTimer = 0;
+    let giveUpTimer = 0;
+    const startedAt = performance.now();
+    let lastTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    let progressed = false;
+    let done = false;
+    let frameHandle = 0;
+    function cleanup() {
+      done = true;
+      if (spinnerTimer) { window.clearTimeout(spinnerTimer); spinnerTimer = 0; }
+      if (pollTimer) { window.clearTimeout(pollTimer); pollTimer = 0; }
+      if (giveUpTimer) { window.clearTimeout(giveUpTimer); giveUpTimer = 0; }
+      if (frameHandle && typeof video.cancelVideoFrameCallback === "function") {
+        try { video.cancelVideoFrameCallback(frameHandle); } catch (_) {}
+        frameHandle = 0;
+      }
+      video.removeEventListener("playing", check);
+      video.removeEventListener("timeupdate", check);
+      video.removeEventListener("seeked", check);
+    }
+    function finish() {
+      if (done || seq !== fsVideoReadySeq) return;
+      cleanup();
+      hideFsVideoSpinner();
+      // HARD CUT: the outgoing cover card is removed in the SAME
+      // frame the video becomes visible, so there is no cross-dissolve and no
+      // empty pane in between. Guarded on the video actually living in the pane,
+      // because the give-up timer can fire after a teardown.
+      if (video.parentElement === fsMediaHost) {
+        if (fsArtImg && fsArtImg.parentElement === fsMediaHost) {
+          fsMediaHost.removeChild(fsArtImg);
+        }
+        fsArtImg = null;
+        fsHoldCoverCard = false;
+      }
+      video.style.setProperty("opacity", "1", "important");
+      revealFsMediaPane();
+    }
+    function check() {
+      if (done || seq !== fsVideoReadySeq) return;
+      const t = video.currentTime;
+      // A recycled element reports NaN until the NEW stream has metadata. Letting
+      // that reach lastTime poisoned every later comparison, so the gate could
+      // only be satisfied by the 8s give-up timer.
+      if (!Number.isFinite(t)) return;
+      // A NEW SOURCE resets the clock. MV -> MV keeps the same element, so
+      // currentTime jumps back to ~0 — without this the gate kept comparing
+      // against the OLD track's position and could never be satisfied.
+      if (t < lastTime - 1) { lastTime = t; progressed = false; return; }
+      if (t > lastTime + 0.02) progressed = true;
+      lastTime = t;
+      if (progressed && video.readyState >= 2 && video.videoWidth > 0 && !video.paused) { finish(); return; }
+      // PAUSED SKIP: a paused video never advances, so the
+      // progress test above can never pass and the pane would stay dissolved to
+      // the backdrop until the 8s give-up. A paused element with metadata already
+      // has its frame decoded, so show it after a short grace.
+      if (video.paused && video.readyState >= 2 && video.videoWidth > 0 &&
+          performance.now() - startedAt > 400) finish();
+    }
+    // ⭐ Frame-accurate detection. timeupdate is throttled to
+    // ~4Hz and the poll is one timer tick, so both can sit on an already-ready
+    // video for a whole interval — that interval is the "the video is hidden"
+    // delay on cover -> MV. requestVideoFrameCallback fires on the next PRESENTED
+    // frame (~16ms at 60fps), which is exactly the moment the new content is on
+    // screen. Falls back silently where the API is missing (the poll still runs).
+    function watchFrames() {
+      if (done || seq !== fsVideoReadySeq) return;
+      if (typeof video.requestVideoFrameCallback !== "function") return;
+      frameHandle = video.requestVideoFrameCallback(() => {
+        frameHandle = 0;
+        if (done || seq !== fsVideoReadySeq) return;
+        check();
+        watchFrames();
+      });
+    }
+    function poll() {
+      if (done || seq !== fsVideoReadySeq) return;
+      check();
+      if (!done && seq === fsVideoReadySeq) {
+        pollTimer = window.setTimeout(poll, FS_VIDEO_READY_POLL_MS);
+      }
+    }
+    video.addEventListener("playing", check);
+    video.addEventListener("timeupdate", check);
+    video.addEventListener("seeked", check);
+    watchFrames(); // frame-accurate; the poll below is only the backstop
+    poll(); // timeupdate is throttled, so poll as the backstop
+    spinnerTimer = window.setTimeout(() => {
+      spinnerTimer = 0;
+      if (done || seq !== fsVideoReadySeq || !fsActive) return;
+      // Show the pane so the spinner is visible; by now the aspect-ratio
+      // transition has settled, so this is no longer the old square card.
+      revealFsMediaPane();
+      const el = ensureFsVideoSpinner();
+      if (!el || !fsMediaHost) return;
+      if (el.parentElement !== fsMediaHost) fsMediaHost.appendChild(el);
+      void el.offsetWidth;
+      el.classList.add("visible");
+    }, FS_SPINNER_DELAY_MS);
+    giveUpTimer = window.setTimeout(() => {
+      giveUpTimer = 0;
+      if (done || seq !== fsVideoReadySeq) return;
+      finish();
+    }, FS_VIDEO_READY_MAX_MS);
+  }
+
+  // Artwork fallback straight off the player bar's own thumbnail. It is always
+  // in step with what YTM is playing, whereas getCurrentTrack() can lag a skip
+  // by a beat - and a lagging read is exactly what left the fullscreen pane
+  // empty after a skip.
+  function getDomArtworkUrl() {
+    const img = document.querySelector("ytmusic-miniplayer img.ytmusicTrackInfoThumbnail") ||
+      document.querySelector("ytmusic-miniplayer img") ||
+      document.querySelector("ytmusic-player-bar img.image") ||
+      document.querySelector("ytmusic-player-bar .thumbnail img") ||
+      document.querySelector("ytmusic-player-bar img");
+    if (!img) return "";
+    return img.getAttribute("src") || img.currentSrc || "";
+  }
+
+  // Set fsArtImg.src with a cover-card crossfade. The sharp card
+  // and the Kawarp canvas both load the new art independently, and the
+  // browser keeps painting the OLD decoded bitmap during the decode window
+  // — so for a beat the pane showed the old sharp card alongside the new
+  // Kawarp output. Marking the card as loading drops it
+  // to opacity 0; removing the mark on the img's load event lets it fade
+  // back in, by which point Kawarp also has the new art and the two
+  // reveal together. fsArtImgSeq invalidates stale onloads when src changes
+  // mid-decode; the timeout is the belt that prevents a hung decode from
+  // stranding the card at opacity:0.
+  // ⭐ NO PER-CARD FADE AT ALL. This used to toggle
+  // `.ym-sl-fs-art-loading` (card opacity 0 -> 1 over .28s) to hide the old
+  // bitmap while the new one decoded. That was a SECOND opacity animation
+  // competing with the host dissolve, and reconcile can re-set the src
+  // (bar thumbnail -> real artwork) up to 2s after a skip — outside any
+  // "recently faded" window — so the card blinked on its own. That blink is the
+  // "cover art flashes for some ms" kept seeing.
+  // The dissolve owns every reveal now. The browser keeps painting the previous
+  // bitmap until the new one decodes, and outside a track change that bitmap is
+  // the SAME artwork (a resolution variant), so nothing wrong is ever shown.
+  function setFsArtSrc(img, src) {
+    if (!img || !src) return;
+    if (img.getAttribute("src") === src) return;
+    const seq = ++fsArtImgSeq;
+    // The card is revealed by the host dissolve; this only drives its fade-in.
+    const reveal = () => { if (seq === fsArtImgSeq) fsFadeInMedia(); };
+    img.onload = reveal;
+    img.onerror = reveal;
+    // STAGE crossfade: an <img> clears its bitmap the instant `src` changes, so
+    // the pane went blank for a frame and the Kawarp showed through the seam.
+    // Hold the outgoing picture as a ghost above the new one and fade it out
+    // once it has had time to paint. Only in stage mode; the card layouts are
+    // already covered by the host dissolve.
+    if (
+      fsOverlay &&
+      fsOverlay.classList.contains("ym-sl-fs-stage") &&
+      !fsOverlay.classList.contains("ym-sl-fs-no-anim") &&
+      img.getAttribute("src") &&
+      img.parentElement
+    ) {
+      const ghost = img.cloneNode(false);
+      ghost.className = "ym-sl-fs-art ym-sl-fs-art-ghost";
+      ghost.removeAttribute("style");
+      ghost.setAttribute("aria-hidden", "true");
+      img.parentElement.insertBefore(ghost, img);
+      window.requestAnimationFrame(() => ghost.classList.add("is-out"));
+      window.setTimeout(() => {
+        if (ghost.parentElement) ghost.parentElement.removeChild(ghost);
+      }, 460);
+    }
+    img.setAttribute("src", src);
+    // A cached image can already be complete here; onload still fires, but rAF
+    // covers the same-frame gap so a cached cover does not wait a task.
+    if (img.complete && img.naturalWidth > 0) requestAnimationFrame(reveal);
+  }
+
+  // The pane must hold at most ONE sharp cover card. Two code paths can create
+  // it — the 2s reconcile tick and the MV -> cover swap in syncFsVideoMode — and
+  // when both ran for the same skip the second overwrote fsArtImg while the
+  // first stayed in the DOM, so the pane showed the cover TWICE, side by side
+  //. This is now the single create-or-reuse entry point.
+  // A YouTube video thumbnail is NOT cover art — it is the music video's own
+  // hqdefault (letterboxed, low-res) and the real video is about to fill the
+  // pane. Rendering it put that thumbnail in a square card for the ~1s before
+  // the video attached (the reconcile resolved i.ytimg.com/vi/<id>/hqdefault.jpg). Album art
+  // lives on yt3/lh3.googleusercontent.com, so the /vi/ path is the tell.
+  function isVideoThumbnailUrl(url) {
+    return typeof url === "string" && /^https?:\/\/i\.ytimg\.com\/vi\//.test(url);
+  }
+
+  function ensureFsArtImg() {
+    if (!fsMediaHost) return null;
+    if (fsArtImg && !fsArtImg.isConnected) fsArtImg = null;
+    const cards = fsMediaHost.querySelectorAll(".ym-sl-fs-art");
+    for (let i = 0; i < cards.length; i++) {
+      if (cards[i] !== fsArtImg) cards[i].remove();
+    }
+    if (!fsArtImg) {
+      fsArtImg = h("img", { class: "ym-sl-fs-art", alt: "" });
+      fsMediaHost.appendChild(fsArtImg);
+    }
+    return fsArtImg;
+  }
+
+  // Reconcile the fullscreen media pane's content against the current track.
+  // CREATE-OR-UPDATE, deliberately: the old code only ever updated an existing
+  // <img>, and fsArtImg was created in exactly two places (entry, and the
+  // MV -> cover detach). So a cover -> cover skip never touched it, and an
+  // MV -> cover skip that landed before the new artwork URL existed left the
+  // pane empty for good. Called from the 2s refresh tick.
+  function reconcileFsMediaArt() {
+    if (!fsActive || !fsMediaHost) return;
+    // Ask the SAME question syncFsVideoMode asks, instead of trusting the
+    // fsSavedVideo flag: YTM recycles the <video> element between tracks, so the
+    // flag can say "a video owns the pane" while the element is already dead.
+    // That mismatch is what left the pane on a stale video instead of loading
+    // the new cover art after an MV -> song skip.
+    // Bail when a video is attached AT ALL. findPlayerVideo() additionally
+    // requires dimensions, so during a skip it reports null while the video is
+    // still sitting in the pane — and creating the card then put a cover image
+    // (clamped to the MV pane's short height, hence cropped and small) beside
+    // the video until the detach (the trace caught reconcile: cover with pane 960x365 + art 756x365 while has-video was set).
+    // ⭐ Decide from the SAME intent signal syncFsVideoMode uses.
+    // `findPlayerVideo()` alone is transient during a reload — the recycled
+    // element reports videoWidth 0 for a beat — so this branch used to flip on
+    // and off mid-skip, removing and re-creating the cover card (the art that
+    // "shows, disappears, shows again"). A still-attached video keeps ownership
+    // until the detach actually runs.
+    const byType = trackHasVideoByType();
+    const videoOwnsPane = byType === null
+      ? !!(findPlayerVideo() || fsSavedVideo)
+      : (byType || !!fsSavedVideo);
+    if (videoOwnsPane) {
+      // Symmetric teardown: never leave a cover card sitting on top of a video.
+      // MV -> MV returns early inside syncFsVideoMode, so nothing else clears it.
+      // EXCEPT while a cover -> MV swap is holding the card as its outgoing image
+      // — finish() clears it in the same frame the video shows.
+      if (fsArtImg && !fsHoldCoverCard) {
+        if (fsArtImg.parentElement) fsArtImg.parentElement.removeChild(fsArtImg);
+        fsArtImg = null;
+      }
+      return;
+    }
+    const track = getCurrentTrack();
+    const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
+    const hi = hiResArt(artUrl);
+    if (!hi) return;
+    if (isVideoThumbnailUrl(hi)) {
+      // The MV's own thumbnail, not cover art: drop any card. The pane is NOT
+      // hidden — hiding it faded to black and then faded the
+      // video back in. It now keeps its blurred backdrop until the video attaches
+      // and the reveal is a cut.
+      if (fsArtImg) {
+        if (fsArtImg.parentElement) fsArtImg.parentElement.removeChild(fsArtImg);
+        fsArtImg = null;
+      }
+      return;
+    }
+    const img = ensureFsArtImg();
+    if (img) setFsArtSrc(img, hi);
+    // Cover -> cover skips update the backdrop on the same beat as the card,
+    // instead of leaving the previous still up for up to the 2s tick.
+    if (fsKawarpActive) syncFullscreenKawarpArt(hi);
+    // Keep the backdrop in step with the track IMMEDIATELY. Only the 2s tick used
+    // to update it, so a skip left the previous track's blurred art up for up to
+    // two seconds — and with the card now hidden during the lookup that lag would
+    // be on screen.
+    if (fsBgImg && hi && fsBgImg.getAttribute("src") !== hi) fsBgImg.setAttribute("src", hi);
+    // The guard above is a ONE-WAY hide (cover-art mode has no other route back
+    // to visible: syncFsVideoMode early-returns once the swap settles, and
+    // awaitFsVideoReady needs a video). Clear it here now that real cover art is
+    // actually in the pane, so a hide that outlived its video cannot strand the
+    // pane blank. Harmless when the pane is already visible.
+    if (fsMediaHost.style.opacity === "0") revealFsMediaPaneNow();
+  }
+

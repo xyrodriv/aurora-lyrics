@@ -1,0 +1,794 @@
+  /* ===================== next-track prefetch ===================== */
+  // Warm the NEXT track's ARTWORK so an MV -> audio skip has a decoded image the
+  // instant the pane switches. The browser keeps the decoded
+  // bitmap for the URL, so the pane's <img> paints on its first frame instead of
+  // showing an empty box while the CDN responds.
+  // Best-effort: no DOM node is kept, no error surfaces, and the URL goes through
+  // hiResArt() so the cache key matches what the pane actually requests (the raw
+  // queue thumbnail is =w60-h60, the pane asks for =w1024-h1024).
+  let prefetchArtUrl = "";
+  function prefetchNextTrackArt() {
+    try {
+      const player = window.YTMod && window.YTMod.player;
+      if (!player || typeof player.getNextTrack !== "function") return;
+      const next = player.getNextTrack();
+      const raw = next && next.artworkUrl;
+      if (!raw) return;
+      const url = hiResArt(raw);
+      if (!url || url === prefetchArtUrl) return;
+      prefetchArtUrl = url;
+      const img = new Image();
+      img.decoding = "async";
+      img.src = url;
+    } catch (_) { /* prefetch must never affect playback */ }
+  }
+
+  // Warm the NEXT track's resolved winner so the song change paints from memory.
+  // Better Lyrics' order is the model here: wait until the current track has
+  // loaded, resolve the next track once, walk the real source order, and stop at
+  // the first usable payload. Best-effort only: every failure is swallowed and
+  // the normal loader still runs on the track change. Uses its own prefetchSeq +
+  // AbortController so it cannot abort or race the active track's request.
+
+  const PREFETCHED_LYRICS_LIMIT = 6;
+  let prefetchAbort = null;
+  let prefetchInFlightKey = "";
+
+  function rememberPrefetchedLyrics(key, entry) {
+    if (!key || !entry) return;
+    prefetchedLyrics.delete(key);
+    prefetchedLyrics.set(key, entry);
+    while (prefetchedLyrics.size > PREFETCHED_LYRICS_LIMIT) {
+      prefetchedLyrics.delete(prefetchedLyrics.keys().next().value);
+    }
+  }
+
+  async function fetchPrefetchedLrclib(track, key, controller, stale) {
+    const params = new URLSearchParams();
+    params.set("track_name", track.title);
+    if (track.artist) params.set("artist_name", track.artist);
+    if (Number.isFinite(Number(track.durationMs)) && Number(track.durationMs) > 0) {
+      params.set("duration", String(Math.round(Number(track.durationMs) / 1000)));
+    }
+    const response = await fetchLrclibJson(`${LRCLIB_API}?${params.toString()}`, controller.signal);
+    if (stale()) return null;
+    let data = response && response.ok ? response.data : null;
+    if (data?.instrumental === true) return null;
+    if (data && !data.syncedLyrics && !data.plainLyrics && !data.lyricsfile) data = null;
+    if (!data) {
+      if (response && !response.ok && response.status !== 404) return null;
+      const searchParams = new URLSearchParams({
+        q: [track.title, track.artist].filter(Boolean).join(" "),
+      });
+      const searchResponse = await fetchLrclibJson(
+        `${LRCLIB_SEARCH_API}?${searchParams.toString()}`,
+        controller.signal
+      );
+      if (stale()) return null;
+      if (!searchResponse || !searchResponse.ok) return null;
+      data = selectLRCLIBResult(searchResponse.data, track)
+        || selectLRCLIBPlainResult(searchResponse.data, track);
+    }
+    if (!data || (!data.syncedLyrics && !data.plainLyrics && !data.lyricsfile)) return null;
+    cacheLRCLyrics(key, data);
+    cacheLyricsPersistent(key, data);
+    return data;
+  }
+
+  async function prefetchNextTrackLyrics() {
+    const player = window.YTMod && window.YTMod.player;
+    if (!player || typeof player.getNextTrack !== "function") return;
+    let next;
+    try { next = player.getNextTrack(); } catch (e) { return; }
+    if (!next || !next.title) return;
+    const key = getTrackKey(next);
+    if (!key || key === currentTrackKey) return;
+    if (prefetchedLyrics.has(key) || prefetchInFlightKey === key) return;
+    // Never search other providers with the video title/duration. Resolve
+    // paired videos on activation, after their exact Community check.
+    if (playbackPair(key)?.videoKey === key) return;
+    const nextVideoId = next.videoId ? String(next.videoId) : "";
+
+    // A persisted LRCLIB answer is already an instant fallback. Keep it while
+    // Community / Spicy / Unison get their one chance to outrank it.
+    const fallback = lrclibCache.get(key) || getLyricsPersistent(key);
+    if (fallback) rememberPrefetchedLyrics(key, { source: "lrclib", data: fallback, videoId: nextVideoId });
+
+    const controller = new AbortController();
+    if (prefetchAbort) prefetchAbort.abort();
+    prefetchAbort = controller;
+    const reqId = ++prefetchSeq;
+    prefetchInFlightKey = key;
+    const stale = () => reqId !== prefetchSeq || controller.signal.aborted;
+    const save = (entry) => {
+      if (stale()) return;
+      // The Community cache can be written after this prefetch starts. Carry
+      // the video id so a newer Community row can invalidate the prefetched
+      // lower-priority winner instead of being bypassed on the next play.
+      rememberPrefetchedLyrics(key, Object.assign({ videoId: nextVideoId }, entry));
+    };
+    const attempt = async (label, fn) => {
+      try {
+        return await fn();
+      } catch (error) {
+        if (!stale()) alWarn(`${label} prefetch failed (ignored):`, error);
+        return null;
+      }
+    };
+
+    try {
+      const community = await attempt("Aurora Community", () =>
+        fetchCommunityLyrics(next, key, controller, { prefetch: true })
+      );
+      if (stale()) return;
+      if (community && community.ttml) {
+        save({
+          source: "community",
+          ttml: community.ttml,
+          attribution: community.attribution || null,
+          uploadId: community.uploadId || "",
+          test: community.test === true,
+        });
+        return;
+      }
+
+      const spicy = await attempt("Spicy", () =>
+        requestSpicy(next, key, controller, { prefetch: true })
+      );
+      if (stale()) return;
+      let unison = null;
+      if (spicy && spicy.ttml) {
+        if (spicy.wordByWord === true) {
+          save({
+            source: "spicy",
+            ttml: spicy.ttml,
+            attribution: spicy.attribution || null,
+            songwriters: Array.isArray(spicy.songwriters) ? spicy.songwriters : [],
+          });
+          return;
+        }
+        // The normal resolver gives word-level Unison one chance to replace a
+        // line-level Spicy payload; keep that same rule here.
+        unison = await attempt("Unison", () =>
+          fetchUnisonLyrics(next, key, controller, { prefetch: true })
+        );
+        if (stale()) return;
+        if (unison && unison.wordByWord === true && unison.format === "ttml") {
+          save({
+            source: "unison",
+            format: "ttml",
+            lyrics: unison.lyrics,
+            wordByWord: true,
+            submitter: unison.submitter || null,
+          });
+          return;
+        }
+        save({
+          source: "spicy",
+          ttml: spicy.ttml,
+          attribution: spicy.attribution || null,
+          songwriters: Array.isArray(spicy.songwriters) ? spicy.songwriters : [],
+        });
+        return;
+      }
+
+      if (!unison) {
+        unison = await attempt("Unison", () =>
+          fetchUnisonLyrics(next, key, controller, { prefetch: true })
+        );
+      }
+      if (stale()) return;
+      if (unison && (unison.format === "ttml" || unison.format === "lrc")) {
+        save({
+          source: "unison",
+          format: unison.format,
+          lyrics: unison.lyrics,
+          wordByWord: unison.wordByWord === true,
+          submitter: unison.submitter || null,
+        });
+        return;
+      }
+
+      // A persisted LRCLIB row was already installed as the fallback above.
+      if (fallback) return;
+      const data = await attempt("LRCLIB", () =>
+        fetchPrefetchedLrclib(next, key, controller, stale)
+      );
+      if (stale()) return;
+      if (data) save({ source: "lrclib", data });
+    } catch (error) {
+      if (!stale() && error && error.name !== "AbortError") {
+        alWarn("next-track lyric prefetch failed (ignored):", error);
+      }
+    } finally {
+      if (reqId === prefetchSeq) {
+        prefetchAbort = null;
+        prefetchInFlightKey = "";
+      }
+    }
+  }
+
+  // Prefetch only in the last ten seconds: resolving the next track walks
+  // Community, Spicy, Unison and LRCLIB, and doing that at the top of a
+  // three-minute song spends the work minutes before it can be used. Ten
+  // seconds is enough for the answer to land before the change, and a miss is
+  // harmless because the normal loader still runs on the new track.
+  const PREFETCH_LEAD_MS = 10000;
+  let prefetchScheduledForTrackKey = "";
+
+  function maybePrefetchNextTrackLyrics() {
+    if (!currentTrackKey || adBreakIsPlaying()) return;
+    if (prefetchScheduledForTrackKey === currentTrackKey) return;
+    const track = getCurrentTrack();
+    if (!track || getTrackKey(track) !== currentTrackKey) return;
+    const durationMs = Number(track.durationMs);
+    if (!Number.isFinite(durationMs) || durationMs <= 0) return;
+    const player = window.YTMod && window.YTMod.player;
+    const positionMs = player && typeof player.getPositionMs === "function"
+      ? player.getPositionMs()
+      : null;
+    if (!Number.isFinite(positionMs)) return;
+    if (durationMs - positionMs > PREFETCH_LEAD_MS) return;
+    // One attempt per song: a miss would otherwise retry every 500ms for the
+    // remainder of the track and hammer the sources.
+    prefetchScheduledForTrackKey = currentTrackKey;
+    prefetchNextTrackLyrics();
+  }
+
+  /* ===================== manual lyric search ===================== */
+  // In-place LRCLIB search. Opens a popover, queries the search endpoint, and
+  // applies the chosen match through the same loader the auto-sync uses, so a
+  // manual pick behaves identically to an auto-synced line set. All DOM is built
+  // with h() — no innerHTML — to satisfy YouTube Music's Trusted-Types policy.
+  // A chosen match can also be persisted for the current track (cached in the
+  // same layer fetchLRCLyrics reads from), so it survives reloads.
+
+  let searchPanelEl = null;
+  let searchAbortController = null;
+  let searchRequestSeq = 0;
+
+  // Lyrics on LRCLIB are contributed by people, so a genuine gap is something a
+  // listener can close. The empty state points at the place they can do it.
+  const LRCLIB_DISCORD_INVITE = "https://discord.gg/stz5vZqczC";
+
+  // Empty answers before the Search button is spent. Three covers a typo and a
+  // reworded query; past that the same track keeps coming back empty, so the
+  // button greys out instead of asking LRCLIB the same question again.
+  const SEARCH_EMPTY_LIMIT = 3;
+
+  function setSearchSpent(panel, spent) {
+    if (!panel._submit) return;
+    panel._submit.disabled = spent;
+    panel._submit.title = spent
+      ? "No lyrics for this track on LRCLIB — search is off for now."
+      : "";
+  }
+
+  // The panel's two misses are different things and each gets its own answer:
+  //   - an empty list means LRCLIB has no lyrics for this track yet
+  //   - a thrown request means LRCLIB itself did not answer (it rate-limits
+  //     bursty clients, so a busy spell is the usual cause)
+  function showSearchEmptyState(panel) {
+    const spent = panel._emptyTries >= SEARCH_EMPTY_LIMIT;
+    panel._status.replaceChildren(
+      h("div", {
+        text: spent
+          ? "No matches on LRCLIB. Search is paused for this track."
+          : "No matches on LRCLIB. Try a different title or artist.",
+      }),
+      h("a", {
+        class: "ym-sl-search-link",
+        href: LRCLIB_DISCORD_INVITE,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        text: "Join the Discord to contribute lyrics",
+      })
+    );
+  }
+
+  function ensureSearchPanel() {
+    if (searchPanelEl) return searchPanelEl;
+    const panel = h("div", {
+      class: "ym-sl-search hidden",
+      role: "dialog",
+      "aria-labelledby": "ym-sl-search-title",
+    });
+    function searchIcon(d) {
+      const ns = "http://www.w3.org/2000/svg";
+      const icon = document.createElementNS(ns, "svg");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      icon.appendChild(path);
+      return icon;
+    }
+    const title = h("div", { class: "ym-sl-search-title", id: "ym-sl-search-title", text: "Search lyrics" });
+    const closeBtn = h("button", {
+      class: "ym-sl-search-close",
+      type: "button",
+      "aria-label": "Close search",
+    }, searchIcon("M6 6l12 12M18 6 6 18"));
+    const head = h("div", { class: "ym-sl-search-head" }, title, closeBtn);
+
+    const input = h("input", {
+      class: "ym-sl-search-input",
+      type: "search",
+      placeholder: "Song title or artist",
+      "aria-label": "Lyric search query",
+      autocomplete: "off",
+    });
+    const submit = h("button", { class: "ym-sl-search-submit", type: "submit",
+      "aria-label": "Search LRCLIB", title: "Search LRCLIB",
+    }, searchIcon("M4 12h16m-7-7 7 7-7 7"));
+    const form = h("form", { class: "ym-sl-search-form" },
+      searchIcon(SEARCH_ICON_PATH), input, submit);
+
+    const status = h("div", { class: "ym-sl-search-status", role: "status", "aria-atomic": "true" });
+    const trackDuration = h("span", { class: "ym-sl-search-current-duration" });
+    const summary = h("div", { class: "ym-sl-search-summary" }, status, trackDuration);
+    const results = h("ul", {
+      class: "ym-sl-search-results",
+      role: "list",
+      "aria-label": "Search results",
+    });
+    const foot = h("div", { class: "ym-sl-search-foot", role: "note" });
+
+    const remember = h("input", { type: "checkbox", class: "ym-sl-search-remember-box" });
+    remember.checked = true;
+    const rememberRow = h("label", { class: "ym-sl-search-remember" },
+      h("span", { text: "Remember for this track" }), remember);
+
+    panel.append(head, form, summary, foot, results, rememberRow);
+    panel._input = input;
+    panel._trackDuration = trackDuration;
+    panel._remember = remember;
+    panel._status = status;
+    panel._results = results;
+    panel._foot = foot;
+    panel._submit = submit;
+    panel._emptyTries = 0;
+
+    const onDocPointerDown = (event) => {
+      if (panel.contains(event.target)) return;
+      if (event.target.closest?.(".ym-sl-empty-search, .ym-sl-fs-cta")) return;
+      closeSearchPanelAnimated(false);
+    };
+    panel._docPointerDown = onDocPointerDown;
+    document.addEventListener("pointerdown", onDocPointerDown, true);
+
+    panel.addEventListener("keydown", handleSearchEscape);
+    closeBtn.addEventListener("click", () => toggleSearchPanel(false));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      runLyricSearch();
+    });
+
+    searchPanelEl = panel;
+    panelEl.appendChild(panel);
+    return panel;
+  }
+
+  function handleSearchEscape(event) {
+    if (event.key !== "Escape" || !searchPanelEl?.contains(event.target) || !closeSearchPanelAnimated()) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  function setSearchVisible(panel, visible) {
+    // Measure the heading across both layouts, including short panes where
+    // the action rows collapse. Start a reversal at its current visual position.
+    const notice = !panel.classList.contains("ym-sl-search-bottom") &&
+      panel.parentElement?.querySelector(".ym-sl-empty-error");
+    const heading = notice && notice.querySelector(".ym-sl-empty-msg");
+    const before = heading && heading.getBoundingClientRect().top;
+    notice?._slide?.cancel();
+    panel.classList.toggle("hidden", !visible);
+    panel.classList.remove("ym-sl-search-closing");
+    if (!heading || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const delta = before - heading.getBoundingClientRect().top;
+    if (Math.abs(delta) < 1) return;
+    notice._slide = notice.animate([
+      { translate: "0 " + delta + "px" },
+      { translate: "0 0" },
+    ], { duration: visible ? 350 : 320, easing: "cubic-bezier(.22,1,.36,1)" });
+  }
+
+  function animateSearchPanel(panel, opening) {
+    const previous = panel._motion;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      panel._motion = null;
+      previous?.cancel();
+      return null;
+    }
+    const current = getComputedStyle(panel);
+    const full = { opacity: 1, transform: "none" };
+    const offset = panel.classList.contains("ym-sl-search-bottom") ? 10 : -10;
+    const folded = { opacity: 0, transform: "translateY(" + offset + "px) scale(.965)" };
+    const from = previous ? { opacity: current.opacity, transform: current.transform } : opening ? folded : full;
+    previous?.cancel();
+    const animation = panel.animate([from, opening ? full : folded], {
+      duration: opening ? 290 : 195,
+      easing: opening ? "cubic-bezier(.22,1,.36,1)" : "cubic-bezier(.32,0,.4,1)",
+      fill: "both",
+    });
+    panel._motion = animation;
+    return animation;
+  }
+
+  function closeSearchPanelAnimated(restoreFocus = true) {
+    const panel = searchPanelEl;
+    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("ym-sl-search-closing")) return false;
+    if (searchAbortController) {
+      searchAbortController.abort();
+      searchAbortController = null;
+      panel._status.textContent = "Search canceled.";
+    }
+    const focusWasInside = panel.contains(document.activeElement);
+    const trigger = panel._trigger;
+    panel.classList.add("ym-sl-search-closing");
+    panel.inert = true;
+    const animation = animateSearchPanel(panel, false);
+    const finish = () => {
+      if (panel._motion !== animation || !panel.classList.contains("ym-sl-search-closing")) return;
+      setSearchVisible(panel, false);
+      panel._motion = null;
+      animation?.cancel();
+      syncFsSearchCta(false);
+      const focus = document.activeElement;
+      if (restoreFocus && focusWasInside && trigger?.isConnected && (focus === document.body || panel.contains(focus))) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+    if (animation) animation.finished.then(finish, finish);
+    else finish();
+    return true;
+  }
+
+  // Fullscreen only: the action pill (Search + Request) must yield to the sheet
+  // it opened, then come back if the listener closes it without picking a result.
+  // Toggled on the overlay rather than the pill so the sheet's own open/close
+  // animation and the fade stay independent.
+  function syncFsSearchCta(open) {
+    const overlay = document.querySelector(".ym-sl-fs-overlay");
+    if (!overlay) return;
+    overlay.classList.toggle("ym-sl-fs-search-open", !!open);
+    // Inline as well as the class: something in the fullscreen chrome cascade
+    // kept winning the class rule (computed opacity stayed 1), and the fade has
+    // to be unconditional. The .3s transition on the pill does the fading.
+    const cta = overlay.querySelector(".ym-sl-fs-cta");
+    if (!cta) return;
+    cta.style.opacity = open ? "0" : "";
+    cta.style.pointerEvents = open ? "none" : "";
+    cta.inert = open;
+  }
+
+  function formatSearchDuration(ms) {
+    const duration = Number(ms);
+    return Number.isFinite(duration) && duration > 0 ? formatClock(duration) : "";
+  }
+
+  function syncSearchTrackDuration(panel, track) {
+    const duration = formatSearchDuration(track?.durationMs);
+    const label = duration ? "Playing " + duration : "";
+    if (panel._trackDuration.textContent !== label) panel._trackDuration.textContent = label;
+  }
+
+  function toggleSearchPanel(force) {
+    const panel = ensureSearchPanel();
+    const reopening = panel.classList.contains("ym-sl-search-closing");
+    const show = force ?? (panel.classList.contains("hidden") || reopening);
+    if (!show) {
+      closeSearchPanelAnimated();
+      return;
+    }
+    if (!reopening || panel._recording !== getTrackKey(getCurrentTrack())) {
+      const track = getCurrentTrack();
+      panel._recording = getTrackKey(track);
+      syncSearchTrackDuration(panel, track);
+      panel._input.value = track ? [track.title, track.artist].filter(Boolean).join(" — ") : "";
+      panel._results.replaceChildren();
+      panel._status.textContent = "Search on LRCLIB";
+      panel._emptyTries = 0;
+      setSearchSpent(panel, false);
+      panel._foot.textContent = lastLyricsError
+        ? "The lyrics provider is rate-limiting requests. Try again in a couple of minutes."
+        : "";
+      panel._trigger = document.activeElement;
+      panel.classList.toggle("ym-sl-search-bottom", !!panel.closest(".ym-sl-fs-overlay.ym-sl-fs-no-lyrics"));
+    }
+    setSearchVisible(panel, true);
+    panel.inert = false;
+    const animation = animateSearchPanel(panel, true);
+    if (animation) {
+      animation.finished.then(() => {
+        if (panel._motion !== animation) return;
+        panel._motion = null;
+        animation.cancel();
+      }, () => {});
+    }
+    syncFsSearchCta(true);
+    panel._input.focus({ preventScroll: true });
+    if (!reopening) panel._input.select();
+  }
+
+  async function runLyricSearch() {
+    const panel = ensureSearchPanel();
+    // Enter in the input can still submit the form around a disabled button.
+    if (panel._submit && panel._submit.disabled) return;
+    const recording = panel._recording;
+    if (!recording || recording !== getTrackKey(getCurrentTrack())) return closeSearchPanelAnimated(false);
+    const query = (panel._input.value || "").trim();
+    if (!query) {
+      panel._status.textContent = "Type a song title or artist first.";
+      return;
+    }
+    const requestId = ++searchRequestSeq;
+    if (searchAbortController) searchAbortController.abort();
+    const controller = new AbortController();
+    searchAbortController = controller;
+    panel._status.textContent = "Searching…";
+    panel._results.replaceChildren();
+
+    const params = new URLSearchParams({ q: query });
+    try {
+      const response = await fetchLrclibJson(`${LRCLIB_SEARCH_API}?${params.toString()}`, controller.signal);
+      if (controller.signal.aborted || requestId !== searchRequestSeq) return;
+      if (recording !== getTrackKey(getCurrentTrack())) return closeSearchPanelAnimated(false);
+      searchAbortController = null;
+      if (!response.ok) throw new Error("LRCLIB search returned HTTP " + response.status);
+      const list = Array.isArray(response.data) ? response.data : [];
+      if (!list.length) {
+        panel._emptyTries = (panel._emptyTries || 0) + 1;
+        if (panel._emptyTries >= SEARCH_EMPTY_LIMIT) setSearchSpent(panel, true);
+        showSearchEmptyState(panel);
+        return;
+      }
+      // A hit clears the strike count, so a later miss on another query starts fresh.
+      panel._emptyTries = 0;
+      setSearchSpent(panel, false);
+      const matches = list.slice(0, 25);
+      panel._status.textContent = "LRCLIB · " + (matches.length === list.length
+        ? `${matches.length} ${matches.length === 1 ? "match" : "matches"}`
+        : `Showing ${matches.length} of ${list.length} matches`);
+      panel._results.replaceChildren(...matches.map(item => makeSearchResultRow(item, panel, panel._status)));
+      panel._results.scrollTop = 0;
+    } catch (error) {
+      if (controller.signal.aborted || error?.name === "AbortError" || requestId !== searchRequestSeq) return;
+      searchAbortController = null;
+      panel._status.textContent = "Couldn’t reach LRCLIB. Try again in a moment.";
+      alWarn("manual lyric search failed:", error);
+    }
+  }
+
+  // `panel`, not a captured `remember` boolean: the tick can be changed after
+  // the rows render, so the state that counts is the one at click time.
+  function makeSearchResultRow(item, panel, status) {
+    const row = h("button", { class: "ym-sl-search-result", type: "button" });
+    const name = h("span", { class: "ym-sl-search-name", text: item.trackName || "Unknown track" });
+    const meta = h("span", {
+      class: "ym-sl-search-meta",
+      text: [item.artistName, item.albumName].filter(Boolean).join(" · "),
+    });
+    // Plain-only Lyricsfile records exist, so only timed lines count as synced.
+    const hasLyricsfileLines = lyricsfileHasTimedLines(item);
+    const hasSync = !!item.syncedLyrics || hasLyricsfileLines;
+    const hasWordSync = item.hasWordSync === true && hasLyricsfileLines;
+    const hasPlain = !!item.plainLyrics;
+    const kind = hasWordSync ? "Word synced" : hasSync ? "Line synced" : hasPlain ? "Plain text" : "Unavailable";
+
+    if (hasWordSync) row.dataset.word = "";
+    const timing = h("span", { class: "ym-sl-search-timing" });
+    const duration = formatSearchDuration(Number(item.duration) * 1000);
+    if (duration) timing.append(h("span", { class: "ym-sl-search-duration", text: duration }));
+    timing.append(h("span", { class: "ym-sl-search-kind", text: kind }));
+    row.append(h("span", { class: "ym-sl-search-info" }, name, meta), timing);
+    row.disabled = !hasSync && !hasPlain;
+    if (!row.disabled) {
+      const recording = panel._recording;
+      row.addEventListener("click", () => {
+        if (!recording || recording !== currentTrackKey || recording !== getTrackKey(getCurrentTrack())) {
+          closeSearchPanelAnimated(false);
+          return;
+        }
+        applySearchResult(item, panel._remember.checked, status);
+      });
+    }
+    return h("li", {}, row);
+  }
+
+  function applySearchResult(item, remember, status) {
+    const track = getCurrentTrack();
+    const durationMs = track ? Number(track.durationMs) : 0;
+    // currentTrackKey first: that is the key the resolver reads, so a pick made
+    // while the track object is briefly unavailable still lands on the entry
+    // the next play will look for.
+    const key = currentTrackKey || (track ? getTrackKey(track) : "");
+    // Kill any lookup still in flight. Without this, a slow automatic answer
+    // can land AFTER the pick and overwrite the lyrics the user just chose.
+    if (activeTrackAbort) {
+      activeTrackAbort.abort();
+      activeTrackAbort = null;
+    }
+    ++trackRequestSeq;
+    // The pick replaces whatever this track was showing before, including a
+    // permanent upload, so the File tab must stop offering to delete that file.
+    manualLyricsIsPermanent = false;
+    manualLyricsTrackKey = "";
+    currentLyricsFromSavedFile = false;
+    clearSongWork();
+    loadLRCLyrics(item, durationMs);
+    if (key) {
+      cacheLRCLyrics(key, item);
+      // Remembering writes the manual flag the resolver checks BEFORE it asks
+      // any source. Unticking removes an earlier manual pick, so the next play
+      // is answered by the normal source order again.
+      if (remember) cacheLyricsPersistent(key, item, { manual: true });
+      else removeLyricsPersistent(key);
+      // The File tab reports this track's cache state; update it now instead of
+      // waiting for the next track change.
+      refreshFileTabState();
+    }
+    const isUnsynced = !item.syncedLyrics && !lyricsfileHasTimedLines(item) && item.plainLyrics;
+    status.textContent = `Applied ${isUnsynced ? "unsynced " : ""}lyrics: ${item.trackName || "lyrics"}${remember ? " (saved for this track)" : ""}.`;
+    toggleSearchPanel(false);
+  }
+
+  async function syncTrackLyrics(force) {
+    const track = getCurrentTrack();
+    if (searchPanelEl?.isConnected && !searchPanelEl.classList.contains("hidden")) {
+      if (searchPanelEl._recording !== getTrackKey(track)) closeSearchPanelAnimated(false);
+      else syncSearchTrackDuration(searchPanelEl, track);
+    }
+    const key = getTrackKey(track);
+    if (!key) return;
+    if (editorPreviewDraft) {
+      if (!track.videoId || track.videoId === editorPreviewDraft.videoId) return;
+      endDraftPreview(editorPreviewDraft.videoId, false);
+      currentTrackKey = "";
+    }
+
+    // A new track cannot report a view for the previous track's community sync.
+    if (lastObservedTrackKey && lastObservedTrackKey !== key) {
+      currentCommunityUploadId = "";
+      currentCommunityUploadTest = false;
+      communityViewSentFor = "";
+    }
+
+    const positionMs = window.YTMod && window.YTMod.player
+      ? window.YTMod.player.getPositionMs()
+      : null;
+    const durationMs = Number(track.durationMs);
+    const restartedTemporaryTrack =
+      manualLyricsTrackKey === key &&
+      lastObservedTrackKey === key &&
+      Number.isFinite(positionMs) &&
+      Number.isFinite(lastObservedPositionMs) &&
+      Number.isFinite(durationMs) &&
+      durationMs > 0 &&
+      lastObservedPositionMs >= durationMs * 0.9 &&
+      positionMs < 5000;
+
+    // A queued per-song cache clear belongs to the song that was playing when it
+    // was queued, so it is released here — on the change of track, or when the
+    // same song restarts from the top (a loop never changes the key).
+    if (pendingSongCacheClear) {
+      const pendingKey = pendingSongCacheClear.trackKey;
+      const queuedSongRestarted =
+        pendingKey === key &&
+        Number.isFinite(positionMs) &&
+        Number.isFinite(lastObservedPositionMs) &&
+        Number.isFinite(durationMs) &&
+        durationMs > 0 &&
+        lastObservedPositionMs >= durationMs * 0.9 &&
+        positionMs < 5000;
+      if (pendingKey !== key || queuedSongRestarted) flushPendingSongCacheClear();
+    }
+
+    lastObservedTrackKey = key;
+    lastObservedPositionMs = positionMs;
+
+    // A *temporary* manual upload should fall back to the API-synced lyrics when
+    // the same track is replayed. A *permanent* upload must survive the restart,
+    // so we leave currentTrackKey alone and keep the existing lyrics on screen.
+    if (restartedTemporaryTrack && !manualLyricsIsPermanent) {
+      manualLyricsTrackKey = "";
+      currentTrackKey = "";
+    }
+    if (key === currentTrackKey && !force) return;
+
+    const pair = playbackPair(key);
+    // A toggle can update the watch URL before its queue row arrives. Keep
+    // the previous work alive briefly, but require an ID match before reuse.
+    const waitingForPair = !force && !pair && key !== currentTrackKey &&
+      document.querySelector("ytmusic-av-toggle")?.hasAttribute("selected-queue-item-has-counterpart");
+    if (force || (songWork && !waitingForPair && key !== songWork.key && pair?.songKey !== songWork.key)) {
+      clearSongWork();
+    } else if (songWork) {
+      songWork.pendingVideoKey = waitingForPair ? key : "";
+      songWork.videoKey = pair?.videoKey || songWork.videoKey;
+      songWork.borrowing = "";
+    }
+    const switchedSong = force ? null : songForSwitch(currentTrackKey, key);
+    if (!switchedSong && !waitingForPair) songLyrics = null;
+    currentTrackKey = key;
+    // A prefetch belongs to the track that was current when it started. Abort
+    // it on a real track change so a slow SDK challenge cannot keep looking up
+    // a skipped song or save its winner under the new track's key.
+    if (prefetchAbort && prefetchInFlightKey && prefetchInFlightKey !== key) {
+      prefetchAbort.abort();
+      prefetchAbort = null;
+      prefetchInFlightKey = "";
+    }
+    // Recycle the Apple Music player while the loading skeleton is about to go
+    // up. A browser refresh makes both renderers fast again after a long
+    // session; the built-in line DOM is already rebuilt per track, while the
+    // AMLL player otherwise lives for the whole page. Doing this before the
+    // skeletons means the old player is gone before the new content arrives,
+    // and the next renderer choice decides whether a fresh one is built.
+    try { recycleLyricsSurfaceForTrackChange(); } catch (e) {}
+    try { amllRecycleForTrackChange(); } catch (e) {}
+    // A new track starts a fresh lookup; the ad notice reports "Looking…"
+    // until one of the sources answers.
+    adBreakNoteLookup(key);
+    // Warm the next track's cover so an MV -> audio skip is instant. Lyrics are
+    // prefetched only in this track's last ten seconds (housekeeping), so the
+    // lookups never compete with the song that is playing.
+    prefetchNextTrackArt();
+    loadVideoOffsetForTrack(track);
+    refreshTrack();
+    if (manualLyricsTrackKey && manualLyricsTrackKey !== key) {
+      manualLyricsTrackKey = "";
+    }
+    if (manualLyricsTrackKey === key) return;
+
+    if (activeTrackAbort) {
+      activeTrackAbort.abort();
+      activeTrackAbort = null;
+    }
+    const requestId = ++trackRequestSeq;
+    showLyricsSkeleton();
+    // Apple-Music-style lyrics render through a separate engine, so it needs its
+    // own skeleton at the same moment; otherwise it keeps the previous track's
+    // lines on screen for the whole lookup.
+    amllShowSkeleton();
+
+    let savedFile = null;
+    try {
+      savedFile = await getSavedLyricsFile(key);
+    } catch (error) {
+      alWarn("Could not read the saved lyrics file:", error);
+    }
+    if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
+
+    if (!force && savedFile) {
+      // A saved TTML is stored as its raw XML string, while LRC and ALRC
+      // imports are stored as format objects. The raw string is the user's own
+      // import, so load it as one: it is the only saved file Export may write.
+      const savedSource = typeof savedFile === "string" ? "imported" : "external";
+      if (loadLyricsFile(savedFile, durationMs, savedSource)) {
+        currentLyricsFromSavedFile = true;
+        refreshFileTabState();
+        return;
+      }
+      try {
+        await removeSavedLyricsFile(key);
+      } catch (error) {
+        alWarn("Could not remove the invalid lyrics file:", error);
+      }
+      if (requestId !== trackRequestSeq || key !== currentTrackKey) return;
+    }
+
+    manualLyricsIsPermanent = false;
+    refreshFileTabState();
+    // The next track is prefetched on the housekeeping clock once this one is
+    // ten seconds from the end, not here: see maybePrefetchNextTrackLyrics().
+    const lyricsRequest = fetchLRCLyrics(track, key, switchedSong);
+    // The old .finally chain also swallowed a rejection; keep that behavior now
+    // that nothing needs to run after this request.
+    if (lyricsRequest && typeof lyricsRequest.catch === "function") {
+      lyricsRequest.catch(() => {});
+    }
+  }
+

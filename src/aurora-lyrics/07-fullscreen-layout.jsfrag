@@ -1,0 +1,1791 @@
+  const fsPortraitViewport = window.matchMedia("(max-aspect-ratio: 1 / 1)");
+
+  function fsUsesPortraitCoverLayout() {
+    return fsActive && fsPortraitViewport.matches && fsLayoutMode === "side" &&
+      !fsSavedVideo && !fsStage;
+  }
+
+  function findPlayerVideo() {
+    // NEVER fall back to a document-wide `document.querySelector("video")`.
+    // While fullscreen is open, YTM's video has been reparented into
+    // fsMediaHost — so both container selectors below stop matching, and that
+    // fallback picked up the FIRST <video> in the document instead. On the
+    // Chrome that is another extension's 720x960 element, which reports
+    // videoWidth > 0, so findPlayerVideo() claimed "a video is live" forever
+    // (the trace caught vids[0] as a chrome-extension: source
+    // alongside our own pane node at 0x0).
+    // Consequence of the false positive: syncFsVideoMode() never got past its
+    // `liveVideo && hasAttached` early return, so the MV -> cover-art detach
+    // never ran — no cover card, no Kawarp, and the band never re-anchored.
+    // ORDER MATTERS: our own reparented node first (it is the only candidate
+    // once it is outside ytmusic-player), then YTM's containers for the case
+    // where we do not own a video yet (the cover -> MV attach path).
+    // ONLY YTM's real player element counts. Other extensions inject their own
+    // <video> inside ytmusic-player: Better Lyrics renders an animated cover in
+    // #song-image, and the old loose selector picked that first because it had
+    // 2160x2160 frames while YTM's own element stayed 0x0 on an audio track.
+    // That put the square cover into the music-video layout and pushed the
+    // controls past the bottom of the screen.
+    const saved = fsSavedVideo && fsSavedVideo.node;
+    const video =
+      (saved && saved.matches("video.html5-main-video") ? saved : null) ||
+      document.querySelector("ytmusic-player video.html5-main-video") ||
+      document.querySelector("ytmusic-player #movie_player video") ||
+      document.querySelector("#movie_player video.html5-main-video");
+    // A song with no music video still leaves an empty <video> in the DOM, so
+    // only treat it as real media once it actually has frame dimensions. The
+    // trace confirms YTM's recycled element drops to 0x0 on an audio-only
+    // track, and that is exactly what lets the MV -> cover detach fire.
+    return video && video.videoWidth > 0 ? video : null;
+  }
+
+  // Publish the live video's aspect ratio so the side-by-side media pane can
+  // match it exactly. drawBgFrame() also writes these, but the entry and attach
+  // paths must seed them before the first paint or the pane starts at 16:9.
+  function publishFsVideoAspect(video) {
+    if (!fsOverlay || !video) return;
+    const width = Number(video.videoWidth) || 0;
+    const height = Number(video.videoHeight) || 0;
+    if (!width || !height) return;
+    fsOverlay.style.setProperty("--ym-sl-fs-video-ar", width + " / " + height);
+    fsOverlay.style.setProperty("--ym-sl-fs-video-ratio", String(width / height));
+  }
+
+  // Bump a YouTube image CDN URL to a larger size so the cover art fills the
+  // fullscreen pane crisply instead of rendering as a tiny thumbnail. The CDN
+  // accepts a trailing =wWIDTH-hHEIGHT hint and resizes server-side.
+  function hiResArt(url) {
+    if (!url || typeof url !== "string") return url;
+    if (/=w\d+(-h\d+)?/.test(url)) return url.replace(/=w\d+(-h\d+)?/, "=w1024-h1024");
+    return url + "=w1024-h1024";
+  }
+
+  // Full strength for the always-on readability layer. The gradient inside it
+  // does the shaping (transparent at the column's left edge, near-solid black at
+  // the screen edge), so this is the layer's own opacity, not a black level.
+  // Keep it at 1: a translucent layer composites the SHARP backdrop over the
+  // blurred one, which is what makes a deep blur read as a tint instead of a
+  // frost. The fade in/out still runs through the opacity transition.
+  const FS_LYRICS_SHADE_ON = 1;
+
+  function setFullscreenLyricsShadeTarget(target) {
+    // Do not smooth this in JavaScript: the CSS opacity transition already
+    // provides the fade, and this layer now carries a backdrop blur whose
+    // strength must fade in lockstep with the black gradient.
+    const next = Math.max(0, Math.min(1, target));
+    if (next === fsLyricsShadeTarget) return;
+    fsLyricsShadeTarget = next;
+    fsLyricsShadeLevel = next;
+    if (fsOverlay) {
+      const opacity = fsLyricsShadeLevel.toFixed(3);
+      fsOverlay.style.setProperty("--ym-sl-fs-lyrics-shade-opacity", opacity);
+      if (fsLyricsShade) fsLyricsShade.style.opacity = opacity;
+    }
+  }
+
+  // Count "bright" pixels of ANY hue, not just near-white.
+  // Perceptual luma weights green heavily (0.7152), so a vivid red scores only
+  // ~54 and a vivid blue ~18 — both would be missed by a luma test even though
+  // they wash out lyric text just as badly as white. HSV value (the max RGB
+  // channel) treats saturated bright colours and near-white the same way, which
+  // is the behaviour that actually protects readability.
+  function getBrightResponse(pixels) {
+    const BRIGHT_CHANNEL = 190;
+    let bright = 0;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const red = pixels[i];
+      const green = pixels[i + 1];
+      const blue = pixels[i + 2];
+      const max = red > green ? (red > blue ? red : blue) : (green > blue ? green : blue);
+      if (max > BRIGHT_CHANNEL) bright++;
+      count++;
+    }
+    return count ? bright / count : 0;
+  }
+
+  // The sample's only remaining job is the controls scrim. The lyric shade used
+  // to be driven by this same reading, which is why it vanished on a dark frame
+  // and pumped on gradients; it is now a constant layer (see
+  // syncFullscreenLyricsShade) so it never has to chase the picture.
+  function applyFullscreenBrightPixels(pixels) {
+    setFullscreenBrightVideo(getBrightResponse(pixels));
+  }
+
+  // Toggle the controls scrim with hysteresis: ON above 0.5 bright-pixel share,
+  // OFF below 0.38. The gap keeps a video that sits near the threshold from
+  // flickering the scrim on and off every sample.
+  function setFullscreenBrightVideo(response) {
+    // The scrim is a Video Background thing only; the sampler also runs nowhere
+    // else, but keep this guard so a layout switch cannot leave it behind.
+    if (fsLayoutMode !== "background") { clearFullscreenBrightVideo(); return; }
+    let on = fsBrightVideo;
+    if (!on && response > 0.5) on = true;
+    else if (on && response < 0.38) on = false;
+    if (on === fsBrightVideo) return;
+    fsBrightVideo = on;
+    if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-bright-video", on);
+  }
+
+  function clearFullscreenBrightVideo() {
+    if (!fsBrightVideo) return;
+    fsBrightVideo = false;
+    if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-bright-video");
+  }
+
+  // Hits shades its backdrop from top to bottom. Side and Video Background
+  // instead use the separate layer behind the lyrics column.
+  function applyFullscreenLyricsGradient() {
+    if (!fsOverlay) return;
+    fsOverlay.classList.toggle("ym-sl-fs-lyrics-gradient-off", !currentSettings.fullscreenLyricsGradient);
+    syncFullscreenLyricsShade();
+  }
+
+  function fsShadeLayoutActive() {
+    return fsLayoutMode === "background" || fsLayoutMode === "side";
+  }
+
+  function syncFullscreenLyricsShade() {
+    // fsLyricsHidden only hides the column in Video Background (the class is
+    // scoped there), so in Video + Lyrics the words are still on screen and the
+    // shade must stay with them.
+    const lyricsHidden = fsLayoutMode === "background" && fsLyricsHidden;
+    const visible =
+      currentSettings.fullscreenLyricsGradient &&
+      !!fsActive &&
+      !!fsOverlay &&
+      fsShadeLayoutActive() &&
+      !lyricsHidden &&
+      !fsLyricsGapDimmed &&
+      !fsLyricsIntroDimmed &&
+      !fsLyricsFinalDimmed;
+    setFullscreenLyricsShadeTarget(visible ? FS_LYRICS_SHADE_ON : 0);
+  }
+
+  // Map the on-screen lyric band to sample-canvas coordinates.
+  // The <video> fills the overlay and paints with object-fit: cover (changed
+  // from contain on so the fullscreen MV pane no longer shows the
+  // two black letterbox bands). Cover means the frame OVERFLOWS the overlay
+  // instead of being letterboxed, so the scale factor is max() rather than
+  // min() and the horizontal offset is negative. Sampling the raw frame by
+  // screen percentage alone still drifts whenever the video aspect differs
+  // from the overlay's, so convert the screen band (53%..100%, full height)
+  // into frame pixels first, then scale into the canvas, which always holds
+  // the whole frame. Only Video Background samples now, and there the video
+  // does fill the overlay.
+  function getShadeSampleRect() {
+    const fallback = { x: FS_SHADE_SAMPLE_X, y: 0, w: FS_SHADE_SAMPLE_SW, h: FS_SHADE_SAMPLE_H };
+    const video = fsSavedVideo && fsSavedVideo.node;
+    if (!fsOverlay || !video || !video.videoWidth || !video.videoHeight) return fallback;
+    const overlayW = fsOverlay.clientWidth;
+    const overlayH = fsOverlay.clientHeight;
+    if (!overlayW || !overlayH) return fallback;
+
+    // cover: the frame is scaled until it covers the overlay on both axes, so
+    // the larger ratio wins and at least one axis overflows.
+    const scale = Math.max(overlayW / video.videoWidth, overlayH / video.videoHeight);
+    if (!(scale > 0)) return fallback;
+    const contentW = video.videoWidth * scale;
+    const offsetX = (overlayW - contentW) / 2;
+
+    // Frame pixels covered by the on-screen lyric band.
+    const fx0 = Math.max(0, Math.min(video.videoWidth, (overlayW * FS_SHADE_REGION_LEFT - offsetX) / scale));
+    const fx1 = Math.max(0, Math.min(video.videoWidth, (overlayW - offsetX) / scale));
+    if (fx1 <= fx0) return fallback;
+
+    // Frame pixels -> canvas pixels (canvas is the whole frame, stretched).
+    const sx = Math.floor((fx0 / video.videoWidth) * FS_SHADE_SAMPLE_W);
+    const ex = Math.ceil((fx1 / video.videoWidth) * FS_SHADE_SAMPLE_W);
+    const x = Math.max(0, Math.min(FS_SHADE_SAMPLE_W - 1, sx));
+    const w = Math.max(1, Math.min(FS_SHADE_SAMPLE_W - x, ex - x));
+    // Full height: the lyric band runs bottom to top.
+    return { x, y: 0, w, h: FS_SHADE_SAMPLE_H };
+  }
+
+  function ensureFullscreenShadeCapture() {
+    const video = fsSavedVideo && fsSavedVideo.node;
+    if (!video || fsLyricsShadeStream || typeof video.captureStream !== "function") return false;
+    try {
+      fsLyricsShadeStream = video.captureStream();
+      fsLyricsShadeTrack = fsLyricsShadeStream.getVideoTracks()[0] || null;
+      if (!fsLyricsShadeTrack) return false;
+      if (typeof MediaStreamTrackProcessor === "function") {
+        fsLyricsShadeReader = new MediaStreamTrackProcessor({ track: fsLyricsShadeTrack }).readable.getReader();
+      }
+      if (typeof ImageCapture === "function") fsLyricsShadeCapture = new ImageCapture(fsLyricsShadeTrack);
+      return !!(fsLyricsShadeReader || fsLyricsShadeCapture);
+    } catch (_) {
+      fsLyricsShadeReader = null;
+      fsLyricsShadeCapture = null;
+      fsLyricsShadeTrack = null;
+      fsLyricsShadeStream = null;
+      return false;
+    }
+  }
+
+  async function sampleFullscreenLyricsBrightness() {
+    if (fsLyricsShadeSampleInFlight) return;
+    // Sampling now feeds the CONTROLS scrim only, and that scrim only exists in
+    // Video Background. The lyric shade is a constant layer driven by state, so
+    // nothing else reads the sample any more.
+    if (!fsActive || fsLayoutMode !== "background" || !fsSavedVideo) {
+      clearFullscreenBrightVideo();
+      return;
+    }
+    const now = performance.now();
+    if (now - fsLyricsShadeLastSampleAt < FS_LYRICS_SHADE_SAMPLE_MS) return;
+    fsLyricsShadeLastSampleAt = now;
+    const video = fsSavedVideo.node;
+    if (!video.videoWidth || !video.videoHeight) return;
+    if (!fsLyricsShadeCanvas) {
+      fsLyricsShadeCanvas = document.createElement("canvas");
+      fsLyricsShadeCanvas.width = FS_SHADE_SAMPLE_W;
+      fsLyricsShadeCanvas.height = FS_SHADE_SAMPLE_H;
+      fsLyricsShadeCtx = fsLyricsShadeCanvas.getContext("2d", { willReadFrequently: true });
+    }
+    fsLyricsShadeSampleInFlight = true;
+    try {
+      if (!fsLyricsShadeCanvasTainted && fsLyricsShadeCtx) {
+        try {
+          fsLyricsShadeCtx.drawImage(video, 0, 0, FS_SHADE_SAMPLE_W, FS_SHADE_SAMPLE_H);
+          const rect = getShadeSampleRect();
+          applyFullscreenBrightPixels(
+            fsLyricsShadeCtx.getImageData(rect.x, rect.y, rect.w, rect.h).data
+          );
+          return;
+        } catch (_) {
+          fsLyricsShadeCanvasTainted = true;
+        }
+      }
+      if (!ensureFullscreenShadeCapture()) {
+        clearFullscreenBrightVideo();
+        return;
+      }
+      let frame = null;
+      if (fsLyricsShadeReader) {
+        const result = await fsLyricsShadeReader.read();
+        frame = result && result.value;
+      } else if (fsLyricsShadeCapture) {
+        frame = await fsLyricsShadeCapture.grabFrame();
+      }
+      if (!frame) {
+        clearFullscreenBrightVideo();
+        return;
+      }
+      fsLyricsShadeCtx.drawImage(frame, 0, 0, FS_SHADE_SAMPLE_W, FS_SHADE_SAMPLE_H);
+      const rect = getShadeSampleRect();
+      applyFullscreenBrightPixels(
+        fsLyricsShadeCtx.getImageData(rect.x, rect.y, rect.w, rect.h).data
+      );
+      if (typeof frame.close === "function") frame.close();
+    } catch (_) {
+      clearFullscreenBrightVideo();
+    } finally {
+      fsLyricsShadeSampleInFlight = false;
+    }
+  }
+
+
+  // Paint the live <video> into the ambient backdrop canvas at ~1/6 overlay
+  // resolution. The CSS blur on the canvas then smooths + scales it to fill
+  // the entire overlay as the ambient backdrop. One drawImage per video frame
+  // is all this costs; the heavy blur is applied once to a static layer
+  // instead of re-blurring the live video every compositor frame. At a 64px
+  // blur the 1/6 backing store is invisible, so this is free quality to trade
+  // away for performance.
+  function drawBgFrame() {
+    if (!fsActive || !fsBgCanvas || !fsBgCtx || !fsSavedVideo || !fsSavedVideo.node) return;
+    // Hits paints Kawarp (or the blurred-cover fallback), not the video
+    // canvas, so do not keep copying decoded frames into a canvas nobody sees.
+    if (fsLayoutMode === "hits") return;
+    // Kawarp OWNS the backdrop while it is up, and the stylesheet hides this
+    // canvas behind it (.ym-sl-fs-has-kawarp .ym-sl-fs-bg-canvas: display none).
+    // Drawing into it anyway was the most expensive thing in portrait music
+    // video: assigning ctx.filter takes the 2D canvas off the GPU path, and
+    // drawImage(<video>) copies each decoded frame back out of GPU memory.
+    // Measured in a 1080x1920 window, same overlay, same lyrics, same canvas:
+    // 14.8 fps playing vs 121 fps paused, with 0.3ms of our own JS per frame.
+    // Every music video starts Kawarp from the live video, so this is the
+    // normal branch, not a fallback.
+    if (fsKawarpActive) return;
+    const now = performance.now();
+    if (now - fsBgLastDrawAt < FS_BG_FRAME_INTERVAL_MS) return;
+    fsBgLastDrawAt = now;
+    const v = fsSavedVideo.node;
+    if (!v.videoWidth || !v.videoHeight) return;
+    // Publish the real frame aspect ratio so the CSS can size the media pane to
+    // match it (see the .ym-sl-fs-has-video .ym-sl-fs-media rule). Matching the
+    // ratios makes object-fit: cover a no-op, which is what removes the side
+    // cropping without bringing back letterbox bars. Only written when it
+    // changes, so this is not a per-frame style invalidation.
+    if (fsOverlay) {
+      const ar = v.videoWidth + " / " + v.videoHeight;
+      if (fsOverlay.style.getPropertyValue("--ym-sl-fs-video-ar") !== ar) {
+        fsOverlay.style.setProperty("--ym-sl-fs-video-ar", ar);
+        // ⭐ A plain NUMBER alongside the ratio. CSS can divide
+        // by a number but NOT by a "1920 / 960" token, so without this the chrome
+        // could not be anchored to the video's bottom edge — it had to be
+        // bottom-anchored to the viewport, which is why the gap under the video
+        // changed with its aspect ratio. The pane is 50% wide and centred, so its
+        // bottom edge is `50% + 25vw / ratio`.
+        if (v.videoWidth > 0 && v.videoHeight > 0) {
+          fsOverlay.style.setProperty(
+            "--ym-sl-fs-video-ratio",
+            String(v.videoWidth / v.videoHeight)
+          );
+        }
+        // No re-measure here any more: the chrome positions are
+        // fixed lengths, so a new aspect ratio only resizes the pane itself.
+      }
+    }
+    const targetW = Math.max(2, Math.round(fsBgCanvas.clientWidth / 6));
+    const targetH = Math.max(2, Math.round(fsBgCanvas.clientHeight / 6));
+    if (fsBgCanvas.width !== targetW || fsBgCanvas.height !== targetH) {
+      fsBgCanvas.width = targetW;
+      fsBgCanvas.height = targetH;
+    }
+    try {
+      // Bake the blur into the canvas instead of applying it with CSS. A
+      // stylesheet filter on a <canvas> was being silently dropped in the live
+      // build; ctx.filter is a canvas API and cannot be overridden by CSS, so
+      // the result is deterministic. Blurring a ~320x180 backing store costs
+      // almost nothing, and the upscale to fullscreen multiplies the radius:
+      // 10px here renders as roughly 70px of blur on a 1080p overlay (turned
+      // down from 18px / ~130px at the request — still clearly blurred but
+      // less heavy). Brightness is fixed at the shipped value; the hidden dev
+      // slider that used to feed it is gone.
+      fsBgCtx.filter = "blur(10px) saturate(1.4) brightness(" + BACKDROP_BRIGHTNESS + ")";
+      fsBgCtx.drawImage(v, 0, 0, targetW, targetH);
+      fsBgCtx.filter = "none";
+    } catch (_) {
+      try { fsBgCtx.filter = "none"; } catch (_e) {}
+      // Direct draw can be blocked by cross-origin taint. The canvas keeps
+      // its last frame, which is fine for an ambient backdrop.
+    }
+  }
+
+  // Drive the backdrop redraw from the video's actual paint cadence so we
+  // only do work when a new frame is available, and never compete with the
+  // 60Hz lyrics animation loop.
+  function startBgDrawLoop() {
+    if (fsBgRaf) return;
+    const v = fsSavedVideo && fsSavedVideo.node;
+    if (v && typeof v.requestVideoFrameCallback === "function") {
+      const loop = () => {
+        if (!fsActive) return;
+        drawBgFrame();
+        fsBgRaf = v.requestVideoFrameCallback(loop);
+      };
+      fsBgRaf = v.requestVideoFrameCallback(loop);
+    } else {
+      const step = () => {
+        fsBgRaf = null;
+        if (!fsActive) return;
+        drawBgFrame();
+        fsBgRaf = requestAnimationFrame(step);
+      };
+      fsBgRaf = requestAnimationFrame(step);
+    }
+  }
+
+  function stopBgDrawLoop() {
+    const v = fsSavedVideo && fsSavedVideo.node;
+    if (fsBgRaf) {
+      if (v && typeof v.cancelVideoFrameCallback === "function") {
+        try { v.cancelVideoFrameCallback(fsBgRaf); } catch (_) {}
+      } else {
+        cancelAnimationFrame(fsBgRaf);
+      }
+    }
+    fsBgRaf = null;
+  }
+
+  function updateFullscreenGapDimming(lyricPositionMs, activeIndex) {
+    if (!fsOverlay) return;
+    const canDim = fsLayoutMode === "background" && !!fsSavedVideo;
+    if (!canDim || !modelLines.length || !scrollCandidateIndices.length) {
+      if (fsLyricsGapDimmed || fsLyricsIntroDimmed || fsLyricsFinalDimmed) {
+        fsOverlay.classList.remove("ym-sl-fs-gap-dim", "ym-sl-fs-intro-dim", "ym-sl-fs-final-dim");
+        fsLyricsGapDimmed = false;
+        fsLyricsIntroDimmed = false;
+        fsLyricsFinalDimmed = false;
+      }
+      syncFullscreenLyricsShade();
+      return;
+    }
+
+    const activeLine = activeIndex >= 0 ? modelLines[activeIndex] : null;
+    const finalHideDelay = currentLyricsIsTTML ? 0 : FS_FINAL_LYRICS_HIDE_MS;
+    const finalExpired = cachedLastRealLyricEndMs > 0 &&
+      lyricPositionMs >= cachedLastRealLyricEndMs + finalHideDelay;
+    const beforeFirstLyric = Number.isFinite(cachedFirstRealLyricStartMs) &&
+      lyricPositionMs < cachedFirstRealLyricStartMs;
+    let shouldDim = beforeFirstLyric || finalExpired;
+
+    if (!finalExpired && !beforeFirstLyric && activeLine && activeLine.DotLine) {
+      // Later generated dot lines span instrumental gaps. Keep the lyrics
+      // hidden until shortly before the next real lyric starts.
+      shouldDim = activeLine.EndTime - lyricPositionMs > FS_LYRICS_RESTORE_LEAD_MS;
+    } else if (!finalExpired && !beforeFirstLyric && !activeLine) {
+      // A gap without generated dots: only dim when there is no active line AND a real next line.
+      const previousLine = activeIndex > 0 ? modelLines[activeIndex - 1] : null;
+      const nextLine = activeIndex >= 0 ? modelLines[activeIndex + 1] : null;
+      const previousEnd = previousLine ? previousLine.EndTime : lyricPositionMs;
+      const nextStart = nextLine ? nextLine.StartTime : Infinity;
+      const gapMs = nextStart - previousEnd;
+      shouldDim = Number.isFinite(nextStart) &&
+        gapMs >= FS_LYRICS_GAP_DIM_MS &&
+        nextStart - lyricPositionMs > FS_LYRICS_RESTORE_LEAD_MS;
+    }
+
+    if (shouldDim !== fsLyricsGapDimmed) {
+      fsLyricsGapDimmed = shouldDim;
+      fsOverlay.classList.toggle("ym-sl-fs-gap-dim", shouldDim);
+    }
+    if (beforeFirstLyric !== fsLyricsIntroDimmed) {
+      fsLyricsIntroDimmed = beforeFirstLyric;
+      fsOverlay.classList.toggle("ym-sl-fs-intro-dim", beforeFirstLyric);
+    }
+    if (finalExpired !== fsLyricsFinalDimmed) {
+      fsLyricsFinalDimmed = finalExpired;
+      fsOverlay.classList.toggle("ym-sl-fs-final-dim", finalExpired);
+    }
+    // No lyrics are on screen in any hidden / intro / gap / final state, so the
+    // readability layer has nothing to protect. It is state-driven, so this
+    // clears it on the same frame instead of waiting for a brightness sample.
+    syncFullscreenLyricsShade();
+  }
+
+  const FS_LAYOUT_NAMES = {
+    hits: "Hits",
+    side: "Video + Lyrics",
+    background: "Video Background",
+  };
+  // The side composition means two different things depending on the track.
+  // A music video keeps the literal name; cover art gets the Apple Music layout.
+  function fsLayoutName(mode) {
+    if (mode === "side" && !hasFsVideo()) return "Apple Music";
+    return FS_LAYOUT_NAMES[mode] || mode;
+  }
+  // Apple Music/side is the cover-art default: cover art left, lyrics right.
+  // Hits is the deliberate alternate. Music videos use the side composition
+  // too; there is no backdrop for Hits or Background without cover art, so
+  // a video cycles only between Video + Lyrics and Video Background.
+  // v3 changes the fallback; v2 is left alone so an old Hits choice does not
+  // become a new preference after the default changes.
+  const FS_LAYOUT_KEY = "better_lyrics_fullscreen_layout_v3";
+  const FS_LAYOUT_VIDEO_KEY = "better_lyrics_fullscreen_layout_video_v1";
+  // Remembered across entries like the layout mode itself: the side is a
+  // preference, not a per-song state.
+  const FS_COVER_SIDE_KEY = "better_lyrics_fullscreen_cover_side_v1";
+
+  function hasFsVideo() {
+    return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-has-video"));
+  }
+
+  // Each track type has its own two-mode cycle: music videos go Video + Lyrics
+  // <-> Video Background, cover art goes Apple Music <-> Hits. Hits is never
+  // offered for a video, and Background has no backdrop without one.
+  function nextFsLayoutMode(current) {
+    const order = hasFsVideo() ? ["side", "background"] : ["side", "hits"];
+    const i = order.indexOf(current);
+    return order[i < 0 ? 0 : (i + 1) % order.length];
+  }
+
+  /**
+   * Spell out the current layout AND the next one in the cycle button's
+   * tooltip. A cycle button has no open state to browse, so without this the
+   * order would be unguessable.
+   */
+  function updateFsLayoutButtonTitle() {
+    if (!fsLayoutSelect) return;
+    const current = fsLayoutName(fsLayoutMode);
+    const nextMode = nextFsLayoutMode(fsLayoutMode);
+    const next = fsLayoutName(nextMode);
+    const text = "Layout: " + current + " - click for " + next;
+    fsLayoutSelect.title = text;
+    fsLayoutSelect.setAttribute("aria-label", text);
+    // Keep the text label in step too: music videos show the label rather than
+    // the glyph, so it has to name the mode the user is actually on.
+    const label = fsLayoutSelect.querySelector(".ym-sl-fs-btn-label");
+    if (label) label.textContent = current;
+  }
+
+  function cleanupFsHitsToSide() {
+    if (fsHitsArtFlyTimer) {
+      window.clearTimeout(fsHitsArtFlyTimer);
+      fsHitsArtFlyTimer = 0;
+    }
+    const fly = fsHitsArtFly;
+    fsHitsArtFly = null;
+    if (fly) {
+      try { if (fly.anim) fly.anim.cancel(); } catch (_) {}
+      if (fly.node && fly.node.parentElement) fly.node.parentElement.removeChild(fly.node);
+      if (fly.art) fly.art.style.opacity = fly.opacity;
+    }
+    if (fsOverlay) {
+      fsOverlay.classList.remove(
+        "ym-sl-fs-hits-to-side",
+        "ym-sl-fs-side-to-hits"
+      );
+    }
+  }
+
+  /* ---- Cover art flight ------------------------------------------------
+     One real box carries the artwork between the small Hits header
+     thumbnail and the larger side cover. Width/height, corner radius and the
+     header shadow all animate on the box, so the bitmap is never a scaled
+     fixed-radius copy and nothing snaps when it lands. MVs never enter Hits,
+     so this is cover art only. */
+  function fsFlyRadius(el) {
+    if (!el) return 0;
+    return parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  }
+
+  function fsFlyShadow(el) {
+    const shadow = el ? getComputedStyle(el).boxShadow : "none";
+    // Keep the same two-layer shape as the Hits card so WAAPI can interpolate
+    // the shadow in instead of snapping it on at the landing frame.
+    return !shadow || shadow === "none"
+      ? "0 0 0 rgba(0, 0, 0, 0), inset 0 0 0 0 rgba(255, 255, 255, 0)"
+      : shadow;
+  }
+
+  function startFsArtHandoff(startRect, endRect, src, options) {
+    if (!fsOverlay || !fsArtImg || !src || !startRect || !endRect ||
+        !startRect.width || !startRect.height ||
+        !endRect.width || !endRect.height) {
+      cleanupFsHitsToSide();
+      return;
+    }
+    const opts = options || {};
+    const fromHits = !!opts.fromHits;
+    const startEl = fromHits && fsHits ? fsHits.artWrap : fsArtImg;
+    const endEl = fromHits ? fsArtImg : (fsHits && fsHits.artWrap);
+    const startRadius = fsFlyRadius(startEl);
+    const endRadius = fsFlyRadius(endEl);
+    const startShadow = fsFlyShadow(startEl);
+    const endShadow = fsFlyShadow(endEl);
+    // This is a real box: left/top/width/height are animated, not a scaled
+    // bitmap. That keeps the corners and the header shadow changing during the
+    // flight instead of the shadow popping in when the clone lands. The image
+    // is clipped by the wrapper and scales with it.
+    const fly = h("div", { class: "ym-sl-fs-art-fly" });
+    const img = h("img", { class: "ym-sl-fs-art-fly-img", src, alt: "" });
+    img.draggable = false;
+    fly.appendChild(img);
+    fly.style.left = startRect.left + "px";
+    fly.style.top = startRect.top + "px";
+    fly.style.width = startRect.width + "px";
+    fly.style.height = startRect.height + "px";
+    fly.style.borderRadius = startRadius + "px";
+    fly.style.boxShadow = startShadow;
+    // Same bitmap, same box: hold the real card invisible so there is never a
+    // second cover on screen while the fly travels.
+    const previousOpacity = fsArtImg.style.opacity;
+    fsArtImg.style.opacity = "0";
+    fsOverlay.appendChild(fly);
+    let anim = null;
+    try {
+      anim = fly.animate([
+        {
+          left: startRect.left + "px",
+          top: startRect.top + "px",
+          width: startRect.width + "px",
+          height: startRect.height + "px",
+          borderRadius: startRadius + "px",
+          boxShadow: startShadow,
+        },
+        {
+          left: endRect.left + "px",
+          top: endRect.top + "px",
+          width: endRect.width + "px",
+          height: endRect.height + "px",
+          borderRadius: endRadius + "px",
+          boxShadow: endShadow,
+        },
+      ], {
+        duration: 600,
+        easing: "cubic-bezier(.4, 0, .2, 1)",
+        fill: "forwards",
+      });
+    } catch (_) {}
+    fsHitsArtFly = { node: fly, anim, art: fsArtImg, opacity: previousOpacity };
+    // WAAPI is the animation; this timer is the belt for a throttled/cancelled
+    // animation and the moment the real card takes over.
+    fsHitsArtFlyTimer = window.setTimeout(cleanupFsHitsToSide, 660);
+  }
+
+  function startFsHitsToSide(startRect, src) {
+    if (!fsOverlay || !fsArtImg || !src || !startRect ||
+        !startRect.width || !startRect.height) {
+      cleanupFsHitsToSide();
+      return;
+    }
+    const target = fsArtImg.getBoundingClientRect();
+    if (!target.width || !target.height) {
+      cleanupFsHitsToSide();
+      return;
+    }
+    startFsArtHandoff(startRect, target, src, { fromHits: true });
+  }
+
+  function startFsSideToHits(startRect, targetRect, src) {
+    if (!startRect || !targetRect || !src) {
+      cleanupFsHitsToSide();
+      return;
+    }
+    startFsArtHandoff(startRect, targetRect, src);
+  }
+
+  function measureFsHitsArtTarget() {
+    if (!fsHits || !fsHits.root || !fsHits.artWrap) return null;
+    const root = fsHits.root;
+    const prevDisplay = root.style.display;
+    const prevVisibility = root.style.visibility;
+    root.style.display = "block";
+    root.style.visibility = "hidden";
+    const rect = fsHits.artWrap.getBoundingClientRect();
+    root.style.display = prevDisplay;
+    root.style.visibility = prevVisibility;
+    return rect;
+  }
+
+  const FS_VIDEO_CONTROL_PARTS = ".ym-sl-fs-transport > button, .ym-sl-fs-time, .ym-sl-fs-player-seek, .ym-sl-fs-player-volume, .ym-sl-fs-volume-icon, .ym-sl-fs-title-inner";
+  let fsVideoLayoutTimer = 0;
+  let restoreFsVideoLayoutMedia = null;
+  let fsVideoControlAnimations = [];
+
+  function stopFsVideoLayoutMotion(keepTransition = false) {
+    if (fsVideoLayoutTimer) window.clearTimeout(fsVideoLayoutTimer);
+    fsVideoLayoutTimer = 0;
+    restoreFsVideoLayoutMedia?.();
+    restoreFsVideoLayoutMedia = null;
+    for (const animation of fsVideoControlAnimations) animation.cancel();
+    fsVideoControlAnimations = [];
+    if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-video-layout-motion");
+  }
+
+  function animateFsVideoControls(start) {
+    // Controls move between a flow dock and a fixed row. Move the visible
+    // parts from their old positions without fading or scaling the text.
+    const targets = start.map(({ el, rect }) => ({ el, rect, end: el.getBoundingClientRect() }));
+    for (const { el, rect, end } of targets) {
+      if (!rect.width || !rect.height || !end.width || !end.height) continue;
+      const isBar = el.matches(".ym-sl-fs-player-seek, .ym-sl-fs-player-volume");
+      const dx = rect.left + rect.width / 2 - end.left - end.width / 2;
+      const dy = rect.top + rect.height / 2 - end.top - end.height / 2;
+      const scaleX = isBar ? rect.width / end.width : 1;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scaleX - 1) < 0.001) continue;
+      try {
+        fsVideoControlAnimations.push(el.animate(
+          [
+            { translate: dx + "px " + dy + "px", ...(isBar ? { scale: scaleX + " 1" } : {}) },
+            { translate: "0px 0px", ...(isBar ? { scale: "1 1" } : {}) },
+          ],
+          { duration: FS_STAGE_ANIM_MS, easing: FS_STAGE_EASE }
+        ));
+      } catch (_) {}
+    }
+  }
+
+  function applyFullscreenLayout(mode, persist) {
+    if (!fsOverlay) return;
+    // A second switch can land while the card is still flying; finish/cancel
+    // the previous handoff before choosing new geometry.
+    cleanupFsHitsToSide();
+    const video = hasFsVideo();
+    // Saved "lyrics" (or any value this build no longer knows) falls through
+    // to side-by-side: Apple Music for art, Video + Lyrics for a video.
+    if (mode !== "hits" && mode !== "side" && mode !== "background") {
+      mode = "side";
+    }
+    // Music videos are side-by-side only: a saved Hits (from before this rule)
+    // must not bring the video composition back. Without a video there is no
+    // backdrop for Video Background, so that also falls back to side.
+    if (video && mode === "hits") mode = "side";
+    if (!video && mode === "background") mode = "side";
+    // No lyrics: Hits has nothing to put under its header and its whole geometry
+    // is measured from that header, so it is not an available composition while
+    // the empty state is up. Coerce rather than merely hiding the option, so a
+    // stored Hits choice or a click on the cycle button cannot land there
+    //. persist=false keeps the stored preference intact for
+    // when lyrics return.
+    if (!video && mode === "hits" && fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) {
+      mode = "side";
+      persist = false;
+    }
+    if (mode !== fsLayoutMode) stopFsNoLyricsAnimation();
+
+    // Capture both ends before the class flip hides either one. The handoff is
+    // cover art only; a video that just appeared must cut straight to its side
+    // composition. fsLayoutApplied excludes the first paint, where the side
+    // layout has no mode class of its own.
+    const wasHits = fsOverlay.classList.contains("ym-sl-fs-mode-hits");
+    const wasBackground = fsOverlay.classList.contains("ym-sl-fs-mode-background");
+    const wasSide = fsLayoutApplied && !wasHits &&
+      !fsOverlay.classList.contains("ym-sl-fs-mode-background") && !video;
+    // Video Background (the immersive canvas) is the one switch that moves the
+    // media from a side pane to full-bleed. Everything below is timed off it.
+    const backgroundSwitch = wasBackground !== (mode === "background");
+    const reduceMotion = !fsMotionOK();
+    const nextUpStart = backgroundSwitch || wasHits !== (mode === "hits")
+      ? captureFsNextUpPosition() : null;
+    const animateVideoLayout = video && backgroundSwitch && fsLayoutApplied &&
+      fsMediaHost && !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    const videoMediaStart = animateVideoLayout ? fsMediaHost.getBoundingClientRect() : null;
+    const videoControlsStart = animateVideoLayout
+      ? Array.from(fsOverlay.querySelectorAll(FS_VIDEO_CONTROL_PARTS), (el) => ({ el, rect: el.getBoundingClientRect() }))
+      : null;
+    // A rapid reversal starts from the visible video and control positions.
+    // Leave the CSS transition armed so the lyric pane can reverse in place.
+    stopFsVideoLayoutMotion(animateVideoLayout);
+    if (animateVideoLayout) {
+      stopFsStageAnimation();
+      fsOverlay.classList.add("ym-sl-fs-video-layout-motion");
+      void fsOverlay.offsetWidth;
+    }
+    let hitsArtStart = null;
+    let hitsArtSrc = "";
+    let animateHitsToSide = false;
+    let sideArtStart = null;
+    let sideArtSrc = "";
+    let hitsArtTarget = null;
+    let animateSideToHits = false;
+    const animateArtHandoff = !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    if (wasHits && !video && mode === "side" && animateArtHandoff &&
+        fsHits && fsHits.art && fsHits.artWrap &&
+        fsArtImg && fsArtImg.isConnected) {
+      hitsArtSrc = fsHits.art.currentSrc || fsHits.art.getAttribute("src") || "";
+      const sideSrc = fsArtImg.getAttribute("src") || "";
+      if (hitsArtSrc && sideSrc) {
+        hitsArtStart = fsHits.artWrap.getBoundingClientRect();
+        animateHitsToSide = hitsArtStart.width > 0 && hitsArtStart.height > 0;
+      }
+    } else if (wasSide && mode === "hits" && animateArtHandoff &&
+        fsHits && fsHits.art && fsHits.artWrap &&
+        fsArtImg && fsArtImg.isConnected) {
+      sideArtSrc = fsArtImg.currentSrc || fsArtImg.getAttribute("src") || "";
+      const hitsSrc = fsHits.art.currentSrc || fsHits.art.getAttribute("src") || "";
+      if (sideArtSrc && hitsSrc) {
+        sideArtStart = fsArtImg.getBoundingClientRect();
+        hitsArtTarget = measureFsHitsArtTarget();
+        animateSideToHits = !!hitsArtTarget &&
+          sideArtStart.width > 0 && sideArtStart.height > 0 &&
+          hitsArtTarget.width > 0 && hitsArtTarget.height > 0;
+      }
+    }
+    fsLayoutMode = mode;
+    if (fsLayoutMode !== "background") {
+      // The controls scrim only exists in Video Background; drop it at once
+      // rather than waiting up to a sample tick to clear it.
+      clearFullscreenBrightVideo();
+      fsLyricsGapDimmed = false;
+      fsLyricsIntroDimmed = false;
+      fsLyricsFinalDimmed = false;
+      fsOverlay.classList.remove("ym-sl-fs-gap-dim", "ym-sl-fs-intro-dim", "ym-sl-fs-final-dim");
+    }
+    if (animateHitsToSide || animateSideToHits) {
+      fsOverlay.classList.add(
+        animateHitsToSide ? "ym-sl-fs-hits-to-side" : "ym-sl-fs-side-to-hits"
+      );
+      // Read the starting style once so the header/side chrome starts from the
+      // current composition and the lyrics animate from the current geometry.
+      // No paint happens between this flush and the class flip below.
+      void fsOverlay.offsetWidth;
+    }
+    // Apply the new composition before measuring the video and controls.
+    fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
+    fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
+    if (wasHits !== (fsLayoutMode === "hits")) setFsHitsPopoutOpen(false);
+    // The header is display:none until the class above lands. Measure it right
+    // here, before the browser paints the transition, so the lyrics column's
+    // top target is the real header height on its very first frame instead of
+    // the 360px fallback (or last track's height) and then a second target.
+    if (fsLayoutMode === "hits") {
+      syncFsHitsCredits();
+      syncFsHitsGeometry();
+    }
+    // The Hits layout hides the overlay credit, so refreshFsTitle() skipped it
+    // while hidden. Patch it in now that the side/stage credit is laid out
+    // again, including anything that changed while the header owned the screen.
+    if (wasHits && fsLayoutMode !== "hits") refreshFsTitle();
+    refreshFullscreenPlayerState();
+    placeFsArtUi();
+    // The flying card targets the side artwork's final box, measured after the
+    // layout classes are in place. It keeps the real card hidden until landing.
+    if (animateHitsToSide) startFsHitsToSide(hitsArtStart, hitsArtSrc);
+    else if (animateSideToHits) startFsSideToHits(sideArtStart, hitsArtTarget, sideArtSrc);
+    // Background and Video + Lyrics both keep the readability layer on.
+    syncFullscreenLyricsShade();
+    // The volume group's home and the edge buttons follow the composition, so
+    // re-home them once per layout switch. Positions themselves
+    // are static — this only moves the volume node between the chip and the
+    // scrubber row, and re-pins the two edge buttons. Skip it during the reverse
+    // handoff: Hits hides this chrome anyway, and pulling the title out of the
+    // fading side column (or the volume into the scrubber) would rearrange it
+    // visibly mid-flight.
+    if (!animateSideToHits) syncFsChromeStructure();
+    if (animateVideoLayout) {
+      restoreFsVideoLayoutMedia = animateFsMediaGeometry(videoMediaStart, FS_STAGE_ANIM_MS);
+      animateFsVideoControls(videoControlsStart);
+      fsVideoLayoutTimer = window.setTimeout(stopFsVideoLayoutMotion, FS_STAGE_ANIM_MS + 80);
+    }
+    moveFsNextUpFrom(nextUpStart);
+    if (fsLayoutSelect) {
+      // Now a button rather than a <select>, so the mode rides on the dataset
+      // instead of .value, and the tooltip is refreshed so the announced
+      // "current - next" pair stays accurate after every switch.
+      if (fsLayoutSelect.dataset.layoutMode !== fsLayoutMode) {
+        fsLayoutSelect.dataset.layoutMode = fsLayoutMode;
+      }
+      updateFsLayoutButtonTitle();
+    }
+    // Separate preferences by track type: picking Video Background for an MV
+    // must not change the cover-art composition, and an MV must never inherit
+    // the audio Hits choice. Automatic fallbacks pass persist=false so dropping
+    // out of a mode the track no longer supports leaves the stored choice alone.
+    if (persist !== false) {
+      try {
+        localStorage.setItem(video ? FS_LAYOUT_VIDEO_KEY : FS_LAYOUT_KEY, fsLayoutMode);
+      } catch (_) {}
+    }
+    recomputeActiveOffsetMode(true);
+    // Switching layout resizes and moves the lyrics column with a CSS transition,
+    // so the old scrollTop no longer centres the active line — and nothing
+    // corrected it until the next line change happened to retarget the spring.
+    // Hence "the camera doesn't stay on the active line". The window keeps
+    // re-placing it for the length of the transition.
+    if (braccatoOwnsTrack()) {
+      braccatoRecoverScroll();
+    } else {
+      recentreActiveLine();
+      braccatoRelayout();
+      requestAnimationFrame(() => braccatoRelayout());
+    }
+    // AMLL owns its own scroll offset, so keep its focal line in step with this
+    // layout switch too.
+    amllSyncAlignPosition();
+    // Hits places the lyrics column from the header's measured height. The
+    // header is display:none until the class above lands, so the measurement
+    // has to wait for the frame that actually shows it.
+    if (fsLayoutMode === "hits") {
+      // The header mirrors the attribution when the Spicy renderer owns the
+      // lyrics. Refresh it on every switch back into Hits, then re-measure the
+      // header now that the credit block can be present.
+      syncFsHitsCredits();
+      requestAnimationFrame(syncFsHitsGeometry);
+    }
+    fsLayoutApplied = true;
+  }
+
+  /* ---- cover-art side -----------------------------------
+     The cover-art side layout has two mirror images, and the artwork's own
+     hover surface is where the choice belongs: pointing at the cover dims it a
+     touch and fades in ONE round button at its top edge. The button cycles -
+     click moves the lyrics to the other side, click again brings them back -
+     and its glyph swaps the two panes with it, so the icon is the animation
+     rather than two labels spelling the state out. Music videos never get the
+     switch: a video frame is tied to its own composition, and the edge rating
+     buttons already own its sides. */
+  function readStoredFsCoverSide() {
+    try {
+      return localStorage.getItem(FS_COVER_SIDE_KEY) === "left" ? "left" : "right";
+    } catch (_) {
+      return "right";
+    }
+  }
+
+  function syncFsCoverSwitch() {
+    if (!fsCoverSwitch) return;
+    const left = fsCoverSide === "left";
+    // The class is what animates the glyph; the label names what a click will
+    // do next, which is the only thing a single toggle can usefully announce.
+    fsCoverSwitch.btn.classList.toggle("is-left", left);
+    fsCoverSwitch.btn.setAttribute("aria-pressed", left ? "true" : "false");
+    const label = "Move the lyrics to the " + (left ? "right" : "left");
+    fsCoverSwitch.btn.title = label;
+    fsCoverSwitch.btn.setAttribute("aria-label", label);
+  }
+
+  // Built once per fullscreen entry and parked inside the media host, so it
+  // moves with the artwork for free — the hover box mirrors the cover's box
+  // (see the art-ui rules in 05-styles).
+  // The artwork's like affordance. It used to be Spicy's
+  // heart; it is a thumbs-up now, drawn in the same stroke language as the rest
+  // of the fullscreen icons - one silhouette path in a 24-unit box with round
+  // caps and joins - instead of a stack of 1000-unit ellipses.
+  //
+  // Two layers share the geometry: the stroke is the rest state, the fill group
+  // is the engaged state. That keeps the existing `.is-liked` opacity animation
+  // and the spring scale on the button completely untouched, while the glyph
+  // itself is new. Built with DOM calls, never innerHTML: YouTube Music enforces
+  // Trusted Types, so assigning markup aborts the whole fullscreen entry.
+  const FS_ART_THUMB_PATH =
+    "M5.8 20A1.8 1.8 0 0 1 4 18.2v-5.4A1.8 1.8 0 0 1 5.8 11h2.9l2.8-4.7a1.95 1.95 0 0 1 3.6 1.2l-.55 3.7h4.1a2 2 0 0 1 1.97 2.4l-1.02 4.3A2.55 2.55 0 0 1 16.97 20H5.8Z";
+
+  function fsArtThumbSvg() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    // The path only occupies about 16 of the 24 units, so it rendered smaller
+    // than the heart it replaced — that glyph filled its box edge to edge.
+    // Scaling the groups about the centre brings it up to the same presence
+    // without touching the geometry; the stroke is divided by the same factor
+    // so its optical weight stays put.
+    const ART_THUMB_SCALE = 1.35;
+    const ART_THUMB_TRANSFORM =
+      "translate(12 12) scale(" + ART_THUMB_SCALE + ") translate(-12 -12)";
+    const outline = document.createElementNS(NS, "g");
+    outline.setAttribute("class", "ym-sl-fs-thumb-outline");
+    outline.setAttribute("transform", ART_THUMB_TRANSFORM);
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", FS_ART_THUMB_PATH);
+    path.setAttribute("stroke", "currentColor");
+    // 0.6 / 1.35: the group scale multiplies the stroke, so this keeps the
+    // painted width the same as before the glyph was enlarged.
+    path.setAttribute("stroke-width", "0.444");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    outline.appendChild(path);
+    svg.appendChild(outline);
+    const fill = document.createElementNS(NS, "g");
+    fill.setAttribute("class", "ym-sl-fs-thumb-fill");
+    fill.setAttribute("transform", ART_THUMB_TRANSFORM);
+    const solid = document.createElementNS(NS, "path");
+    solid.setAttribute("d", FS_ART_THUMB_PATH);
+    solid.setAttribute("fill", "currentColor");
+    fill.appendChild(solid);
+    svg.appendChild(fill);
+    return svg;
+  }
+
+  /* Stage feathers the media into the backdrop in landscape fullscreen. */
+  const FS_STAGE_KEY = "aurora.fs.stage";
+  let fsStage = false;
+  let fsStagePreferred = false;
+  let fsStageAnimTimer = 0;
+  let restoreFsStageMedia = null;
+  let restoreFsStageControls = null;
+  let restoreFsStageArtMove = null;
+
+  function readStoredFsStage() {
+    try {
+      return localStorage.getItem(FS_STAGE_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /* The stage toggle is the biggest geometry change in fullscreen: the pane
+     goes from a centred 16:9 card (measured live: 38,216 960x540) to a
+     full-height left column (0,0 998x1080), and the dock's chip, scrubber and
+     title all move with it. None of that is interpolable in CSS - one side is
+     height:auto + aspect-ratio + translateY(-50%), the other height:100% +
+     top:0 + a feathered mask - so the pane and the dock are tweened in explicit
+     px. The lyrics column and the shade do NOT move (both measured identical in
+     and out of stage), so nothing else is touched. */
+  // A big composition change, so it gets a softer standard ease-in-out rather
+  // than the snappy enter curve used for small chrome: slow enough to read as
+  // one glide, long enough that the dock's real width reflow is never rushed.
+  const FS_STAGE_ANIM_MS = 600;
+  const FS_STAGE_EASE = "cubic-bezier(.4, 0, .2, 1)";
+
+  function stopFsStageAnimation() {
+    restoreFsStageMedia?.();
+    restoreFsStageMedia = null;
+    restoreFsStageControls?.();
+    restoreFsStageControls = null;
+    restoreFsStageArtMove?.();
+    if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
+    fsStageAnimTimer = 0;
+    fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
+  }
+
+  function applyFsStage(animateChange = false) {
+    // Audio tracks without lyrics use the standard cover card. The saved
+    // Studio preference still applies to music videos and tracks with lyrics.
+    const available = !fsPortraitViewport.matches &&
+      (hasFsVideo() || !fsOverlay?.classList.contains("ym-sl-fs-no-lyrics"));
+    const next = available && fsStagePreferred;
+    const changed = next !== fsStage;
+    const nextUpStart = changed ? captureFsNextUpPosition() : null;
+    const animate = animateChange && changed && fsOverlay &&
+      fsLayoutApplied && fsMediaHost && fsMotionOK();
+    const mediaStart = animate ? fsMediaHost.getBoundingClientRect() : null;
+    const controlsStart = animate && fsPlayerControls
+      ? fsPlayerControls.getBoundingClientRect()
+      : null;
+    const spacingStart = animate ? captureFsCoverControlSpacing() : [];
+    const titleParent = spacingStart.length ? fsTitleEl?.parentElement : null;
+    const titleStart = titleParent ? fsTitleEl.getBoundingClientRect() : null;
+    // The two cover buttons move between a flex row on the card and an
+    // absolutely-positioned cluster on the full-height pane. Measure both
+    // states, then tween the wrapper's real left/top with the pane's geometry;
+    // the buttons ride their actual layout instead of a transform ghost.
+    const artMoveStart = animate ? captureFsStageArtMove() : null;
+    if (animate) stopFsNoLyricsAnimation();
+    if (changed) stopFsVideoLayoutMotion();
+    stopFsStageAnimation();
+    // Arm the values CSS owns (corners, mask alphas, veil) while the old values
+    // are still computed. Adding this with the stage class in the same recalc
+    // left the first frame already at the end radius and full-strength mask.
+    if (animate) {
+      fsOverlay.classList.add("ym-sl-fs-stage-anim");
+      void fsOverlay.offsetWidth;
+    }
+    fsStage = next;
+    if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
+    moveFsNextUpFrom(nextUpStart);
+    const fsStageBtn = fsCoverSwitch?.stageBtn;
+    if (fsStageBtn) {
+      fsStageBtn.disabled = !available;
+      fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
+      fsStageBtn.classList.toggle("is-on", fsStage);
+    }
+    if (changed && fsIdleHidden) stackFsChrome();
+    if (!animate) return;
+    fsStageAnimTimer = window.setTimeout(() => {
+      fsStageAnimTimer = 0;
+      if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-stage-anim");
+    }, FS_STAGE_ANIM_MS + 100);
+    void fsOverlay.offsetWidth;
+    animateFsStageArtMove(artMoveStart, FS_STAGE_ANIM_MS);
+    restoreFsStageMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
+    const titleMoved = titleParent && titleParent !== fsTitleEl?.parentElement;
+    restoreFsStageControls = animateFsStageControls(
+      controlsStart, FS_STAGE_ANIM_MS, titleMoved ? "bottom" : "top", spacingStart
+    );
+    if (titleMoved) {
+      stopFsTitleCornerAnim();
+      animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
+    }
+  }
+
+  function setFsVideoLayout(hasVideo) {
+    if (hasVideo === hasFsVideo()) return;
+    stopFsNoLyricsAnimation();
+    const nextUpStart = fsLayoutMode === "background" ? captureFsNextUpPosition() : null;
+    stopFsVideoLayoutMotion();
+    fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
+    moveFsNextUpFrom(nextUpStart);
+    if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
+  }
+
+  function syncFsStageViewport() {
+    stopFsNoLyricsAnimation();
+    applyFsStage();
+    if (fsLayoutMode !== "side") return;
+    syncFsChromeStructure();
+    spicyLiveSyncSettings();
+    recentreActiveLine();
+  }
+
+  const FS_MEDIA_ANIM_PROPS = [
+    "left", "top", "right", "bottom", "width", "height", "max-height",
+    "transform", "translate",
+  ];
+
+  /* Tween the media host's box between two measured rects, then hand the box
+     straight back to CSS. Inline geometry is set to the FINAL rect first (so a
+     cancelled or interrupted run can never leave the pane mid-flight), and the
+     two things that move it without changing its box - the -50% centring
+     transform and the stage's zero translate - are pinned for the duration.
+     On finish every property we touched is put back exactly as it was; other
+     inline styles on the host (opacity, from the video-mode dissolve) are left
+     alone. */
+  function animateFsMediaGeometry(startRect, duration) {
+    if (!fsMediaHost || !startRect || !startRect.width || !startRect.height) return;
+    const el = fsMediaHost;
+    const end = el.getBoundingClientRect();
+    if (!end.width || !end.height) return;
+    const moved = Math.abs(end.left - startRect.left) > 0.5 ||
+      Math.abs(end.top - startRect.top) > 0.5 ||
+      Math.abs(end.width - startRect.width) > 0.5 ||
+      Math.abs(end.height - startRect.height) > 0.5;
+    if (!moved) return;
+    const saved = {};
+    for (const prop of FS_MEDIA_ANIM_PROPS) {
+      saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    }
+    // NOT "important": an important inline declaration outranks a WAAPI
+    // animation, so the pane snapped straight to the end box and the tween was
+    // invisible (measured: every sampled frame already at 38,216 960x540).
+    // Inline beats the stylesheet anyway - none of these geometry rules use
+    // !important - and the animation outranks inline.
+    el.style.setProperty("right", "auto");
+    el.style.setProperty("bottom", "auto");
+    el.style.setProperty("max-height", "none");
+    el.style.setProperty("transform", "none");
+    el.style.setProperty("translate", "0px 0px");
+    el.style.setProperty("left", end.left + "px");
+    el.style.setProperty("top", end.top + "px");
+    el.style.setProperty("width", end.width + "px");
+    el.style.setProperty("height", end.height + "px");
+    let anim = null;
+    try {
+      anim = el.animate(
+        [
+          {
+            left: startRect.left + "px", top: startRect.top + "px",
+            width: startRect.width + "px", height: startRect.height + "px",
+          },
+          {
+            left: end.left + "px", top: end.top + "px",
+            width: end.width + "px", height: end.height + "px",
+          },
+        ],
+        { duration, easing: FS_STAGE_EASE, fill: "both" }
+      );
+    } catch (_) {
+      anim = null;
+    }
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      if (anim) { try { anim.cancel(); } catch (_) {} }
+      for (const prop of FS_MEDIA_ANIM_PROPS) {
+        const pair = saved[prop];
+        if (pair[0]) el.style.setProperty(prop, pair[0], pair[1]);
+        else el.style.removeProperty(prop);
+      }
+    };
+    if (anim) anim.finished.then(restore, restore);
+    else restore();
+    return restore;
+  }
+
+  /* The dock is ONE box. Tweening the chip, scrubber and title separately left
+     the volume row and the titles' boxes at the new geometry on frame one, so
+     the rows arrived from different places and the slider "went down" on its
+     own. Animating the column itself keeps every row in its real flow: the box
+     slides from under the artwork to the stage corner while its width grows,
+     and the volume stretches with the rest of the row. This is a real layout
+     tween, not a transform ghost of the old frame. */
+  const FS_STAGE_CONTROL_PROPS = ["left", "top", "width", "right", "bottom", "max-width", "translate"];
+
+  const FS_STAGE_ART_UI_PROPS = [
+    "position", "inset", "top", "right", "bottom", "left", "width", "height",
+    "max-width", "max-height", "transform", "translate", "padding",
+  ];
+  const FS_STAGE_ART_WRAP_PROPS = [
+    "position", "top", "right", "bottom", "left", "width", "height",
+    "display", "transform", "translate", "gap", "margin", "align-items",
+  ];
+
+  function saveFsArtMoveStyles(el, props) {
+    const saved = {};
+    for (const prop of props) {
+      saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    }
+    return saved;
+  }
+
+  function restoreFsArtMoveStyles(el, saved) {
+    for (const prop of Object.keys(saved)) {
+      const pair = saved[prop];
+      if (pair[0]) el.style.setProperty(prop, pair[0], pair[1]);
+      else el.style.removeProperty(prop);
+    }
+  }
+
+  function fsArtButtonUnion() {
+    const ui = fsCoverSwitch?.ui;
+    if (!ui) return null;
+    const buttons = ui.querySelectorAll(".ym-sl-fs-art-layout-buttons > .ym-sl-fs-art-swap");
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const button of buttons) {
+      const rect = button.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    return Number.isFinite(left)
+      ? { left, top, width: right - left, height: bottom - top }
+      : null;
+  }
+
+  function captureFsStageArtMove() {
+    const ui = fsCoverSwitch?.ui;
+    const wrapper = ui?.querySelector(".ym-sl-fs-art-layout-buttons");
+    const union = fsArtButtonUnion();
+    const media = fsMediaHost?.getBoundingClientRect();
+    if (!ui || !wrapper || !union || !media || !media.width || !media.height) return null;
+    return {
+      ui,
+      wrapper,
+      union,
+      media,
+      gap: parseFloat(getComputedStyle(ui).gap) || 0,
+    };
+  }
+
+  /* The two cover buttons do not have a stable box of their own: the wrapper is
+     display:contents on the card and absolute on the full-height pane. Tween
+     the wrapper's actual left/top (and the gap between the buttons) while the
+     hover cluster is pinned to the media box, so they travel as real layout
+     with the picture instead of as transform clones. Restoring at the end puts
+     them exactly on the CSS destination, ready for hover/idle rules again. */
+  function animateFsStageArtMove(start, duration) {
+    if (!start || !fsMediaHost) return;
+    const { ui, wrapper } = start;
+    if (!ui.isConnected || !wrapper.isConnected) return;
+    const endUnion = fsArtButtonUnion();
+    const endMedia = fsMediaHost.getBoundingClientRect();
+    if (!endUnion || !endMedia.width || !endMedia.height) return;
+    const endGap = parseFloat(getComputedStyle(ui).gap) || 0;
+    const startLeft = start.union.left - start.media.left;
+    const startTop = start.union.top - start.media.top;
+    const endLeft = endUnion.left - endMedia.left;
+    const endTop = endUnion.top - endMedia.top;
+    if (Math.abs(endLeft - startLeft) < 0.5 &&
+        Math.abs(endTop - startTop) < 0.5 &&
+        Math.abs(endGap - start.gap) < 0.5) return;
+    const uiSaved = saveFsArtMoveStyles(ui, FS_STAGE_ART_UI_PROPS);
+    const wrapperSaved = saveFsArtMoveStyles(wrapper, FS_STAGE_ART_WRAP_PROPS);
+    ui.style.setProperty("position", "absolute");
+    ui.style.setProperty("inset", "0px");
+    ui.style.setProperty("width", "100%");
+    ui.style.setProperty("height", "100%");
+    ui.style.setProperty("max-width", "none");
+    ui.style.setProperty("max-height", "none");
+    ui.style.setProperty("transform", "none");
+    ui.style.setProperty("translate", "0px 0px");
+    ui.style.setProperty("padding", "0px");
+    wrapper.style.setProperty("position", "absolute");
+    wrapper.style.setProperty("right", "auto");
+    wrapper.style.setProperty("bottom", "auto");
+    wrapper.style.setProperty("left", startLeft + "px");
+    wrapper.style.setProperty("top", startTop + "px");
+    wrapper.style.setProperty("width", "max-content");
+    wrapper.style.setProperty("height", "auto");
+    wrapper.style.setProperty("display", "flex");
+    wrapper.style.setProperty("align-items", "flex-start");
+    wrapper.style.setProperty("transform", "none");
+    wrapper.style.setProperty("translate", "0px 0px");
+    wrapper.style.setProperty("gap", start.gap + "px");
+    wrapper.style.setProperty("margin", "0px");
+    let anim = null;
+    try {
+      anim = wrapper.animate(
+        [
+          { left: startLeft + "px", top: startTop + "px", gap: start.gap + "px" },
+          { left: endLeft + "px", top: endTop + "px", gap: endGap + "px" },
+        ],
+        { duration, easing: FS_STAGE_EASE, fill: "both" },
+      );
+    } catch (_) {
+      anim = null;
+    }
+    const restore = () => {
+      if (restoreFsStageArtMove !== restore) return;
+      restoreFsStageArtMove = null;
+      if (anim) { try { anim.cancel(); } catch (_) {} }
+      restoreFsArtMoveStyles(ui, uiSaved);
+      restoreFsArtMoveStyles(wrapper, wrapperSaved);
+    };
+    restoreFsStageArtMove = restore;
+    if (anim) anim.finished.then(restore, restore);
+    else restore();
+  }
+
+  function captureFsCoverControlSpacing() {
+    if (!fsPlayerControls || fsLayoutMode !== "side" || hasFsVideo() || fsPortraitViewport.matches) return [];
+    const rows = fsPlayerControls.querySelectorAll(
+      ":scope > :is(.ym-sl-fs-title, .ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group)"
+    );
+    const titleInner = fsTitleEl?.querySelector(".ym-sl-fs-title-inner");
+    return [
+      [fsPlayerControls, ["rowGap"]],
+      ...Array.from(rows, el => [el, ["marginTop", "marginBottom"]]),
+      [titleInner, ["rowGap"]],
+    ].filter(([el]) => el).map(([el, properties]) => {
+      const style = getComputedStyle(el);
+      return { el, start: Object.fromEntries(properties.map(prop => [prop, style[prop]])) };
+    });
+  }
+
+  function animateFsCoverControlSpacing(spacingStart, duration) {
+    const targets = spacingStart.map(({ el, start }) => {
+      const style = getComputedStyle(el);
+      const end = Object.fromEntries(Object.keys(start).map(prop => [prop, style[prop]]));
+      return { el, start, end };
+    });
+    const animations = [];
+    for (const { el, start, end } of targets) {
+      if (Object.keys(start).every(prop => start[prop] === end[prop])) continue;
+      try {
+        animations.push(el.animate([start, end], { duration, easing: FS_STAGE_EASE, fill: "backwards" }));
+      } catch (_) {}
+    }
+    if (animations.length) return () => animations.forEach(animation => animation.cancel());
+  }
+
+  function animateFsStageControls(startRect, duration, verticalAnchor, spacingStart) {
+    const el = fsPlayerControls;
+    if (!el || !startRect || !startRect.width || !startRect.height) return;
+    const end = el.getBoundingClientRect();
+    if (!end.width || !end.height) return;
+    const moved = Math.abs(end.left - startRect.left) > 0.5 ||
+      Math.abs(end[verticalAnchor] - startRect[verticalAnchor]) > 0.5 ||
+      Math.abs(end.width - startRect.width) > 0.5;
+    if (!moved) return animateFsCoverControlSpacing(spacingStart, duration);
+    const saved = {};
+    for (const prop of FS_STAGE_CONTROL_PROPS) {
+      saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    }
+    // Pin the destination box first, exactly like the media tween: a cancelled
+    // run then lands on the real composition instead of an in-between frame.
+    el.style.setProperty("right", "auto");
+    // Anchor the transport rows to the bottom when the title moves in or out
+    // of the dock. Their position then survives the change in the dock's height.
+    const otherAnchor = verticalAnchor === "bottom" ? "top" : "bottom";
+    const anchorPosition = (rect) => (verticalAnchor === "bottom"
+      ? fsOverlay.getBoundingClientRect().bottom - rect.bottom
+      : rect.top) + "px";
+    const startY = anchorPosition(startRect);
+    const endY = anchorPosition(end);
+    el.style.setProperty(otherAnchor, "auto");
+    el.style.setProperty("max-width", "none");
+    // No-lyrics centers the dock with a CSS translate; pin it so the tween
+    // starts and ends on the measured boxes instead of snapping that offset.
+    el.style.setProperty("translate", "0px 0px");
+    el.style.setProperty("left", end.left + "px");
+    el.style.setProperty(verticalAnchor, endY);
+    el.style.setProperty("width", end.width + "px");
+    let anim = null;
+    try {
+      anim = el.animate(
+        [
+          { left: startRect.left + "px", [verticalAnchor]: startY, width: startRect.width + "px" },
+          { left: end.left + "px", [verticalAnchor]: endY, width: end.width + "px" },
+        ],
+        { duration, easing: FS_STAGE_EASE, fill: "both" }
+      );
+    } catch (_) {
+      anim = null;
+    }
+    const stopSpacing = animateFsCoverControlSpacing(spacingStart, duration);
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      stopSpacing?.();
+      if (anim) { try { anim.cancel(); } catch (_) {} }
+      for (const prop of FS_STAGE_CONTROL_PROPS) {
+        const pair = saved[prop];
+        if (pair[0]) el.style.setProperty(prop, pair[0], pair[1]);
+        else el.style.removeProperty(prop);
+      }
+    };
+    if (anim) anim.finished.then(restore, restore);
+    else restore();
+    return restore;
+  }
+
+  // Frame with a feathered edge: three bars losing strength, so the glyph reads
+  // as "picture dissolving into the backdrop" rather than a generic rectangle.
+  function fsStageIcon() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "ym-sl-fs-art-swap-icon ym-sl-fs-stage-icon");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const frame = document.createElementNS(NS, "rect");
+    frame.setAttribute("x", "2.5");
+    frame.setAttribute("y", "4.5");
+    frame.setAttribute("width", "19");
+    frame.setAttribute("height", "15");
+    frame.setAttribute("rx", "3");
+    frame.setAttribute("class", "ym-sl-fs-stage-frame");
+    svg.appendChild(frame);
+    [[9.5, 1], [13.25, 0.6], [17, 0.28]].forEach((pair) => {
+      const bar = document.createElementNS(NS, "rect");
+      bar.setAttribute("x", String(pair[0]));
+      bar.setAttribute("y", "4.5");
+      bar.setAttribute("width", "3.5");
+      bar.setAttribute("height", "15");
+      bar.setAttribute("opacity", String(pair[1]));
+      bar.setAttribute("class", "ym-sl-fs-stage-fade");
+      svg.appendChild(bar);
+    });
+    return svg;
+  }
+
+  // Hits draws the cover in its own header card, so the artwork's hover
+  // cluster has to move there with it — otherwise the card stayed a static
+  // thumbnail while the side layout had both affordances.
+  function placeFsArtUi() {
+    if (!fsCoverSwitch || !fsOverlay || !fsMediaHost) return;
+    const ui = fsCoverSwitch.ui;
+    const card = fsOverlay.querySelector(".ym-sl-fs-hits-artwrap");
+    const hits = fsOverlay.classList.contains("ym-sl-fs-mode-hits") && card;
+    const parent = hits ? card : fsMediaHost;
+    if (ui.parentElement !== parent) parent.appendChild(ui);
+  }
+
+  function buildFsCoverSwitch() {
+    if (!fsMediaHost || fsCoverSwitch) return;
+    const NS = "http://www.w3.org/2000/svg";
+    // Two panes, one filled: the filled pane IS the lyrics, so swapping them is
+    // the same gesture as the layout change underneath.
+    const pane = (cls, x) => {
+      const rect = document.createElementNS(NS, "rect");
+      rect.setAttribute("class", cls);
+      rect.setAttribute("x", String(x));
+      rect.setAttribute("y", "5.75");
+      rect.setAttribute("width", "8");
+      rect.setAttribute("height", "12.5");
+      rect.setAttribute("rx", "2");
+      return rect;
+    };
+    const icon = document.createElementNS(NS, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("class", "ym-sl-fs-art-swap-icon");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("focusable", "false");
+    // Source order is the "lyrics right" rest state: outline (art) on the left,
+    // filled (words) on the right.
+    icon.appendChild(pane("ym-sl-fs-art-swap-art", 3.25));
+    icon.appendChild(pane("ym-sl-fs-art-swap-words", 12.75));
+    const btn = h("button", {
+      type: "button",
+      class: "ym-sl-fs-art-swap",
+      "aria-pressed": "false",
+    }, icon);
+    btn.addEventListener("click", (ev) => {
+      // The media pane sits under the overlay's own pointer handling; a button
+      // click is a layout choice, never a play/seek.
+      ev.preventDefault();
+      ev.stopPropagation();
+      // The no-lyrics composition is centred and has no side to swap; the
+      // button is hidden there (05-styles), and a programmatic click must not
+      // flip the saved side either.
+      if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+      const nextSide = fsCoverSide === "left" ? "right" : "left";
+      // Hits has no side to swap: the cover is its header. A swap asked for
+      // from there means "show me the split layout, with the words on this
+      // side", so leave Hits first — otherwise the click would look inert.
+      if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
+        applyFullscreenLayout("side", true);
+      }
+      applyFsCoverSide(nextSide, true);
+    });
+    // The cover layout's like affordance. Unlike the edge
+    // thumbs, this belongs to the ARTWORK, so it is hidden with the rest of
+    // the hover surface for music videos and portrait.
+    const like = h("button", {
+      type: "button",
+      class: "ym-sl-fs-art-like",
+      "aria-pressed": "false",
+      "aria-label": "Add to liked songs",
+      title: "Add to liked songs",
+    });
+    like.appendChild(fsArtThumbSvg());
+    fsArtLikeButton = like;
+    like.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const videoId = getCurrentFsVideoId();
+      if (!videoId) return;
+      const wasLiked = getFsRating(videoId) === "like";
+      // Spicy's one-shot pop: grow on like, shrink on un-like, then release
+      // the class so the spring transition carries the glyph back to rest.
+      like.classList.remove("is-press", "is-release");
+      like.classList.add(wasLiked ? "is-release" : "is-press");
+      window.setTimeout(() => like.classList.remove("is-press", "is-release"), 160);
+      clickFsRating("like");
+    });
+    // Stage toggle: turns the cover into a full-height panel that feathers into
+    // the backdrop. Lives with the other hover affordances on the artwork.
+    const stageBtn = h("button", {
+      type: "button",
+      class: "ym-sl-fs-art-swap ym-sl-fs-stage-toggle",
+      title: "Stage layout",
+      "aria-label": "Stage layout",
+    }, fsStageIcon());
+    stageBtn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (stageBtn.disabled) return;
+      fsStagePreferred = !fsStagePreferred;
+      try { localStorage.setItem(FS_STAGE_KEY, fsStagePreferred ? "1" : "0"); } catch (_) {}
+      applyFsStage(true);
+      // Stage is a side-layout composition; from Hits it has to leave the
+      // header behind or the toggle would flip state with nothing on screen.
+      if (fsStage && fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
+        applyFullscreenLayout("side", true);
+      }
+    });
+    const layoutButtons = h("div", { class: "ym-sl-fs-art-layout-buttons" }, btn, stageBtn);
+    const ui = h("div", { class: "ym-sl-fs-art-ui" }, layoutButtons, like);
+    fsMediaHost.appendChild(ui);
+    fsCoverSwitch = { ui, btn, stageBtn };
+    syncFsCoverSwitch();
+    placeFsArtUi();
+    applyFsRatingToButtons(getCurrentFsVideoId());
+    // Restore the saved choice before the first paint.
+    fsStagePreferred = readStoredFsStage();
+    applyFsStage();
+  }
+
+  // The shade changes sides on its OWN clock, after it has faded out. Flipping
+  // it with the layout would move the gradient's dark end to the panel's other
+  // edge on the first frame - at 44% of the screen, i.e. the middle - while the
+  // panel is still opaque, which reads as the shadow jumping to the centre
+  // before it disappears. 120ms was meant to be "just past the 96ms fade-out",
+  // but measured live the fade still sits at 0.66 opacity at 120ms and only
+  // reaches 0 around 150ms - so the flip was teleporting a two-thirds visible
+  // band to the other half of the screen. 240ms clears the real fade with room
+  // for the frame budget.
+  const FS_SHADE_SIDE_DELAY_MS = 240;
+  function setFsShadeSide(side) {
+    if (fsLyricsShade) fsLyricsShade.classList.toggle("ym-sl-fs-shade-left", side === "left");
+  }
+
+  function applyFsCoverSide(side, animate) {
+    if (!fsOverlay) return;
+    const next = side === "left" ? "left" : "right";
+    if (next !== fsCoverSide) stopFsNoLyricsAnimation();
+    const nextUpStart = animate && next !== fsCoverSide ? captureFsNextUpPosition() : null;
+    // The helper class is what gives the chrome column its left transition; it
+    // is only present for the length of the move, so a mode change or the entry
+    // paint can never animate a column it is restructuring.
+    const canAnimate = !!animate && fsMotionOK() &&
+      !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    const snap = !!animate && !canAnimate;
+    fsOverlay.classList.remove("ym-sl-fs-side-snap");
+    if (canAnimate) {
+      // Replay the dissolve without resetting the panes' in-flight transitions.
+      fsOverlay.classList.remove("ym-sl-fs-shade-swap");
+      // Commit the transition's start value before the flip classes move the
+      // column, or the first frame jumps instead of gliding.
+      void fsOverlay.offsetWidth;
+      fsOverlay.classList.add("ym-sl-fs-flipping", "ym-sl-fs-shade-swap");
+      void fsOverlay.offsetWidth;
+    } else if (snap) {
+      fsOverlay.classList.add("ym-sl-fs-side-snap");
+    }
+    fsCoverSide = next;
+    fsOverlay.classList.toggle("ym-sl-fs-cover-left", next === "left");
+    moveFsNextUpFrom(nextUpStart);
+    syncFsCoverSwitch();
+    try { localStorage.setItem(FS_COVER_SIDE_KEY, next); } catch (_) {}
+    // Clear any pending side change first: on a rapid second click the timer
+    // from the first could otherwise fire mid-fade and move a visible panel.
+    if (fsCoverShadeSideTimer) { window.clearTimeout(fsCoverShadeSideTimer); fsCoverShadeSideTimer = 0; }
+    if (!canAnimate) {
+      if (fsCoverFlipTimer) { window.clearTimeout(fsCoverFlipTimer); fsCoverFlipTimer = 0; }
+      if (fsCoverShadeTimer) { window.clearTimeout(fsCoverShadeTimer); fsCoverShadeTimer = 0; }
+      fsOverlay.classList.remove("ym-sl-fs-flipping", "ym-sl-fs-shade-swap");
+      setFsShadeSide(next);
+      if (snap) {
+        // Drop the helper after the new side has been committed. Two frames
+        // guarantees the style change is painted with transitions disabled.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-side-snap");
+        }));
+      }
+      return;
+    }
+    fsCoverShadeSideTimer = window.setTimeout(() => {
+      fsCoverShadeSideTimer = 0;
+      // Read the state, not the captured value: a second click may have landed
+      // while this was pending, and the shade must end up matching what is on.
+      setFsShadeSide(fsCoverSide);
+    }, FS_SHADE_SIDE_DELAY_MS);
+    // No recentre call here, unlike the layout switch: only the column's LEFT
+    // changes, so the active line keeps its vertical position and the scroll
+    // needs no correction.
+    if (fsCoverFlipTimer) window.clearTimeout(fsCoverFlipTimer);
+    fsCoverFlipTimer = window.setTimeout(() => {
+      fsCoverFlipTimer = 0;
+      if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-flipping");
+    }, 700);
+    // The shade outlives the move on purpose: it stays away until the columns
+    // have landed, then fades back in on the new side (see the dissolve
+    // keyframes in 05-styles). 0.95s is the animation; the class is dropped just
+    // after it so the element cannot keep a finished animation attached.
+    if (fsCoverShadeTimer) window.clearTimeout(fsCoverShadeTimer);
+    fsCoverShadeTimer = window.setTimeout(() => {
+      fsCoverShadeTimer = 0;
+      if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-shade-swap");
+    }, 980);
+  }
+
+  function findPlayerButton(labels) {
+    // Both bottom bars: the new one is a Wiz surface whose buttons carry the
+    // same aria-labels, so the label scan below works unchanged.
+    const bar = document.querySelector("ytmusic-miniplayer") ||
+      document.querySelector("ytmusic-player-bar");
+    if (!bar) return null;
+    const buttons = Array.from(bar.querySelectorAll("button, tp-yt-paper-icon-button"));
+    return buttons.find((button) => {
+      const text = [button.getAttribute("aria-label"), button.getAttribute("title"), button.id, button.textContent]
+        .filter(Boolean).join(" ");
+      return labels.some((label) => new RegExp(label, "i").test(text));
+    }) || null;
+  }
+
+  function clickPlayerButton(kind) {
+    // Shuffle / Repeat are ANCHORED with ^: the player bar holds unrelated
+    // controls whose text can contain these words, whereas YTM's own buttons are
+    // labelled "Shuffle" and "Repeat off" / "Repeat all" / "Repeat one" — so the
+    // aria-label is always at the START of the joined text findPlayerButton builds.
+    const labels = kind === "previous"
+      ? ["previous", "back", "prev"]
+      : kind === "next"
+        ? ["next", "skip"]
+        : kind === "shuffle"
+          ? ["^shuffle"]
+          : kind === "repeat"
+            ? ["^repeat"]
+            : ["play", "pause"];
+    const button = findPlayerButton(labels);
+    if (button) button.click();
+  }
+
+  function findPlayerVolumeRange() {
+    return document.querySelector("ytmusic-player-bar tp-yt-paper-slider[aria-label*='volume' i]") ||
+      document.querySelector("ytmusic-player-bar input[type='range'][aria-label*='volume' i]") ||
+      document.querySelector("ytmusic-miniplayer input[type='range'][aria-label*='volume' i]");
+  }
+
+  function setPlayerVolume(value) {
+    const range = findPlayerVolumeRange();
+    if (range) {
+      range.value = String(clamp(value, 0, 100));
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+      range.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  // The fullscreen volume floor is 4. The custom slider still reads 0-100, but
+  // 0 is painted at actual volume 4 and 100 stays 100. That keeps the full
+  // range usable without a dead zone at the bottom.
+  const FS_VOLUME_MIN = 4;
+  function fsVolumeActualFromUi(value) {
+    const ui = clamp(Math.round(Number(value) || 0), 0, 100);
+    return Math.round(FS_VOLUME_MIN + (ui / 100) * (100 - FS_VOLUME_MIN));
+  }
+  function fsVolumeUiFromActual(value) {
+    const actual = clamp(Number(value) || 0, 0, 100);
+    return clamp(Math.round(((actual - FS_VOLUME_MIN) / (100 - FS_VOLUME_MIN)) * 100), 0, 100);
+  }
+
+  // One write path for the fullscreen volume, shared by the slider's own handler
+  // and the overlay's arrow keys (handleFsKeydown in 10-fullscreen-entry): the
+  // custom track, its ARIA value and YTM's real volume move together, clamped the
+  // same way in both places.
+  function setFullscreenVolumePercent(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return;
+    const v = clamp(Math.round(n), 0, 100);
+    fsPlayerVolumeValue = v;
+    if (fsPlayerVolumeRange) {
+      fsPlayerVolumeRange.style.setProperty("--vol-fill", v + "%");
+      fsPlayerVolumeRange.setAttribute("aria-valuenow", String(v));
+    }
+    const actual = fsVolumeActualFromUi(v);
+    fsPlayerVolumeActual = actual;
+    if (fsLayoutMode === "hits") {
+      const player = window.YTMod?.player;
+      if (player?.getVolume?.()?.muted) player.setMuted?.(false);
+      if (!findPlayerVolumeRange()) {
+        player?.setVolume?.(actual / 100);
+        return;
+      }
+    }
+    setPlayerVolume(actual);
+  }
+
+  function syncFullscreenVolumeControl() {
+    if (!fsPlayerVolumeRange) return;
+    const source = findPlayerVolumeRange();
+    const max = Number(source?.max);
+    let percent = max > 0 ? (Number(source.value) / max) * 100 : NaN;
+    if (!Number.isFinite(percent) && fsLayoutMode === "hits") {
+      const info = window.YTMod?.player?.getVolume?.();
+      percent = info?.slider ?? (info?.media ?? NaN) * 100;
+    }
+    if (!Number.isFinite(percent)) return;
+    const actual = clamp(percent, 0, 100);
+    if (actual === fsPlayerVolumeActual) return;
+    // The track is a <div> (no .value). Skip while the user is driving it so the
+    // 500ms refresh loop doesn't fight an in-progress drag/focus.
+    if (document.activeElement !== fsPlayerVolumeRange) {
+      fsPlayerVolumeActual = actual;
+      fsPlayerVolumeValue = fsVolumeUiFromActual(actual);
+      fsPlayerVolumeRange.style.setProperty("--vol-fill", fsPlayerVolumeValue + "%");
+      fsPlayerVolumeRange.setAttribute("aria-valuenow", String(fsPlayerVolumeValue));
+    }
+  }
+
+  function formatClock(ms) {
+    const total = Math.max(0, Math.round(Number(ms) / 1000));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ":" + String(s).padStart(2, "0");
+  }
+
+  // While the user is driving the seek bar the 500ms sync must not fight them.
+  // This used to key off `document.activeElement !== fsPlayerSeekRange`, but a
+  // range KEEPS focus after a click, so the guard never lifted: the thumb froze
+  // wherever it was clicked while --slider-fill (written outside the guard)
+  // kept advancing underneath it. Exactly the report - "the dot
+  // just stays there and doesnt follow the fill".
+  //
+  // The timestamp alone is not enough: holding the pointer still for longer
+  // than the grace window let the tick take the fill back while the drag was
+  // still down. Track the held drag explicitly, and keep the timestamp for the
+  // seek commute after release.
+  const FS_SEEK_USER_GRACE_MS = 1200;
+  let fsSeekUserAt = 0;
+  let fsSeekDragging = false;
+
+  function setFsElapsedClock(label, position) {
+    if (!label) return;
+    const text = formatClock(position);
+    if (label.textContent !== text) label.textContent = text;
+  }
+
+  function syncFullscreenSeekControl(clockOnly = false) {
+    if (!fsPlayerSeekRange || !window.YTMod || !window.YTMod.player) return;
+    const position = Number(window.YTMod.player.getPositionMs());
+    const duration = Number(window.YTMod.player.getDurationMs());
+    if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return;
+    const percent = clamp((position / duration) * 100, 0, 100);
+    const driving = fsSeekDragging ||
+      performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
+    if (!driving) {
+      if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
+      if (!clockOnly) setFsElapsedClock(fsTimeCurrent, position);
+    }
+    if (clockOnly) return;
+    if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
+    if (!driving) {
+      fsPlayerSeekRange.value = String(position);
+      fsPlayerSeekRange.style.setProperty("--slider-fill", percent + "%");
+    }
+    const total = formatClock(duration);
+    if (fsTimeTotal && fsTimeTotal.textContent !== total) fsTimeTotal.textContent = total;
+  }
+
+  /* ---- fullscreen loading spinner ----------------------------------------
+     A track change can take a while (the lyrics fetch over the network, or the
+     video buffering), and the fullscreen overlay has no other affordance for
+     it - the lyrics skeleton only covers the lyrics column. So: after
+     FS_SPINNER_DELAY_MS show a centred spinner, and fade it out the moment the
+     lyrics land. 2s delay and a 0.4s fade are exactly what Spicy Lyrics uses
+     for its own loader (fetchLyrics.ts: setTimeout(..., 2000), and
+     LoaderContainer.css: transition opacity 0.4s ease-in-out), and the icon +
+     spin are theirs too.
+     Driven from the lyrics skeleton's lifecycle because that is the only
+     reliable "this track is loading" signal the extension has. */

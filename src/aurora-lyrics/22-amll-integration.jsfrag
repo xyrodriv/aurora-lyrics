@@ -1,0 +1,1821 @@
+  /* ===================== AMLL (Apple-Music-style) renderer =====================
+   * Simple lyrics mode renders through the REAL @applemusic-like-lyrics engine
+   * (DomLyricPlayer), bundled into src/extensions/amll-core.js. We do NOT
+   * re-implement the look — we import the upstream player, adapt Aurora's parsed
+   * lyrics into its LyricLine[] model (seconds -> ms) and feed it Aurora's
+   * offset-adjusted playhead. AMLL owns the word masks and scroll animation.
+   *
+   * Any failure (engine import error, bad lyrics, drive exception) flips a flag
+   * and falls back to Aurora's built-in glow-free Simple renderer, so the mode
+   * can never break. The fallback Simple CSS already carries `text-shadow:none`
+   * so there is no whole-line glow either way.
+   */
+
+  let amllActive = false;             // user intent: Simple lyrics is ON
+  let amllReady = false;              // engine imported + player built
+  let amllFailed = false;             // engine failed once -> stay on Aurora
+  let amllPlayer = null;              // LyricPlayer instance
+  let amllHost = null;                // #ym-sl-amll-host container
+  let amllEnginePromise = null;       // cached dynamic-import promise
+  let amllLastContent = null;         // last parsed lyrics (to re-sync on activate)
+  let amllLastPositionMs = 0;
+  let amllPrevTime = 0;
+  let amllCssInjected = false;
+  let amllHasIndependentBackgrounds = false;
+  let amllGradientMode;
+  /* The Renderer settings choose an engine separately for word-synced and
+   * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
+   *
+   * Two earlier attempts are gone and should not come back: (1) taking over the
+   * engine's line contents to get Spicy words inside AMLL's scroll, which could
+   * never be byte-identical to the Spicy renderer, and (2) grafting the Apple
+   * stack (per-line focus blur, scale, staggered rows) onto the Spicy side. Each
+   * renderer is left to do its own thing.
+   *
+   * `amllSpicyTrack` = "the built-in renderer owns the content currently loaded",
+   * whatever the reason. It decides the LOOK too: the AMLL body class, the
+   * gentle spline set and every `amllSimpleLookActive()` call follow it. */
+  let amllSpicyTrack = false;
+  // Which renderer owns the current content: "spicy", "amll" or "braccato".
+  // amllSpicyTrack remains the Spicy/AMLL body-look switch; this is the full
+  // three-way answer used to hand content to the right engine.
+  let rendererOwner = "spicy";
+  function amllSimpleLookActive() {
+    return !amllSpicyTrack;
+  }
+  function amllContentHasWordTiming(content) {
+    if (!Array.isArray(content)) return false;
+    for (const line of content) {
+      const lead = line && line.Lead;
+      const syls = lead && Array.isArray(lead.Syllables) ? lead.Syllables : null;
+      if (!syls) continue;
+      const windows = new Set();
+      for (const syl of syls) {
+        const start = Number(syl && syl.StartTime) || 0;
+        const end = Number(syl && syl.EndTime) || 0;
+        if (end > start + 0.001) windows.add(Math.round(start * 1000) + ":" + Math.round(end * 1000));
+      }
+      // Two or more syllables with DIFFERENT windows = word karaoke. A line
+      // whose word spans all carry the line's own window is line-timed.
+      if (windows.size >= 2) return true;
+    }
+    return false;
+  }
+  // Which renderer the user picked for THIS kind of track. Word timing gets
+  // the word-by-word row; everything else gets the line-by-line row. AMLL
+  // cannot draw untimed text, so that pairing keeps the built-in renderer.
+  function rendererChoiceForContent(content) {
+    if (!Array.isArray(content) || !content.length) return "spicy";
+    const wordTimed = amllContentHasWordTiming(content);
+    const choice = wordTimed
+      ? normalizeRendererChoice(currentSettings.wordRenderer, DEFAULT_SETTINGS.wordRenderer)
+      : normalizeRendererChoice(currentSettings.lineRenderer, DEFAULT_SETTINGS.lineRenderer);
+    if (choice === "amll" && !amllContentIsTimed(content)) return "spicy";
+    return choice;
+  }
+
+  // One writer for the look class: the settings path re-derives it after a
+  // renderer change, and the ownership path needs it before the splines.
+  function amllApplySimpleLookClass() {
+    try {
+      document.body.classList.toggle("ym-sl-simple-lyrics", amllSimpleLookActive());
+    } catch (e) {}
+  }
+
+  // The look the ownership flag owns, in one place: the body class, the spline
+  // set and the renderer-kit re-publish must move together whenever the owner
+  // changes (including the direct flag writes that bypass amllSetSpicyTrack's
+  // early-return).
+  function amllRefreshSpicyLook() {
+    amllApplySimpleLookClass();
+    // The spline set follows the renderer, not the setting: the Spicy renderer
+    // must get the real (bouncing) curves back, and the AMLL look gets the
+    // gentle ones.
+    try { applySimpleLyricsSplines(); } catch (e) {}
+    // Consumers (the PiP) hold the spline OBJECTS, and applySimpleLyricsSplines()
+    // REPLACES them. Re-publish when the owner changes, or the next Spicy track
+    // is built from the AMLL curves - which read as words floating up instead of
+    // bouncing.
+    try { publishRendererKit(true); } catch (e) {}
+  }
+
+  function amllSetSpicyTrack(spicy) {
+    const next = !!spicy;
+    if (next === amllSpicyTrack) return;
+    amllSpicyTrack = next;
+    // Stop the frame loop when another renderer owns the track.
+    if (next) {
+      amllStopOwnLoop();
+      amllHide();
+    } else if (amllReady) {
+      amllStartOwnLoop();
+    }
+    amllRefreshSpicyLook();
+    // Anything the look may have written inline belongs to the other renderer's
+    // frame; drop it so a rebuilt line never starts from a stale value.
+    try {
+      if (typeof modelLines !== "undefined" && modelLines) {
+        for (const ln of modelLines) {
+          const el = ln && ln.HTMLElement;
+          if (!el) continue;
+          el.style.removeProperty("filter");
+          el.style.removeProperty("--ym-sl-line-alpha");
+          el.style.removeProperty("--amll-depth-scale");
+          el.__ymSpicyStyleCache = {};
+        }
+      }
+    } catch (e) {}
+  }
+  /* Decide the renderer for the loaded content and make the engine agree.
+     Returns true when the OWNER changed, so the caller can rebuild the Spicy
+     lines and re-sync. Safe to call any time: it no-ops when nothing moved.
+
+     The engine may never have been started for the previous track (a word track
+     that went to Spicy does not load it), so handing the next track to the
+     engine has to START it here — waiting for a settings change was the "stays
+     on Spicy until I toggle the mode" bug. */
+
+  function amllApplyTrackRenderer(content) {
+    const next = rendererChoiceForContent(content);
+    const changed = next !== rendererOwner;
+    rendererOwner = next;
+    try { panelEl && panelEl.classList.toggle("BraccatoRenderer", next === "braccato"); } catch (e) {}
+    if (next === "spicy") {
+      braccatoDeactivate();
+      amllSetSpicyTrack(true);
+      amllHideSkeleton();
+      if (amllActive) amllHide();
+      return changed;
+    }
+    if (next === "amll") {
+      braccatoDeactivate();
+      amllSetSpicyTrack(false);
+      if (!amllActive) amllActivate();          // async; it syncs amllLastContent
+      else if (changed && content) amllSyncLyrics(content);
+      return changed;
+    }
+    // Better Lyrics. Keep the built-in Spicy DOM alive as a hidden timing model
+    // for fullscreen dimming, active-line publishing and the jump button, but
+    // never let its scroll/animation code run.
+    if (changed) braccatoResetFailure();
+    amllSetSpicyTrack(true);
+    amllHideSkeleton();
+    if (amllActive) amllHide();
+    braccatoActivate(content);
+    return changed;
+  }
+
+  let amllLastFrameTime = 0;
+  let amllGen = 0;                     // invalidates in-flight activations on toggle
+  // Focal line as a fraction of the player height. The loading skeleton reads
+  // the same number through --amll-align-y, so nudging this moves both.
+  const AMLL_ALIGN_POSITION = 0.42;
+  // AMLL reads lower than the built-in renderer in the Hits column, so it gets
+  // its own higher anchor. Spicy keeps FS_HITS_ALIGN_POSITION (0.38); the normal
+  // panel and the side-by-side video layout both keep 0.42.
+  const AMLL_HITS_ALIGN_POSITION = 0.30;
+  function amllTargetAlignPosition() {
+    if (!fsActive || !fsOverlay || !fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
+      return AMLL_ALIGN_POSITION;
+    }
+    return AMLL_HITS_ALIGN_POSITION;
+  }
+  function amllSyncAlignPosition() {
+    const position = amllTargetAlignPosition();
+    if (amllHost) amllHost.style.setProperty("--amll-align-y", (position * 100) + "%");
+    if (amllPlayer && typeof amllPlayer.setAlignPosition === "function") {
+      try {
+        amllPlayer.setAlignPosition(position);
+        amllPlayer.setNativeLineMotion(fsActive);
+        // setAlignPosition only writes the config; a layout pass is needed for
+        // the new focal line to take effect without waiting for a resize.
+        if (typeof amllPlayer.calcLayout === "function") {
+          amllPlayer.calcLayout("config-change");
+        }
+      } catch (_) {}
+    }
+  }
+
+  let amllDriveErrors = 0;
+
+  const AMLL_ENGINE_CSS = `.amll-lyric-player {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  color: var(--amll-lp-color, white);
+  contain: strict;
+  mix-blend-mode: plus-lighter;
+  font-size: var(--amll-lp-font-size, max(max(5vh, 2.5vw), 12px));
+  overflow: hidden;
+
+  @media screen and (width <= 768px) {
+    font-size: var(--amll-lp-font-size, max(8vw, 12px));
+  }
+
+  &.dom {
+    --amll-lp-line-width-aspect: .8;
+    --amll-lp-line-padding-x: 1em;
+    --amll-lp-bg-line-scale: .7;
+    user-select: none;
+    box-sizing: content-box;
+    z-index: 1;
+    line-height: 1.2;
+  }
+}
+
+@media screen and (width <= 768px) {
+  .amll-lyric-player {
+    --amll-lp-line-width-aspect: 1;
+    --amll-lp-line-padding-x: 0;
+  }
+}
+.FmKaba_lyricLineWrapper {
+  box-sizing: border-box;
+  width: 100%;
+  padding: .4em var(--lyric-line-padding-x);
+  will-change: transform;
+  border-radius: .25em;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .3em;
+  transition: opacity .4s, filter .4s, background-color .25s;
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 0;
+
+  &:not(.FmKaba_bottomLineWrapper):hover {
+    background-color: var(--amll-lp-hover-bg-color, #fff1);
+  }
+
+  &:not(.FmKaba_bottomLineWrapper):active {
+    background-color: var(--amll-lp-hover-bg-color, #ffffff05);
+  }
+}
+
+.FmKaba_lyricLine {
+  box-sizing: border-box;
+  width: var(--amll-lp-width, 100%);
+  min-width: var(--amll-lp-width, 100%);
+  max-width: var(--amll-lp-width, 100%);
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
+  backface-visibility: hidden;
+  transform-origin: 0;
+  --bright-mask-alpha: .2;
+  --dark-mask-alpha: .2;
+  height: fit-content;
+  margin: -.2em;
+  padding: .2em;
+  transition: box-shadow .25s;
+  position: relative;
+
+  &.FmKaba_gradientMask {
+    --bright-mask-alpha: 1;
+    --dark-mask-alpha: .4;
+  }
+}
+
+.FmKaba_lyricDuetLine {
+  text-align: right;
+  transform-origin: 100%;
+}
+
+.FmKaba_lyricMainLine {
+  contain: layout style;
+  margin: -1em;
+  padding: 1em;
+  transition: opacity .3s .1s;
+
+  & span {
+    text-align: start;
+    vertical-align: bottom;
+    display: inline-block;
+  }
+
+  & .FmKaba_romanWord {
+    padding-inline-end: .3em;
+    font-size: .5em;
+    line-height: 1em;
+    display: flex;
+  }
+
+  & .FmKaba_rubyWord {
+    justify-content: center;
+    min-height: 1em;
+    font-size: .5em;
+    line-height: 1em;
+    display: flex;
+  }
+
+  & .FmKaba_wordWithRuby {
+    vertical-align: bottom;
+    flex-direction: column;
+    align-items: center;
+    display: inline-flex;
+  }
+
+  & .FmKaba_wordBody {
+    flex-direction: column;
+    display: flex;
+  }
+
+  & .FmKaba_rubyBaseWord {
+    white-space: nowrap;
+    flex-wrap: nowrap;
+    justify-content: center;
+    display: inline-flex;
+  }
+
+  & > span, & span.FmKaba_emphasizeWrapper {
+    white-space: pre-wrap;
+    vertical-align: bottom;
+    contain: layout style;
+    margin: -1em;
+    padding: 1em;
+    display: inline-block;
+
+    & > span {
+      margin: -1em;
+      padding: 1em;
+    }
+
+    &.FmKaba_emphasize, & span.FmKaba_emphasize {
+      backface-visibility: hidden;
+
+      & > span {
+        backface-visibility: hidden;
+        margin: -1em;
+        padding: 1em;
+      }
+    }
+  }
+}
+
+.FmKaba_lyricBgLine {
+  opacity: .4;
+  font-size: max(calc(1em * var(--amll-lp-bg-line-scale, .7)), 10px);
+  transition: background-color .25s, box-shadow .25s;
+
+  & .FmKaba_lyricMainLine {
+    padding: 1.2em 1em;
+  }
+
+  &.FmKaba_active {
+    opacity: .4;
+  }
+}
+
+.FmKaba_lyricMainLineBright, .FmKaba_lyricMainLineDim {
+  mix-blend-mode: plus-lighter;
+  transition: opacity .45s ease-out;
+}
+
+.FmKaba_lyricMainLineBright {
+  --bright-mask-alpha: 1;
+  --dark-mask-alpha: .4;
+  opacity: 0;
+}
+
+.FmKaba_lyricMainLineDim {
+  opacity: .2;
+  pointer-events: none;
+  user-select: none;
+  margin: 0;
+  position: absolute;
+}
+
+.FmKaba_lyricLine.FmKaba_gradientMask {
+  & > .FmKaba_lyricMainLineBright {
+    opacity: 1;
+    transition-duration: .3s;
+  }
+
+  & > .FmKaba_lyricMainLineDim {
+    opacity: 0;
+    transition-duration: .3s;
+  }
+}
+
+.FmKaba_lyricSubLine {
+  opacity: .3;
+  font-size: max(.5em, 10px);
+  line-height: 1.5em;
+  transition: opacity .2s .25s;
+
+  @supports (mix-blend-mode: plus-lighter) {
+    opacity: .3;
+  }
+}
+
+.FmKaba_bottomLine {
+  font-size: var(--amll-lp-bottom-line-font-size, max(.7em, 10px));
+  cursor: default;
+  opacity: .2;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1.8em;
+  transition: opacity .4s;
+
+  &.FmKaba_gradientMask {
+    opacity: .85;
+  }
+
+  &:empty {
+    height: 0;
+    margin: 0;
+    padding: 0;
+    display: none;
+  }
+}
+
+.FmKaba_bgWrapper {
+  top: 100%;
+  left: var(--lyric-line-padding-x);
+  z-index: -1;
+  align-items: inherit;
+  width: calc(100% - var(--lyric-line-padding-x) * 2);
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 0;
+  transform-origin: 0 0;
+  flex-direction: column;
+  transition: opacity .3s;
+  display: flex;
+  position: absolute;
+}
+
+.FmKaba_bgWrapperTop {
+  transform-origin: 0 100%;
+  width: 100%;
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: 0;
+}
+
+.FmKaba_bgWrapperActive {
+  opacity: 1;
+  width: 100%;
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: 0;
+}
+
+.FmKaba_bgWrapperHidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.FmKaba_interludeDots {
+  width: fit-content;
+  height: clamp(.5em, 1vh, 3em);
+  padding: .4em var(--lyric-line-padding-x);
+  transform-origin: center;
+  align-items: center;
+  gap: .18em;
+  display: flex;
+  position: absolute;
+  left: 0;
+
+  & > * {
+    background-color: var(--amll-lp-color, white);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    width: .3em;
+    height: .3em;
+    display: inline-block;
+  }
+}
+
+.FmKaba_disableSpring > *, .FmKaba_disableSpring .FmKaba_lyricLine {
+  transition: filter .25s, transform .5s, background-color .25s, box-shadow .25s;
+}
+
+.FmKaba_tmpDisableTransition {
+  transition: none !important;
+}
+
+.amll-lyric-player {
+  --lyric-line-padding-x: 1em;
+  touch-action: pan-x;
+
+  @media screen and (width <= 500px) {
+    --lyric-line-padding-x: 20px;
+  }
+
+  &:hover .FmKaba_lyricLine, &:hover .FmKaba_lyricLineWrapper {
+    filter: unset !important;
+  }
+
+  &:not(.FmKaba_playing) .FmKaba_bgWrapper {
+    opacity: 1;
+    width: 100%;
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: 0;
+  }
+
+  &.FmKaba_hasDuetLine {
+    & .FmKaba_lyricLine:not(.FmKaba_lyricDuetLine) {
+      padding-right: 15%;
+    }
+
+    & .FmKaba_lyricDuetLine {
+      padding-left: 15%;
+    }
+
+    & .FmKaba_isDuetWrapper {
+      align-items: flex-end;
+
+      & .FmKaba_bgWrapper {
+        transform-origin: 100% 0;
+      }
+
+      & .FmKaba_bgWrapperTop {
+        transform-origin: 100% 100%;
+      }
+    }
+  }
+}`;
+
+  // Host + fallback rules layered on top of the engine stylesheet. The engine's
+  // own CSS has NO text-shadow glow; the only "bloom" is the intended Apple
+  // Music karaoke bright layer (mix-blend-mode: plus-lighter), which we keep.
+  const AMLL_HOST_CSS = `
+/* Register the mask alpha custom properties so the engine's transition on them
+   actually runs. The engine declares
+     transition: --bright-mask-alpha var(--mask-alpha-duration) ease-out, ...
+   but an UNREGISTERED custom property cannot be animated, so the change is
+   instant. That is the "snap": when a line becomes active its alphas jump from
+   the dim base (.2) to bright/dim (1 / .4) in one frame instead of cross-fading
+   over the 0.3s the engine asks for. Registering them with @property makes the
+   transition real, so a line fades up as it takes over.
+   initial-value matches the engine's own base so nothing changes before the
+   engine sets anything. */
+@property --bright-mask-alpha {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.2;
+}
+@property --dark-mask-alpha {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.2;
+}
+#ym-sl-amll-host {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  /* Query container for the engine's font size (6.7cqw in the player rule):
+     this host is the lyric surface, so its width IS the column the text has to
+     fit. inset:0 already fixes its size, so the containment costs nothing. */
+  container-type: inline-size;
+  overflow: hidden;
+  pointer-events: auto;
+  /* The SAME face the built-in renderer uses, including a user-supplied custom
+     font (--ym-sl-lyric-font). Hardcoding "SpicyLyrics" here meant a custom font
+     applied everywhere except Apple-style lyrics. */
+  font-family: var(--ym-sl-lyric-font, "SpicyLyrics"), "Noto Sans Georgian", "Vazirmatn", "Roboto", system-ui, sans-serif;
+  /* 700 = LyricsBold.woff2 — the same weight the built-in renderer uses for
+     lyric lines, so Simple lyrics doesn't look lighter than the other modes. */
+  font-weight: 700;
+  --amll-lp-font-size: clamp(12px, min(5vh, 7.5cqw), 64px);
+  color: var(--amll-lp-color, #fff);
+  line-height: 1.2;
+}
+#ym-sl-amll-host .amll-lyric-player { pointer-events: auto; height: 100%; }
+#ym-sl-amll-host .FmKaba_lyricMainLine {
+  -webkit-text-stroke: .012em currentColor;
+}
+/* Make the lyrics area the positioning context so the host fills it. */
+.LyricsContainer { position: relative; }
+/* Singer names above the first line of their part, matching the built-in
+   renderer's label exactly (.4em / 700 / .78). The engine stacks main,
+   translation and roman as block children, so the line becomes a column and the
+   label is ordered to the top instead of being inserted at children[0] - the
+   engine indexes those slots and would lose its main line. */
+#ym-sl-amll-host .FmKaba_lyricLine {
+  display: flex;
+  flex-direction: column;
+}
+#ym-sl-amll-host .FmKaba_lyricLine > .line-singer {
+  order: -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: .1em;
+  font-size: .4em;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: .78;
+  pointer-events: none;
+}
+/* A duet line's part starts on the right, so its name does too. */
+#ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
+  align-items: flex-end;
+}
+#ym-sl-amll-host .FmKaba_lyricLine > .line-singer > .line-singer-real {
+  font-size: .72em;
+  font-weight: 600;
+  opacity: .8;
+}
+/* When AMLL owns the panel, hide Aurora's own (glow-free) Simple lines. */
+body.amll-active #ym-sl-panel.SpicyRenderer .VirtualLyricsContainer { display: none !important; }
+#ym-sl-amll-host { visibility: hidden; pointer-events: none; }
+body.amll-active #ym-sl-amll-host { visibility: visible; pointer-events: auto; }
+/* The engine draws every line twice: the real one, plus a blurred backdrop copy
+   that scrolls between the lines. That copy sets visibility:visible on itself,
+   and a visible descendant still paints inside a visibility:hidden ancestor -
+   so once a word-by-word track handed the panel back to the built-in renderer,
+   the engine's leftover backdrop lines kept drawing as ghosts behind the real
+   ones. Hide them whenever the engine is not the active
+   renderer; the host's own visibility still governs everything while it is. */
+body:not(.amll-active) #ym-sl-amll-host :is(.FmKaba_bgWrapper, .FmKaba_lyricBgLine) {
+  visibility: hidden !important;
+}
+/* Credits footer (Written by / Provided by / Uploaded by / Made by) goes
+   into the engine's own bottom-line slot, so it scrolls with the lyrics as the
+   last block - the same behaviour as the built-in renderer. The engine watches
+   that element with a MutationObserver and re-lays-out when its content
+   changes. The slot is laid out as a distant lyric line, so it would otherwise
+   inherit the deepest blur, the dimmest mask alphas and the line's own negative
+   margins. */
+#ym-sl-amll-host .FmKaba_bottomLine,
+#ym-sl-amll-host .FmKaba_bottomLineWrapper {
+  filter: none !important;
+  opacity: 1 !important;
+}
+/* The engine gives every lyric line paint containment for scroll performance.
+   The bottom line is the credits card, whose soft outer shadow is not a lyric:
+   paint containment sliced that shadow off at the line box. Keep the layout and
+   style containment, drop paint, so the card can cast its full shadow. */
+#ym-sl-amll-host .FmKaba_bottomLine {
+  contain: layout style;
+}
+/* In a duet song the engine reserves 15% on the opposite side of every line that
+   is NOT a duet line, so the two voices never collide. The bottom line is not a
+   lyric line - it carries the credits - but it matched that selector too, so the
+   footer stopped 15% short of the right-aligned last line above it. Give it the
+   same right padding a duet line has, and the credits line up with the words. */
+#ym-sl-amll-host .FmKaba_hasDuetLine .FmKaba_bottomLine {
+  /* The normal line's .2em, but the bottom line sets its own font size to .7em,
+     so divide by that to land on the same pixel value the duet line uses. */
+  padding-right: calc(.2em / .7) !important;
+}
+/* The host stamps its karaoke face onto EVERYTHING inside it: 700 weight plus a
+   0.6px text stroke, in a 1.2 line box. That is right for the lyrics and wrong
+   for the footer - the built-in renderer draws this same shared markup as a
+   plain footnote at 400/600, so here it read bold and airy.
+   Opt the credits out and give them that footnote's pitch. :is() covers both
+   mountings: the engine's bottom-line slot when it has one, the host when it
+   does not. */
+#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) {
+  --bright-mask-alpha: 1;
+  --dark-mask-alpha: 1;
+  filter: none !important;
+  -webkit-text-stroke: 0 !important;
+  text-shadow: none !important;
+  font-weight: 400 !important;
+  line-height: 1.35 !important;
+  letter-spacing: 0 !important;
+  opacity: .94 !important;
+  margin: 24px 0 10px !important;
+  padding: 16px 20px !important;
+}
+/* A song that ends on a duet line leaves the reader on the right-hand side, so
+   the credits follow the last line there. Same rule as the built-in renderer. */
+#ym-sl-amll-host .ym-sl-credits.align-right {
+  text-align: right !important;
+  justify-content: flex-end !important;
+  margin-left: auto !important;
+}
+#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) > * {
+  -webkit-text-stroke: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+/* The label/name/provider weights are the footer's own; only the gaps differ
+   here, so the writer row and metadata line read as one block instead of
+   drifting apart in the engine's taller line box. */
+#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-credits-label {
+  margin-bottom: 0 !important;
+  line-height: 1.2 !important;
+}
+#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-credits-names {
+  line-height: 1.4 !important;
+}
+#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) :is(.ym-sl-provider, .ym-sl-provider-block, .ym-sl-uploader) {
+  margin-top: 0 !important;
+}
+/* Inside the pill+note block the block owns the gap (flex gap 7px). */
+#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-provider-block .ym-sl-provider {
+  margin-top: 0 !important;
+}
+#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-uploader + .ym-sl-uploader {
+  margin-top: 0 !important;
+}
+/* The shared compact rail sets a 12/14 padding, but this host's credit rule
+   above pins the roomy 16/20 values with !important. Restore the compact card
+   geometry while the engine owns the footnotes. */
+@container ym-sl-credit-rail (max-width: 600px) {
+  #ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) {
+    margin: 32px 0 16px !important;
+    padding: 12px 14px !important;
+  }
+}
+#ym-sl-amll-host .FmKaba_bottomLine .FmKaba_lyricMainLine,
+#ym-sl-amll-host .FmKaba_bottomLine .FmKaba_lyricSubLine {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+/* Loading skeleton. The engine keeps the previous track's lines on screen until
+   the new ones arrive, so a track change would otherwise show the wrong song.
+   Hiding the player outright is the only thing that actually removes them - a
+   translucent scrim still lets the old words read through. The bars sit on the
+   engine's focal line at the same pitch as the built-in skeleton, so the panel
+   does not jump when the real lines land. */
+#ym-sl-amll-host.ym-sl-amll-loading .amll-lyric-player { visibility: hidden; }
+#ym-sl-amll-host .ym-sl-amll-skeleton {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--amll-align-y, 42%);
+  transform: translateY(-50%);
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--DefaultLyricsSize, 32px) * .95);
+  padding: 0 6%;
+  pointer-events: none;
+}
+#ym-sl-amll-host .ym-sl-amll-skeleton-bar {
+  position: relative;
+  flex: 0 0 auto;
+  height: calc(var(--DefaultLyricsSize, 32px) * .6);
+  border-radius: 6px;
+  background: rgba(255,255,255,.075);
+  overflow: hidden;
+}
+#ym-sl-amll-host .ym-sl-amll-skeleton-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.10), transparent);
+  animation: ym-sl-amll-skeleton-sweep 1.15s ease-in-out infinite;
+}
+@keyframes ym-sl-amll-skeleton-sweep {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ym-sl-amll-host .ym-sl-amll-skeleton-bar::after { display: none; }
+}
+/* Middle-click autoscroll marker. It sits in the middle of the lyrics panel
+   rather than under the cursor, so the pointer is free to pull in any direction
+   without the marker trailing it. Centred with the translate property (not
+   transform) so
+   the scale-in animation can own transform. A chevron brightens for the
+   direction the pointer is pulling. */
+#ym-sl-amll-host .ym-sl-amll-autoscroll {
+  position: absolute;
+  z-index: 9;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(18, 18, 20, .7);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.32), 0 2px 10px rgba(0,0,0,.4);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  animation: ym-sl-amll-auto-in .13s ease-out;
+}
+#ym-sl-amll-host .ym-sl-amll-autoscroll::before,
+#ym-sl-amll-host .ym-sl-amll-autoscroll::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  color: rgba(255,255,255,.42);
+  transition: color .12s ease;
+}
+#ym-sl-amll-host .ym-sl-amll-autoscroll::before {
+  top: 8px;
+  transform: translateX(-50%) rotate(45deg);
+}
+#ym-sl-amll-host .ym-sl-amll-autoscroll::after {
+  bottom: 8px;
+  transform: translateX(-50%) rotate(225deg);
+}
+#ym-sl-amll-host .ym-sl-amll-autoscroll[data-dir="up"]::before,
+#ym-sl-amll-host .ym-sl-amll-autoscroll[data-dir="down"]::after {
+  color: #fff;
+}
+@keyframes ym-sl-amll-auto-in {
+  from { opacity: 0; transform: scale(.8); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ym-sl-amll-host .ym-sl-amll-autoscroll { animation: none; }
+}
+/* Fullscreen: the lyrics pane keeps clamp() vertical padding for the built-in
+   renderer's header and safe bands. AMLL has no header there, so drop it and let
+   the engine's viewport reach the monitor's top and bottom edges. Deliberately
+   no mask: the lines stay visible all the way to the edge instead of fading. */
+body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* Keep AMLL's bright/dim line blending local while fullscreen media animates. */
+.ym-sl-fs-overlay #ym-sl-amll-host .amll-lyric-player {
+  mix-blend-mode: normal;
+}
+/* AMLL already mounts only nearby rows. Lay out the buffered rows before
+   they cross the viewport edge so their height is known as they scroll in. */
+.ym-sl-fs-overlay #ym-sl-amll-host .FmKaba_lyricLine {
+  content-visibility: visible;
+}
+/* Loading skeleton in the docked NPV rail: its bars and pitch are em-of-32px
+   tuned for the tab and read as slabs in the small card. */
+#ym-npv .ym-npv-lyrics .ym-sl-amll-skeleton {
+  gap: 14px;
+  padding: 0 4%;
+}
+#ym-npv .ym-npv-lyrics .ym-sl-amll-skeleton-bar {
+  height: 12px;
+  border-radius: 4px;
+}
+`;
+
+  function amllInjectCss() {
+    if (amllCssInjected) return;
+    const style = document.createElement("style");
+    style.id = "ym-sl-amll-css";
+    style.textContent = AMLL_ENGINE_CSS + "\n" + AMLL_HOST_CSS;
+    (document.head || document.documentElement).appendChild(style);
+    amllCssInjected = true;
+  }
+
+  function amllLyricsContainer() {
+    if (!panelEl) return null;
+    return panelEl.querySelector(".LyricsContainer") || panelEl;
+  }
+
+  function amllShow() {
+    if (!amllPlayer || !amllHost) return;
+    const c = amllLyricsContainer();
+    if (c && amllHost.parentNode !== c) {
+      c.appendChild(amllHost);
+      // The host is detached while another renderer owns the track. Re-seed the
+      // engine's viewport before anything calls setLyricLines(): the engine
+      // measures every word with clientWidth, and a detached host measures 0.
+      amllSeedEngineSize();
+    }
+    document.body.classList.add("amll-active");
+    // Hiding the host must also stop the engine loop; showing it again (after
+    // an untimed track or a temporarily parked host) must wake the loop back
+    // up, or AMLL would render one frame and then sit frozen.
+    if (amllReady && !amllSpicyTrack) amllStartOwnLoop();
+  }
+
+  /* A visibility:hidden AMLL host still keeps ~100 line/word nodes in layout,
+     style and layer accounting. Live on a 170Hz panel that alone cost Spicy
+     20-35 FPS (75-85 with the host parked vs 100-122 without it), even after
+     the engine's own rAF loop was stopped. Detach the host entirely while
+     Spicy/Better Lyrics owns the track; amllShow() reattaches and re-seeds it
+     when Apple Music takes over again. The engine object and its DOM stay
+     alive, so switching back does not pay the 1-2s module/player startup. */
+  function amllParkHost() {
+    if (!amllHost || !amllHost.parentNode) return;
+    try { amllHost.parentNode.removeChild(amllHost); } catch (e) {}
+  }
+
+  function amllHide() {
+    document.body.classList.remove("amll-active");
+    amllStopAutoScroll();
+    // No visible host means no reason to keep recalculating its word masks.
+    // amllShow() restarts this when the engine becomes visible again.
+    amllStopOwnLoop();
+    amllParkHost();
+  }
+
+  /* ---- middle-click autoscroll --------------------------------------------
+     Chrome's autoscroll drives a NATIVE scroll container. The built-in
+     renderer's pane is one (a real overflow box), which is why a middle click
+     there and a mouse move scroll the lyrics; this engine has no scroll box at
+     all — it moves its lines with transforms and listens for wheel. So the
+     gesture had nothing to drive here. Reproduce it: hold the middle button
+     down and move the pointer, and every frame feeds the engine the wheel
+     events a real wheel would, at a speed set by how far the pointer sits from
+     the press point. Releasing the middle button ends it at once (press-and-
+     hold, not Chrome's toggle — asked for the release to stop it), as does
+     any other press, a real wheel, Escape or losing the window. Links keep
+     their own middle-click (open in a new tab). */
+  let amllAuto = null;
+
+  function amllStopAutoScroll() {
+    if (!amllAuto) return;
+    const auto = amllAuto;
+    amllAuto = null;
+    if (auto.raf) cancelAnimationFrame(auto.raf);
+    window.removeEventListener("mousemove", auto.move, true);
+    window.removeEventListener("mousedown", auto.press, true);
+    window.removeEventListener("mouseup", auto.up, true);
+    window.removeEventListener("wheel", auto.wheel, true);
+    window.removeEventListener("keydown", auto.key, true);
+    window.removeEventListener("blur", auto.blur);
+    if (auto.indicator && auto.indicator.parentNode) {
+      auto.indicator.parentNode.removeChild(auto.indicator);
+    }
+  }
+
+  function amllStartAutoScroll(event) {
+    if (event.button !== 1 || !amllPlayer || !amllHost) return;
+    if (!document.body.classList.contains("amll-active")) return;
+    if (event.target && event.target.closest && event.target.closest("a")) {
+      amllStopAutoScroll();
+      return;
+    }
+    // Already running (a middle press whose release was never delivered): stop
+    // rather than stack a second loop. The press is suppressed so Chrome does
+    // not start its own page autoscroll on the way out.
+    if (amllAuto) {
+      event.preventDefault();
+      amllStopAutoScroll();
+      return;
+    }
+    const playerEl = amllPlayer.getElement();
+    if (!playerEl) return;
+    // Chrome would start its own autoscroll on the page here. The lyrics are not
+    // a native scroller, so the gesture is ours.
+    event.preventDefault();
+
+    const anchorY = event.clientY;
+    const indicator = document.createElement("div");
+    indicator.className = "ym-sl-amll-autoscroll";
+    indicator.setAttribute("aria-hidden", "true");
+    amllHost.appendChild(indicator);
+
+    let mouseY = anchorY;
+    // Sub-pixel remainder: a wheel event can only carry whole pixels, so the
+    // fraction is kept for the next frame instead of being thrown away.
+    let carry = 0;
+    let lastFrame = performance.now();
+    let shownDir = "";
+
+    const move = (e) => {
+      // The button state is the authority: if the release happened outside the
+      // window (where no mouseup reaches us), the next move with the middle
+      // button no longer held ends the gesture instead of scrolling forever.
+      if (typeof e.buttons === "number" && (e.buttons & 4) === 0) {
+        amllStopAutoScroll();
+        return;
+      }
+      mouseY = e.clientY;
+    };
+    // The arming press is already propagating when these land on window, so it
+    // has to be excluded by identity or the mode would end on itself. A middle
+    // press inside the lyrics is handled above (stop/arm); every other press,
+    // including middle presses elsewhere, ends the mode.
+    const press = (e) => {
+      if (e === event) return;
+      if (e.button === 1 && amllHost.contains(e.target)) return;
+      amllStopAutoScroll();
+    };
+    // Press-and-hold: the middle button coming up is the end of the gesture.
+    const up = (e) => { if (e.button === 1) amllStopAutoScroll(); };
+    // Our own wheel events bubble to window too; they must not count as the
+    // user scrolling.
+    const wheel = (e) => { if (!e.__auroraAutoScroll) amllStopAutoScroll(); };
+    const key = (e) => { if (e.key === "Escape") amllStopAutoScroll(); };
+    const blur = () => amllStopAutoScroll();
+
+    const tick = (now) => {
+      if (!amllAuto) return;
+      // The panel can be torn down under the gesture (track change, mode
+      // switch); stop rather than scroll a detached element.
+      if (!playerEl.isConnected) { amllStopAutoScroll(); return; }
+      // Per-second speed, not per-frame: a 144Hz screen must not scroll more
+      // than twice as fast as a 60Hz one. The delta is clamped so a stalled tab
+      // cannot resume with one huge jump.
+      const dt = Math.min(50, Math.max(0, (now || lastFrame) - lastFrame));
+      lastFrame = now || lastFrame;
+      const dy = mouseY - anchorY;
+      // A dead zone, like Chrome's: the first few pixels arm nothing, so a
+      // click that did not move does not creep.
+      const power = Math.abs(dy) - 8;
+      if (power > 0) {
+        const sign = dy > 0 ? 1 : -1;
+        // Speed tracks the pull, and keeps tracking it well past the panel:
+        // a 50px pull is a slow creep, 150px is a brisk run, ~270px is the
+        // 4400px/s cap. Linear like Chrome's, so the change is felt at every
+        // distance instead of flattening out early.
+        carry += sign * Math.min(4400, 150 + power * 16) * dt / 1000;
+        const whole = Math.trunc(carry);
+        if (whole) {
+          carry -= whole;
+          const synthetic = new WheelEvent("wheel", {
+            deltaY: whole,
+            deltaMode: 0,
+            bubbles: true,
+            cancelable: true,
+          });
+          synthetic.__auroraAutoScroll = true;
+          playerEl.dispatchEvent(synthetic);
+        }
+        const dir = sign > 0 ? "down" : "up";
+        if (dir !== shownDir) { indicator.dataset.dir = dir; shownDir = dir; }
+      } else if (shownDir) {
+        delete indicator.dataset.dir;
+        shownDir = "";
+      }
+      if (amllAuto) amllAuto.raf = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener("mousemove", move, true);
+    window.addEventListener("mousedown", press, true);
+    window.addEventListener("mouseup", up, true);
+    window.addEventListener("wheel", wheel, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("blur", blur);
+    amllAuto = { raf: 0, indicator, move, press, up, wheel, key, blur };
+    amllAuto.raf = requestAnimationFrame(tick);
+  }
+
+  function amllEnsureEngine() {
+    if (amllEnginePromise) return amllEnginePromise;
+    amllEnginePromise = (async () => {
+      // NOTE: never write `typeof import` here — `import` is an always-reserved
+      // keyword, so the parser treats it as the start of an import declaration /
+      // dynamic-import call and throws "Cannot use import statement outside a
+      // module", killing the WHOLE classic-script bundle (panel included).
+      //
+      // Use AMLL_CORE_URL (resolved from document.currentScript.src), NOT
+      // chrome.runtime.getURL: this bundle runs in the page's MAIN world where
+      // chrome.runtime is undefined, so getURL() throws "extension URL
+      // unavailable" and the engine silently falls back to the built-in
+      // renderer — which looks like "same as before, just without the glow".
+      if (!AMLL_CORE_URL) throw new Error("AMLL: module URL unavailable");
+      const mod = await import(/* @vite-ignore */ AMLL_CORE_URL);
+      if (!mod || typeof mod.LyricPlayer !== "function") {
+        throw new Error("AMLL: LyricPlayer export missing");
+      }
+      return mod;
+    })();
+    return amllEnginePromise;
+  }
+
+  async function amllActivate() {
+    if (amllActive) { amllShow(); return; }
+    amllActive = true;
+    if (amllFailed) { amllActive = false; return; }
+    const myGen = ++amllGen;
+    try {
+      amllInjectCss();
+      const mod = await amllEnsureEngine();
+      if (myGen !== amllGen) return;          // toggled off during import
+      // The panel may not be mounted yet on the very first settings apply; wait
+      // briefly (bounded) for the lyrics container to appear.
+      let container = amllLyricsContainer();
+      let tries = 0;
+      while (!container && tries < 25) {
+        await new Promise((r) => setTimeout(r, 200));
+        if (myGen !== amllGen) return;
+        container = amllLyricsContainer();
+        tries++;
+      }
+      if (!container) { amllActive = false; return; }
+      if (myGen !== amllGen) return;          // toggled off while waiting
+
+      amllHost = document.createElement("div");
+      amllHost.id = "ym-sl-amll-host";
+      const alignPosition = amllTargetAlignPosition();
+      // Keep the skeleton on the same focal line as the real lines.
+      amllHost.style.setProperty("--amll-align-y", (alignPosition * 100) + "%");
+      // Middle-click autoscroll: the gesture Chrome gives a native scroller.
+      amllHost.addEventListener("mousedown", amllStartAutoScroll);
+      container.appendChild(amllHost);
+
+      const player = new mod.LyricPlayer();
+      player.setNativeLineMotion(fsActive);
+      player.setWordFadeWidth(0.5);          // Apple Music for iPad karaoke width
+      // Normal panel: a little below AMLL's own 0.35 default. Fullscreen Hits
+      // lifts to AMLL's own above-centre anchor; music videos keep the default.
+      player.setAlignPosition(alignPosition);
+      // Keep the mount buffer small in the compact lyrics panel.
+      player.setOverscanPx(150);
+      // The host is inset:0 of .LyricsContainer, so the player element fills it.
+      // The credits footer goes in the engine's own bottom-line slot, so this
+      // stays a plain full-height fill.
+      player.getElement().style.height = "100%";
+      amllHost.appendChild(player.getElement());
+      // amllPlayer must be assigned BEFORE the size seed: amllSeedEngineSize()
+      // bails on a missing player, so seeding first was a silent no-op.
+      amllPlayer = player;
+      amllGradientMode = mod.LyricLineRenderMode.GRADIENT;
+      // A view rebuild (engine config changes) discards every line element and
+      // makes new ones, which would silently drop the names until the next track.
+      // Wrap it once, so the labels come back with the lines.
+      const engineRebuildView = player.rebuildLyricView.bind(player);
+      player.rebuildLyricView = (initialTime) => {
+        const out = engineRebuildView(initialTime);
+        amllInjectSingerLabels();
+        return out;
+      };
+      amllGuardEngineSize();
+      amllSeedEngineSize();
+
+      amllReady = true;
+      // Take over driving the engine from Aurora's render loop, which gates on
+      // panelVisible/modelLines and stops feeding us when that gate closes.
+      amllStartOwnLoop();
+      // Show BEFORE handing it lyrics: the engine measures every word with
+      // clientWidth when setLyricLines() runs, and a display:none host (or one
+      // still hidden) measures 0 for all of them. A zero width degenerates the
+      // karaoke mask gradient, so the text renders fully lit with no
+      // left-to-right sweep — the "no fill" bug.
+      amllShow();
+      amllHideSkeleton();
+      player.resume();
+      amllAttachSeekHandler();
+
+      if (amllLastContent) amllSyncLyrics(amllLastContent);
+    } catch (e) {
+      alWarn("AMLL engine failed to load; using built-in Simple renderer.", e);
+      amllFailed = true;
+      // Leave the built-in renderer visible: amllActive drives the body class
+      // that HIDES .VirtualLyricsContainer, so it must be cleared on failure or
+      // the fallback would render into a hidden node.
+      amllActive = false;
+      amllReady = false;
+      amllHide();
+      if (amllHost && amllHost.parentNode) amllHost.parentNode.removeChild(amllHost);
+      amllHost = null;
+      amllPlayer = null;
+    }
+  }
+
+  // A browser refresh makes both renderers faster again after a long listening
+  // session. The built-in renderer already rebuilds every line per track; the
+  // AMLL player is the long-lived half: setLyricLines() replaces its groups, but
+  // the engine object, its line caches and its GPU resources survive every
+  // track. Dispose that player at the start of a track change, while the
+  // skeleton is up, so the next track gets a genuinely fresh engine — the same
+  // reset a refresh gives it — without reloading YouTube Music or the extension.
+  // The module itself stays in the browser's module cache, so reactivation is
+  // just player construction, not a full download.
+  function amllRecycleForTrackChange() {
+    if (!amllActive && !amllReady && !amllHost) return;
+    amllDeactivate();
+    // Never let the old track's content be re-synced by the new activation.
+    amllLastContent = null;
+    amllLastPositionMs = 0;
+  }
+
+  // Full teardown of the engine (host, player, drive loop, latches). Called on
+  // every track change through amllRecycleForTrackChange(), and by the failure
+  // paths, so one track's line caches and GPU resources cannot accumulate into
+  // the next. A later AMLL track builds a fresh player from the cached module.
+  function amllDeactivate() {
+    // Always clear the failure latch and the cached import promise, so a later
+    // activation retries. This must happen BEFORE the early return below:
+    // after a failed activation amllActive/amllReady are both false, and the
+    // early return would otherwise leave the latch stuck for the whole session.
+    amllFailed = false;
+    amllEnginePromise = null;
+    amllDriveErrors = 0;
+    // With the engine gone the built-in renderer owns whatever is loaded, so the
+    // look has to follow it. Only when ownership actually changed: on a plain
+    // Spicy track the flag is already true, and re-running the tail would rebuild
+    // the splines and re-publish the kit on every track recycle for nothing.
+    const wasSpicy = amllSpicyTrack;
+    amllSpicyTrack = true;
+    if (!wasSpicy) amllRefreshSpicyLook();
+    if (!amllActive && !amllReady) return;
+    amllGen++;                               // invalidate any in-flight activation
+    amllActive = false;
+    amllHide();
+    // The engine owned the pill's state; without it there is nothing to jump
+    // back to, and leaving it up would fake a suspended scroll.
+    setJumpButtonVisible(false);
+    try { if (amllPlayer) amllPlayer.dispose(); } catch (e) {}
+    amllPlayer = null;
+    amllReady = false;
+    amllHasIndependentBackgrounds = false;
+    amllPrevTime = 0;
+    amllLastFrameTime = 0;
+    amllStopOwnLoop();
+    if (amllSizeObserver) { try { amllSizeObserver.disconnect(); } catch (e) {} amllSizeObserver = null; }
+    amllSizeSeeded = false;
+    if (amllHost && amllHost.parentNode) amllHost.parentNode.removeChild(amllHost);
+    amllHost = null;
+    amllHideSkeleton();
+    if (amllCreditsEl) { try { amllCreditsEl.remove(); } catch (e) {} amllCreditsEl = null; }
+  }
+
+  // AMLL treats whitespace as its own word atom. chunkAndSplitLyricWords()
+  // groups every run of consecutive non-space atoms into ONE word element, so a
+  // words array with no spaces collapses the entire line into a single element
+  // whose text is the syllables concatenated ("everywordlookslikethis") — and
+  // the karaoke mask then sweeps the line as a whole instead of word by word.
+  // Aurora's TTML syllables carry no whitespace (it lives between the <span>s),
+  // so rebuild the space atoms here.
+  const AMLL_CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+  function amllWordAtoms(syllables) {
+    const atoms = [];
+    const list = Array.isArray(syllables) ? syllables : [];
+    // Prefer HasSpaceBefore (measured from the actual markup between the two
+    // <span>s). Fall back to IsPartOfWord only when the source never recorded
+    // spacing at all (line-synced LRC), where it is the best signal available.
+    const spacingKnown = list.some((s) => s && s.HasSpaceBefore === true);
+    for (let i = 0; i < list.length; i++) {
+      const syl = list[i];
+      const text = syl && syl.Text != null ? String(syl.Text) : "";
+      if (!text) continue;
+      const start = (syl.StartTime || 0) * 1000;
+      const end = (syl.EndTime || 0) * 1000;
+      atoms.push({ word: text, startTime: start, endTime: end });
+      // Decide whether a space belongs AFTER this syllable.
+      let spaceAfter;
+      if (spacingKnown) {
+        // The next syllable tells us: if it had whitespace before it, there is
+        // a gap here. "digni"+"fied" has no space before "fied" -> one word.
+        const nextSyl = list[i + 1];
+        spaceAfter = !!(nextSyl && nextSyl.HasSpaceBefore === true);
+      } else {
+        // No spacing metadata: a space goes after a word that isn't continued.
+        const nextSyl = list[i + 1];
+        spaceAfter = !!nextSyl && !nextSyl.IsPartOfWord;
+      }
+      if (!spaceAfter) continue;
+      const nextText = list[i + 1] && list[i + 1].Text != null ? String(list[i + 1].Text) : "";
+      if (!nextText) continue;
+      if (/\s$/.test(text) || /^\s/.test(nextText)) continue;
+      if (AMLL_CJK_RE.test(text) || AMLL_CJK_RE.test(nextText)) continue;
+      atoms.push({ word: " ", startTime: end, endTime: end });
+    }
+    return atoms;
+  }
+
+  // Aurora's parsed line model -> AMLL LyricLine[]. Times are in SECONDS in
+  // Aurora's model; AMLL wants MILLISECONDS.
+  function amllLinesFromContent(content) {
+    const out = [];
+    if (!Array.isArray(content)) return out;
+    for (let index = 0; index < content.length; index++) {
+      const line = content[index];
+      const lead = line && line.Lead;
+      if (!lead) continue;
+      const words = amllWordAtoms(lead.Syllables);
+      out.push({
+        words,
+        // The translation plan is keyed by the CONTENT index, not by time, so a
+        // lead line and a background line that start together never collide.
+        // Both renderers use the same key, which is what makes their output
+        // identical (see 23-auto-translate).
+        translatedLyric: autoTranslateAmllText(index, -1),
+        romanLyric: "",
+        __ymTransKey: autoTranslateKey(index, -1),
+        startTime: (lead.StartTime || 0) * 1000,
+        __ymSeekStartMs: (lead.StartTime || 0) * 1000,
+        endTime: (lead.EndTime || 0) * 1000,
+        isBG: false,
+        isDuet: !!line.OppositeAligned,
+        // Aurora: the singer whose part this line starts, if any. AMLL ignores
+        // fields it does not know, and amllInjectSingerLabels reads this one
+        // back off the line the engine built, so nothing else has to line up
+        // by index once the engine has re-ordered or windowed the lines.
+        __ymSinger: line.Singer || null,
+      });
+      const bgs = line.Background || [];
+      bgs.forEach((bg, bgIndex) => {
+        const bgWords = amllWordAtoms(bg.Syllables);
+        out.push({
+          words: bgWords,
+          translatedLyric: autoTranslateAmllText(index, bgIndex),
+          romanLyric: "",
+          __ymTransKey: autoTranslateKey(index, bgIndex),
+          startTime: (bg.StartTime || 0) * 1000,
+          endTime: (bg.EndTime || 0) * 1000,
+          isBG: true,
+          isDuet: false,
+        });
+      });
+    }
+    return out;
+  }
+
+  // Singer names for the engine's own lines. AMLL only ever builds three
+  // children per line (main, translation, roman) and its rebuildElement() clears
+  // exactly those three, so a fourth child appended to the line element survives
+  // the engine rebuilding a line's words - which happens on every set and on
+  // style rebuilds. CSS orders that child above the words (see AMLL_HOST_CSS).
+  function amllSingerLabel(line) {
+    const singer = line && line.__ymSinger;
+    if (!singer || !singer.name) return null;
+    const label = document.createElement("div");
+    label.className = "line-singer";
+    const name = document.createElement("span");
+    name.className = "line-singer-name";
+    name.textContent = String(singer.name);
+    label.appendChild(name);
+    if (singer.realName) {
+      const real = document.createElement("span");
+      real.className = "line-singer-real";
+      real.textContent = String(singer.realName);
+      label.appendChild(real);
+    }
+    return label;
+  }
+
+  // Idempotent: a line that already carries its label is left alone, so calling
+  // this after every setLyricLines() costs one class lookup per visible line.
+  function amllInjectSingerLabels() {
+    if (!amllPlayer) return;
+    const groups = amllPlayer.currentLyricGroups || [];
+    for (const group of groups) {
+      const mainLine = group && group.mainLine;
+      if (!mainLine) continue;
+      let el = null;
+      let line = null;
+      try { el = mainLine.getElement(); line = mainLine.getLine(); } catch (e) {}
+      if (!el || !line) continue;
+      // Direct children only: a background line is a separate element and never
+      // carries a label, and nothing else in the tree is a lyric name.
+      const existing = el.querySelector(":scope > .line-singer");
+      if (existing) continue;
+      const label = amllSingerLabel(line);
+      if (label) el.appendChild(label);
+    }
+  }
+
+  function amllContentIsTimed(content) {
+    if (!Array.isArray(content)) return false;
+    for (const line of content) {
+      const lead = line && line.Lead;
+      if (lead && (lead.EndTime > 0 || (lead.Syllables || []).some((s) => s && s.EndTime > 0))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+
+  // Credits footer. Aurora already builds a full "Written by / Provided by
+  // / Uploaded by / Made by" block for the built-in renderer (buildCreditsFooter
+  // in 16-lyric-dom), and it reads the same shared state, so the
+  // Apple-Music-style panel can simply reuse it rather than duplicating the
+  // markup, the provider links, the warning pill or the avatar-glow theming.
+  // It is pinned to the bottom of the host, over the engine's own scroll area.
+  let amllCreditsEl = null;
+  function amllSyncCredits() {
+    if (!amllHost) return;
+    const hasCredits =
+      (typeof currentSongwriters !== "undefined" && currentSongwriters && currentSongwriters.length) ||
+      (typeof currentProvider !== "undefined" && currentProvider) ||
+      (typeof currentUploader !== "undefined" && currentUploader) ||
+      (typeof currentMaker !== "undefined" && currentMaker);
+    if (!hasCredits) {
+      if (amllCreditsEl) { try { amllCreditsEl.remove(); } catch (e) {} amllCreditsEl = null; }
+      return;
+    }
+    if (amllCreditsEl) { try { amllCreditsEl.remove(); } catch (e) {} amllCreditsEl = null; }
+    try {
+      const names = (typeof currentSongwriters !== "undefined" && currentSongwriters) ? currentSongwriters : [];
+      amllCreditsEl = buildCreditsFooter(names, contentEndsOnDuet(amllLastContent));
+      // The engine's bottom-line slot, not the host: it is laid out as the last
+      // item of the scrollable content, so the credits sit under all the lyrics
+      // exactly like the built-in renderer. Appending (rather than setting
+      // innerHTML) also trips the engine's MutationObserver, which resets the
+      // bottom line's position and re-runs layout.
+      let slot = null;
+      try { slot = amllPlayer.getBottomLineElement(); } catch (e) {}
+      (slot || amllHost).appendChild(amllCreditsEl);
+    } catch (e) {}
+  }
+
+  function amllSyncLyrics(content) {
+    amllLastContent = content;
+    // The engine was never started for the previous track (it belonged to
+    // Spicy), so this track has to start it rather than silently staying on
+    // Spicy until the mode is toggled. amllActivate re-syncs from
+    // amllLastContent once it is ready.
+    if (!amllSpicyTrack && !amllActive && !amllFailed) {
+      amllActivate();
+      return;
+    }
+    if (!amllActive || !amllReady || !amllPlayer) return;
+    // A track the user pointed at Spicy: hide the engine (the body class is what
+    // makes the built-in container visible again) and leave the line model alone
+    // - it is already built in full Spicy mode.
+    if (amllSpicyTrack) {
+      amllHideSkeleton();
+      amllHide();
+      return;
+    }
+    try {
+      const lines = amllLinesFromContent(content);
+      // Untimed / plain lyrics: the engine can't place them on a timeline, so
+      // fall back to Aurora's own (glow-free) Simple render for this content.
+      if (!lines.length || !amllContentIsTimed(content)) {
+        // No timeline for the engine: hand the track to Aurora's own renderer,
+        // but take the loading skeleton down first or it would sit on top of
+        // the static lines (and hide the empty state on the next failure).
+        amllHideSkeleton();
+        amllHide();
+        return;
+      }
+      // Make sure a parked host is attached and sized BEFORE the engine
+      // measures its words; otherwise every word width is 0 and the karaoke
+      // mask renders fully lit with no left-to-right fill. This also covers a
+      // track change after a no-lyrics result called amllHide().
+      amllShow();
+      // Line-timed ALRC rows already carry the windows the renderer needs:
+      // the parser widens the lead over its backgrounds, while each background
+      // keeps its own start/end. The engine's stock optimizer would undo BOTH
+      // pieces - resetLineTimestamps rewrites a line from its first/last word
+      // (dropping the widened lead end) and syncMainAndBackgroundLines copies
+      // the lead's window onto the bg (dropping the bg's entrance). Disable
+      // both for line-timed content so the engine's own highlight, wrapper,
+      // fade and scroll handle the union exactly like a word-timed track.
+      // Word-timed tracks keep the stock optimizations.
+      const hasWordTiming = amllContentHasWordTiming(content);
+      amllHasIndependentBackgrounds = !hasWordTiming && lines.some((line) => line.isBG);
+      try {
+        amllPlayer.setLyricProcessConfig({
+          optimizeOptions: {
+            syncMainAndBackgroundLines: hasWordTiming,
+            resetLineTimestamps: hasWordTiming,
+          },
+        });
+      } catch (e) {}
+      const position = window.YTMod?.player?.getPositionMs();
+      const initialTime = Number.isFinite(position) ? amllAdjustedTime(position) : amllLastPositionMs;
+      amllPlayer.setLyricLines(lines, initialTime);
+      amllSyncBackgroundTiming(initialTime);
+      // Start the first render in view instead of springing from the engine's
+      // offscreen initial positions. Playback and seeks use AMLL's springs.
+      amllPlayer.calcLayout("continuous-scroll");
+      amllPlayer.update(0);
+      // After the set: buildLyricGroups() has created a fresh line element per
+      // line by now, and those are the ones that need the name hung on them.
+      amllInjectSingerLabels();
+      // Cached translations were already in the line objects; this fills the
+      // sub-line of any line the engine built before the translation landed.
+      autoTranslateRefreshAmll();
+      amllShow();
+      amllHideSkeleton();
+      amllSyncCredits();
+    } catch (e) {
+      alWarn("AMLL setLyricLines failed; falling back.", e);
+      amllFailed = true;
+      amllHideSkeleton();
+      amllHide();
+    }
+  }
+
+  // The engine derives its virtual viewport from a ResizeObserver it attaches to
+  // its own element inside the constructor - i.e. while that element is still
+  // detached - so the first callback reports 0x0 and, as observed live, nothing
+  // ever corrects it. A zero viewport is worse than it sounds:
+  //   defaultLineHeight = size[1] / 5        -> 0
+  //   isInRenderRange() bails on viewportHeight <= 0
+  //   => commitChanges() returns early for EVERY line
+  //   => no transform, no scale, no opacity is ever written
+  // The panel still draws and the karaoke fill still sweeps (both are written
+  // from show()/update(), not commitChanges), which is exactly why it looks
+  // "rendered but lifeless". Seed the size from the host we actually control and
+  // keep it in sync ourselves instead of trusting that observer.
+  let amllSizeObserver = null;
+  let amllSizeSeeded = false;
+  // The host is inset:0 inside .LyricsContainer, so the container's box IS the
+  // host's box. Walking up also covers the moment of activation, when the panel
+  // has not been laid out yet and the host itself still measures 0x0.
+  function amllMeasureHost() {
+    let el = amllHost;
+    while (el && el !== document.body) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return r;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  // Wrap player.size so a write of 0 is ignored. The engine's own ResizeObserver
+  // reports 0x0 the first time (it observes its still-detached root element), and
+  // once the viewport is zero the engine never recovers on its own. With this
+  // guard a real viewport, once known, can never be lost again.
+  //
+  // The SAME observer also measures every line, and that report is just as
+  // destructive: switching away from the Lyrics tab (Comments, Related) makes
+  // the panel display:none, so every measured line height is written back as 0.
+  // The layout is then recalculated from zero-height lines, isInRenderRange()
+  // fails for all of them, and commitChanges() removes their elements. Removal
+  // is the part that makes it permanent: a removed line is unobserved (hide()
+  // calls unobserve), so it can never be measured again and never comes back —
+  // the panel returns with a collapsed, half-empty list and no active line.
+  // Verified live against the bundled engine: with only the size guard in
+  // place, 44 of 50 lines are in range before the tab switch and 6 after; with
+  // this second guard, 45 before and 46 after. Lines always carry text, so a
+  // non-positive height is never a real measurement.
+  function amllGuardEngineSize() {
+    try {
+      const guarded = [0, 0];
+      let w = 0;
+      let h = 0;
+      Object.defineProperty(guarded, "0", {
+        get() { return w; },
+        set(v) { if (v > 0) w = v; },
+        enumerable: true,
+        configurable: true,
+      });
+      Object.defineProperty(guarded, "1", {
+        get() { return h; },
+        set(v) { if (v > 0) h = v; },
+        enumerable: true,
+        configurable: true,
+      });
+      amllPlayer.size = guarded;
+      const calc = amllPlayer.layoutCalculator;
+      if (calc && typeof calc.setLineHeight === "function" && !calc.setLineHeight.__amllGuarded) {
+        const setLineHeight = calc.setLineHeight.bind(calc);
+        const guardedSetLineHeight = (index, height) => {
+          if (height > 0) setLineHeight(index, height);
+        };
+        // initHeights() writes the per-song defaults straight into the heights
+        // array and clears the measured flags, so resetting a new track does not
+        // depend on this setter and is unaffected by the guard.
+        guardedSetLineHeight.__amllGuarded = true;
+        calc.setLineHeight = guardedSetLineHeight;
+      }
+    } catch (e) {}
+  }
+  function amllSeedEngineSize() {
+    if (!amllPlayer || !amllHost) return false;
+    const rect = amllMeasureHost();
+    if (rect) {
+      amllPlayer.size[0] = rect.width;
+      amllPlayer.size[1] = rect.height;
+      amllSizeSeeded = true;
+    }
+    if (amllSizeObserver) { try { amllSizeObserver.disconnect(); } catch (e) {} }
+    amllSizeObserver = new ResizeObserver((entries) => {
+      if (!amllPlayer) return;
+      const last = entries[entries.length - 1];
+      if (!last) return;
+      const w = last.contentRect.width;
+      const h = last.contentRect.height;
+      if (w <= 0 || h <= 0) return;
+      if (amllPlayer.size[0] === w && amllPlayer.size[1] === h) return;
+      amllPlayer.size[0] = w;
+      amllPlayer.size[1] = h;
+      amllSizeSeeded = true;
+      // Lines that were never measured still carry the old default height, and
+      // the engine's own layout pass has to run again with the real viewport.
+      try { amllPlayer.layoutCalculator.updateUnmeasuredHeights(amllPlayer.defaultLineHeight); } catch (e) {}
+      try { if (typeof amllPlayer.calcLayout === "function") amllPlayer.calcLayout("resize"); } catch (e) {}
+    });
+    try { amllSizeObserver.observe(amllHost); } catch (e) {}
+    return amllSizeSeeded;
+  }
+
+  // AMLL drives its own view even when Aurora's built-in line loop is idle.
+  let amllRaf = 0;
+  function amllStartOwnLoop() {
+    if (amllRaf) return;
+    const step = () => {
+      amllRaf = requestAnimationFrame(step);
+      try {
+        if (!amllActive || !amllReady || !amllPlayer || amllSpicyTrack) return;
+        if (!window.YTMod || !window.YTMod.player) return;
+        const pos = window.YTMod.player.getPositionMs();
+        if (Number.isFinite(pos)) amllDrive(pos);
+      } catch (e) {}
+    };
+    amllRaf = requestAnimationFrame(step);
+  }
+  function amllStopOwnLoop() {
+    if (amllRaf) cancelAnimationFrame(amllRaf);
+    amllRaf = 0;
+  }
+
+  // Tap a lyric line to jump the player there. The engine renders its own DOM, so
+  // Aurora's existing line-click handling never sees these nodes - wire the host
+  // directly and map the clicked element back to the group that owns it.
+  function amllAttachSeekHandler() {
+    if (!amllHost || amllHost.__amllSeekBound) return;
+    amllHost.__amllSeekBound = true;
+    amllHost.addEventListener("click", (ev) => {
+      try {
+        if (!amllPlayer) return;
+        let el = ev.target;
+        while (el && el !== amllHost) {
+          if (el.classList && el.classList.contains("FmKaba_lyricLine")) break;
+          el = el.parentElement;
+        }
+        if (!el || el === amllHost) return;
+        const groups = amllPlayer.currentLyricGroups || [];
+        for (const group of groups) {
+          // Compare against the LINE element, not group.element: the group's own
+          // element is the .FmKaba_lyricLineWrapper that WRAPS the line, so
+          // matching on it never succeeded and every click fell through.
+          if (!group || !group.mainLine) continue;
+          let lineEl = null;
+          try { lineEl = group.mainLine.getElement(); } catch (err) {}
+          if (editorPreviewDraft) {
+            const source = lineEl === el ? group.mainLine : group.bgLine?.getElement?.() === el ? group.bgLine : null;
+            if (source) {
+              const ln = source.getLine();
+              const word = source.splittedWords?.find(w => w.mainElement?.contains(ev.target));
+              const start = ln.__ymSeekStartMs ?? ln.startTime;
+              if (editDraftAt(word?.startTime ?? start, start, !!ln.isBG, word?.word)) return;
+            }
+          }
+          if (lineEl !== el) continue;
+          const ln = group.mainLine.getLine();
+          const at = Number(ln.__ymSeekStartMs ?? ln.startTime);
+          if (!Number.isFinite(at) || at < 0) return;
+          // `at` is LYRIC time (amllLinesFromContent passes Aurora's raw line
+          // times straight through, and amllDrive feeds the engine pos - offset).
+          // The media has to travel `offset` ms past it to reach that lyric, so
+          // seeking to `at` alone landed the whole offset away from the line and
+          // read as "the line has no sync". Same rule as the panel's own line
+          // click in 17-lyric-events and the PiP's seekToLyricTime.
+          let seekTo = at;
+          try {
+            if (typeof getOffsetForLine === "function") seekTo = at + getOffsetForLine(at);
+          } catch (err) {}
+          seekTo = Math.max(0, seekTo);
+          // Try every seek entry point we know of; YTMod.player.seek() is the
+          // documented one but builds differ in what they expose.
+          const p = window.YTMod && window.YTMod.player;
+          const attempts = [
+            () => { if (p && typeof p.seek === "function") p.seek(seekTo); },
+            () => { if (p && typeof p.seekTo === "function") p.seekTo(seekTo); },
+            () => {
+              const el = document.querySelector("video");
+              if (el) el.currentTime = seekTo / 1000;
+            },
+          ];
+          for (const attempt of attempts) {
+            try { attempt(); return; } catch (err) {}
+          }
+          return;
+        }
+      } catch (e) {}
+    });
+  }
+
+  // Loading skeleton for track changes. The engine holds the previous track's
+  // lines until the new ones arrive, which reads as "the wrong song". While the
+  // skeleton is up the player is hidden (.ym-sl-amll-loading), so the old words
+  // cannot show through; it comes down the instant real lyrics are handed over,
+  // whether they came from a provider or from a local TTML file.
+  // Fixed ragged widths, like the built-in skeleton: random ones reshuffle on
+  // every load and read as a glitch.
+  const AMLL_SKELETON_WIDTHS = [86, 62, 94, 71, 88, 55, 92, 66];
+  let amllSkeletonEl = null;
+  function amllShowSkeleton() {
+    if (!amllActive || !amllReady || !amllHost) return;
+    // Reveal the host too. A previous no-lyrics result calls amllHide(), which
+    // takes body.amll-active off, and the host is visibility:hidden until it is
+    // back - so without this the skeleton would be built but never painted.
+    amllShow();
+    if (amllSkeletonEl) return;
+    try {
+      const wrap = document.createElement("div");
+      wrap.className = "ym-sl-amll-skeleton";
+      for (let i = 0; i < AMLL_SKELETON_WIDTHS.length; i++) {
+        const bar = document.createElement("div");
+        bar.className = "ym-sl-amll-skeleton-bar";
+        bar.style.width = AMLL_SKELETON_WIDTHS[i] + "%";
+        wrap.appendChild(bar);
+      }
+      amllHost.appendChild(wrap);
+      amllHost.classList.add("ym-sl-amll-loading");
+      amllSkeletonEl = wrap;
+    } catch (e) {}
+  }
+  function amllHideSkeleton() {
+    if (amllHost) amllHost.classList.remove("ym-sl-amll-loading");
+    if (!amllSkeletonEl) return;
+    try { amllSkeletonEl.remove(); } catch (e) {}
+    amllSkeletonEl = null;
+  }
+
+  function amllMediaIsPlaying() {
+    // YTMusic knows whether it is playing; time deltas lie during buffering and
+    // right after a seek, which used to leave the engine's own isPlaying flag
+    // stale and freeze the karaoke sweep mid-word.
+    try {
+      if (typeof window !== "undefined" && window.YTMod && window.YTMod.player) {
+        if (typeof window.YTMod.player.isPaused === "function") {
+          return !window.YTMod.player.isPaused();
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /* The "Jump to current" pill only knew about the built-in scroll box: its
+     handler is wired to that element, so Apple-style lyrics could be scrolled
+     away with no way back until a line change happened to land inside the
+     engine's render buffer. The engine keeps the same state on
+     scrollState.isAutoAlignSuspended, and resetScroll() is its way home, so
+     mirror that onto the SAME button instead of adding a second one.
+     Reading the class back (rather than caching a flag) means anything else
+     that hides the pill on a track change is respected on the next frame. */
+  function amllSyncJumpButton() {
+    if (!amllPlayer || !jumpButton) return;
+    // The built-in renderer owns this track (word tracks pointed at Spicy, or
+    // line tracks when Spicy is selected). Its wheel handler owns the pill.
+    // The hidden engine keeps driving and its suspension state is stale here,
+    // so syncing it hid the pill one frame after Spicy showed it.
+    if (amllSpicyTrack) return;
+    let suspended = false;
+    try { suspended = !!amllPlayer.scrollState.isAutoAlignSuspended; } catch (e) {}
+    const shown = !jumpButton.classList.contains("hidden");
+    if (suspended === shown) return;
+    setJumpButtonVisible(suspended);
+  }
+
+  function amllAdjustedTime(positionMs) {
+    const offset = getOffsetForPosition(positionMs);
+    return Math.max(0, positionMs - (Number.isFinite(offset) ? offset : 0));
+  }
+
+  function amllSyncBackgroundTiming(time) {
+    if (!amllHasIndependentBackgrounds) return;
+    // ALRC backing lines can start and end within a lead's highlighted window.
+    const { highlightedGroups } = amllPlayer.timelineController.getSnapshot();
+    for (const index of highlightedGroups) {
+      const background = amllPlayer.currentLyricGroups[index]?.bgLine;
+      if (!background) continue;
+      const { startTime, endTime } = background.getLine();
+      const singing = time >= startTime && time < endTime;
+      if (singing === background.isEnabled) continue;
+      if (singing) {
+        background.setRenderMode(amllGradientMode);
+        background.enable(time, amllPlayer.getIsPlaying()).catch((error) => {
+          alWarn("AMLL could not activate a backing line.", error);
+        });
+      } else {
+        background.disable();
+      }
+    }
+  }
+
+  function amllDrive(positionMs) {
+    if (!amllActive || !amllReady || !amllPlayer || amllSpicyTrack) return;
+    const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const delta = amllLastFrameTime ? Math.min(64, Math.max(0, now - amllLastFrameTime)) : 16;
+    amllLastFrameTime = now;
+    try {
+      const t = amllAdjustedTime(positionMs);
+      amllLastPositionMs = t;
+      const mediaPlaying = amllMediaIsPlaying();
+      const advanced = mediaPlaying == null ? t > (amllPrevTime || 0) : mediaPlaying;
+      amllPrevTime = t;
+      // Use the engine's current state so a freshly rebuilt player picks up
+      // playback even when it started while the song was already running.
+      if (advanced !== amllPlayer.getIsPlaying()) {
+        if (advanced) { try { amllPlayer.resume(); } catch (e) {} }
+        else { try { amllPlayer.pause(); } catch (e) {} }
+      }
+      // Self-heal. The engine's own ResizeObserver can report 0x0 and never
+      // recover, which zeroes defaultLineHeight and makes its in-render-range
+      // check bail for every line - silently disabling every committed style
+      // while the fill keeps working. Re-seed until the viewport sticks.
+      if (amllPlayer.size[1] <= 0) amllSeedEngineSize();
+      amllPlayer.setCurrentTime(t, false);
+      amllSyncBackgroundTiming(t);
+      amllPlayer.update(delta);
+      amllSyncJumpButton();
+      amllDriveErrors = 0;
+    } catch (e) {
+      // A drive failure is per-frame, so do NOT tear the engine down on the
+      // first one: a single hiccup (a half-built line, a mid-track line swap)
+      // would otherwise drop Simple lyrics into the fallback for the rest of
+      // the session. Retry, and only give up after 60 consecutive failed frames.
+      amllDriveErrors++;
+      if (amllDriveErrors === 1) {
+        alWarn("AMLL drive failed; retrying.", e);
+      }
+      if (amllDriveErrors > 60) {
+        alWarn("AMLL drive failed repeatedly; falling back.", e);
+        amllFailed = true;
+        amllHide();
+        setJumpButtonVisible(false);
+      }
+    }
+  }

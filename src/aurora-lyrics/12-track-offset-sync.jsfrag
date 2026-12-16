@@ -1,0 +1,1734 @@
+  function refreshTrack() {
+    const track = getCurrentTrack();
+    spicyLiveRefreshWinterGlow(track);
+    const label = track ? track.title + (track.artist ? " — " + track.artist : "") : "Synced Lyrics";
+    const trackEl = document.getElementById("ym-sl-track");
+    if (trackEl) trackEl.textContent = label;
+    refreshFsTitle();
+    // Decide the media MODE first, on the track change itself. It used to run
+    // only from the 2s fullscreen tick, so a cover <-> music-video skip could
+    // take up to two seconds to switch — the delay reported.
+    // syncFsVideoMode() is cheap and self-guarding: it early-returns unless the
+    // intent actually differs from what is attached.
+    if (fsActive) syncFsVideoMode();
+    // Reconcile the fullscreen media on the track change itself instead of
+    // waiting up to 2s for the refresh tick. The tick still covers the case
+    // where the new artwork URL is not published yet at this instant.
+    reconcileFsMediaArt();
+    // Export depends on what this track has imported, so a new song re-derives it.
+    refreshExportButton();
+  }
+
+  function getCurrentTrack() {
+    return window.YTMod && window.YTMod.player && window.YTMod.player.getTrack
+      ? window.YTMod.player.getTrack()
+      : null;
+  }
+
+  function getTrackKey(track) {
+    if (!track?.title) return "";
+    if (/^[\w-]{11}$/.test(track.videoId || "")) return "v:" + track.videoId;
+    return legacyTrackKey(track);
+  }
+
+  function legacyTrackKey(track) {
+    if (!track || !track.title) return "";
+    return [track.artist || "", track.title].join("::").toLowerCase();
+  }
+
+  // The website bridge sends only the signed-in maker's public name/avatar,
+  // plus the public profile URL. This is display data for the offset form, not
+  // the website session token.
+  const DISCORD_AVATAR_ID_RE = /^https:\/\/cdn\.discordapp\.com\/avatars\/(\d{6,32})\//i;
+
+  function normalizeMakerProfileUrl(value) {
+    if (typeof value !== "string") return "";
+    try {
+      const url = new URL(value);
+      if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+      if (url.pathname !== "/community" && url.pathname !== "/community/") return "";
+      const maker = url.searchParams.get("maker");
+      if (!/^\d{6,32}$/.test(maker || "")) return "";
+      return new URL(`/community?maker=${maker}`, AURORA_PROFILE_ORIGIN).href;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  // Identities stored before profileUrl existed still carry the Discord user
+  // id inside the avatar path. Recover it so existing makers get the link
+  // without having to visit the website again.
+  function makerProfileFromAvatar(avatar) {
+    const match = DISCORD_AVATAR_ID_RE.exec(avatar || "");
+    if (!match) return "";
+    try {
+      return new URL(`/community?maker=${encodeURIComponent(match[1])}`, AURORA_PROFILE_ORIGIN).href;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function normalizeCommunityOffsetIdentity(value) {
+    if (!value || typeof value !== "object") return null;
+    const username = typeof value.username === "string"
+      ? value.username.trim().slice(0, 24)
+      : "";
+    if (!username) return null;
+    const avatar = typeof value.avatar === "string" &&
+      /^https:\/\/cdn\.discordapp\.com\//i.test(value.avatar)
+      ? value.avatar
+      : "";
+    const profileUrl = normalizeMakerProfileUrl(value.profileUrl) || makerProfileFromAvatar(avatar);
+    return { username, avatar, profileUrl };
+  }
+
+  function applyCommunityOffsetIdentity(value) {
+    communityOffsetIdentity = normalizeCommunityOffsetIdentity(value);
+    renderCommunityOffsetUI();
+  }
+
+  function attachCommunityOffsetIdentityListener() {
+    if (communityOffsetIdentityListenerAttached) return;
+    communityOffsetIdentityListenerAttached = true;
+    window.addEventListener("message", (event) => {
+      if (event.origin !== location.origin) return;
+      const data = event.data;
+      if (!data || data.source !== "aurora-maker-identity") return;
+      applyCommunityOffsetIdentity(data.identity);
+    });
+    // The content script may have started before this page script; ask once,
+    // and the content script also announces the stored value on startup.
+    window.postMessage({ type: "aurora-maker-identity-request" }, location.origin);
+  }
+  attachCommunityOffsetIdentityListener();
+
+  const OFFSET_STORAGE_KEY = "better_lyrics_offsets_v2";
+  const VIDEO_OFFSET_STORAGE_KEY = "better_lyrics_video_offsets_v1"; // legacy, migrated on load
+  const VIDEO_OFFSET_LIMIT = 100;
+  const COMMUNITY_OFFSET_TOKENS_KEY = "better_lyrics_community_offset_tokens_v1";
+  const COMMUNITY_OFFSET_NAME_KEY = "better_lyrics_community_offset_name_v1";
+  const COMMUNITY_OFFSET_TOKEN_LIMIT = 100;
+
+  // An offset entry is { video: ms, song: ms }. Legacy v1 stored a bare number
+  // (the music-video offset); migrate those into the video slot. Any old
+  // pause-sync field is ignored.
+  function normalizeOffsetEntry(value) {
+    if (value && typeof value === "object") {
+      return {
+        video: Number(value.video) || 0,
+        song: Number(value.song) || 0,
+      };
+    }
+    if (typeof value === "number") return { video: value, song: 0 };
+    return { video: 0, song: 0 };
+  }
+
+  function loadVideoOffsets() {
+    try {
+      const raw2 = window.localStorage && window.localStorage.getItem(OFFSET_STORAGE_KEY);
+      if (raw2) {
+        const parsed = JSON.parse(raw2);
+        if (parsed && typeof parsed === "object") {
+          const out = {};
+          for (const k in parsed) out[k] = normalizeOffsetEntry(parsed[k]);
+          return out;
+        }
+      }
+      // Migrate legacy v1 flat-number map into the new two-slot shape.
+      const raw1 = window.localStorage && window.localStorage.getItem(VIDEO_OFFSET_STORAGE_KEY);
+      if (raw1) {
+        const parsed = JSON.parse(raw1);
+        if (parsed && typeof parsed === "object") {
+          const out = {};
+          for (const k in parsed) out[k] = normalizeOffsetEntry(parsed[k]);
+          return out;
+        }
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  const videoOffsets = loadVideoOffsets();
+
+  function persistVideoOffsets() {
+    try {
+      if (window.localStorage) window.localStorage.setItem(OFFSET_STORAGE_KEY, JSON.stringify(videoOffsets));
+    } catch (_) {}
+  }
+
+  function loadCommunityOffsetTokens() {
+    try {
+      const raw = window.localStorage && window.localStorage.getItem(COMMUNITY_OFFSET_TOKENS_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return {};
+      const out = {};
+      for (const key in parsed) {
+        if (typeof parsed[key] === "string" && parsed[key]) out[key] = parsed[key];
+      }
+      return out;
+    } catch (_) { return {}; }
+  }
+
+  const communityOffsetTokens = loadCommunityOffsetTokens();
+
+  function persistCommunityOffsetTokens() {
+    try {
+      const keys = Object.keys(communityOffsetTokens);
+      while (keys.length > COMMUNITY_OFFSET_TOKEN_LIMIT) delete communityOffsetTokens[keys.shift()];
+      if (window.localStorage) {
+        window.localStorage.setItem(COMMUNITY_OFFSET_TOKENS_KEY, JSON.stringify(communityOffsetTokens));
+      }
+    } catch (_) {}
+  }
+
+  function formatOffset(ms) {
+    const sign = ms > 0 ? "+" : "";
+    return sign + (ms / 1000).toFixed(1) + "s";
+  }
+
+  // Frame dimensions linger during Premium switches. Match the recording
+  // first, then use the selected toggle or player metadata before pixels.
+  function playbackModeHint(key) {
+    const pair = playbackPairs.get(key);
+    if (pair) return key === pair.videoKey ? "video" : "song";
+    const toggle = document.querySelector("ytmusic-av-toggle");
+    if (toggle?.hasAttribute("selected-queue-item-has-counterpart")) {
+      if (toggle.getAttribute("is-video-playback-mode-selected") === "true") return "video";
+      if (toggle.getAttribute("is-audio-playback-mode-selected") === "true") return "song";
+    }
+    for (const selector of ["#movie_player", "ytmusic-player"]) {
+      try {
+        const details = document.querySelector(selector)?.getPlayerResponse?.()?.videoDetails;
+        if (!details?.musicVideoType || (details.videoId && key && key !== "v:" + details.videoId)) continue;
+        if (["MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"].includes(details.musicVideoType)) return "song";
+        if (["MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC"].includes(details.musicVideoType)) return "video";
+      } catch (_) {}
+    }
+    return "";
+  }
+
+  function hasMusicVideo() {
+    const mode = playbackModeHint(currentTrackKey);
+    return mode ? mode === "video" : !!findPlayerVideo();
+  }
+
+  function getActiveOffsetMs() {
+    return activeOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
+  }
+
+  // Personal latency compensation belongs to playback only. Track settings,
+  // shared offsets and TTML exports always use the unmodified track value.
+  function getOffsetForPosition() {
+    if (editorPreviewDraft) return 0;
+    return getActiveOffsetMs() + currentSettings.globalOffsetMs;
+  }
+
+  function syncGlobalTimingControl(row) {
+    const ms = currentSettings.globalOffsetMs;
+    const range = row.querySelector(".ym-sl-global-range");
+    const label = (ms > 0 ? "+" : "") + ms + " ms";
+    if (range.valueAsNumber !== ms) range.value = String(ms);
+    range.setAttribute("aria-valuetext", label);
+    row.querySelector(".ym-sl-global-value").textContent = label;
+  }
+
+  function getOffsetForLine() {
+    return getOffsetForPosition();
+  }
+
+  // Auto-select which slot is applied: a music video uses the video offset, an
+  // audio-only track uses the song offset. Throttled so we don't query the DOM
+  // every animation frame; force=true re-evaluates immediately (track change).
+  function recomputeActiveOffsetMode(force) {
+    const now = performance.now();
+    if (!force && now - lastOffsetModeCheckAt < 1000) return;
+    lastOffsetModeCheckAt = now;
+    const desired = hasMusicVideo() ? "video" : "song";
+    const changed = desired !== activeOffsetMode;
+    activeOffsetMode = desired;
+    if (changed) {
+      editingOffsetMode = desired;
+      refreshVideoOffsetControl();
+      renderCommunityOffsetUI();
+      lastActiveLine = -1;
+      publishSyncState();
+    }
+  }
+
+  // Updates the panel offset control. (The fullscreen chrome no longer carries
+  // its own offset fields — the options overlay's Sync tab does.) We skip
+  // rewriting a field the user is actively typing in to avoid clobbering the
+  // caret.
+  function refreshVideoOffsetControl() {
+    document.querySelectorAll(".ym-sl-global-timing").forEach(syncGlobalTimingControl);
+    const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
+    const text = (ms / 1000).toFixed(1);
+    const globalMs = currentSettings.globalOffsetMs;
+    document.querySelectorAll(".ym-sl-global-offset-note").forEach((el) => {
+      el.hidden = !globalMs;
+      const total = ms + globalMs;
+      el.textContent = globalMs ? "Global timing " + (globalMs > 0 ? "+" : "") + globalMs +
+        " ms. Combined offset " + (total > 0 ? "+" : "") + total + " ms." : "";
+    });
+    document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
+      const range = root.querySelector("input[type=range]");
+      const number = root.querySelector("input.ym-sl-offset-number");
+      const applied = root.querySelector(".ym-sl-offset-applied");
+      const editing = number && document.activeElement === number;
+      if (range && document.activeElement !== range) range.value = String(ms);
+      if (number && !editing && number.value !== text) number.value = text;
+      if (applied) applied.textContent = activeOffsetMode === "video" ? "video" : "song";
+    });
+  }
+
+  // A native range maps the whole +/- 60s onto the track's width: at the panel's
+  // ~240px that is half a second per pointer pixel, so a careful nudge of one or
+  // two pixels already reads 0.4s and the 100ms steps are unreachable with a
+  // mouse. Drags are therefore RELATIVE and scaled instead of positional:
+  // 20ms per pixel at a careful pace (0.1s every 5px), with a speed gain so a
+  // deliberate sweep still covers seconds. Keyboard arrows keep the native
+  // 100ms step, and the typed field is untouched. Clicking the track no longer
+  // jumps by up to a minute — a click is zero pixels of drag.
+  const OFFSET_DRAG_MS_PER_PX = 20;
+  const OFFSET_DRAG_GAIN_FROM_PX_PER_MS = 1.2;
+  const OFFSET_DRAG_MAX_GAIN = 8;
+
+  function attachFineOffsetDrag(range) {
+    let drag = null;
+    // Chrome starts the native thumb drag on mousedown; cancelling it is what
+    // makes this handler the only thing that moves the value.
+    range.addEventListener("mousedown", (event) => event.preventDefault());
+    range.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      event.preventDefault();
+      // Cancelling mousedown also cancels focus, and the arrow keys need it.
+      try { range.focus({ preventScroll: true }); } catch (_) {}
+      const value = Number(range.value) || 0;
+      drag = { id: event.pointerId, x: event.clientX, time: performance.now(), value, shown: value };
+      try { range.setPointerCapture(event.pointerId); } catch (_) {}
+    });
+    range.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x;
+      if (!dx) return;
+      const now = performance.now();
+      const speed = Math.abs(dx) / Math.max(1, now - drag.time); // px per ms
+      const gain = Math.min(OFFSET_DRAG_MAX_GAIN,
+        1 + Math.max(0, speed - OFFSET_DRAG_GAIN_FROM_PX_PER_MS) * 2);
+      drag.value = clamp(drag.value + dx * OFFSET_DRAG_MS_PER_PX * gain, -60000, 60000);
+      drag.x = event.clientX;
+      drag.time = now;
+      const step = Math.max(Number(range.step) || 100, 1);
+      const ms = clamp(Math.round(drag.value / step) * step, -60000, 60000);
+      if (ms === drag.shown) return;
+      drag.shown = ms;
+      // The control's own `input` handler does the rest (clamp, persist, labels).
+      range.value = String(ms);
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const end = (event) => {
+      if (!drag || (event && event.pointerId !== drag.id)) return;
+      try { range.releasePointerCapture(drag.id); } catch (_) {}
+      drag = null;
+    };
+    range.addEventListener("pointerup", end);
+    range.addEventListener("pointercancel", end);
+    range.addEventListener("lostpointercapture", end);
+  }
+
+  function setVideoOffsetMs(value, save) {
+    const numeric = Number(value);
+    const ms = Number.isFinite(numeric)
+      // +/- 60s. This clamp is what actually ENFORCES the offset limit — the
+      // sliders in 06-panel-ui.jsfrag and 08-fullscreen-controls.jsfrag only
+      // advertise it. Keep all three in step.
+      ? clamp(Math.round(numeric / 100) * 100, -60000, 60000)
+      : 0;
+    if (editingOffsetMode === "video") offsetVideoMs = ms;
+    else offsetSongMs = ms;
+    // Any manual slider/typed edit is a session-only override of the shared
+    // value. The next track load fetches the community offset again.
+    if (save) {
+      communityOffsetManual = true;
+      communityOffsetNotice = "";
+      communityOffsetNoticeError = false;
+    }
+    const key = currentTrackKey || getTrackKey(getCurrentTrack());
+    if (save && key) {
+      videoOffsets[key] = { video: offsetVideoMs, song: offsetSongMs };
+      const keys = Object.keys(videoOffsets);
+      while (keys.length > VIDEO_OFFSET_LIMIT) {
+        delete videoOffsets[keys.shift()];
+      }
+      persistVideoOffsets();
+    }
+    refreshVideoOffsetControl();
+    renderCommunityOffsetUI();
+    lastActiveLine = -1;
+    publishSyncState();
+  }
+
+  function loadVideoOffsetForTrack(track) {
+    const key = getTrackKey(track);
+    const entry = key ? (videoOffsets[key] || {}) : {};
+    offsetVideoMs = Number(entry.video) || 0;
+    offsetSongMs = Number(entry.song) || 0;
+    recomputeActiveOffsetMode(true);
+    editingOffsetMode = activeOffsetMode;
+    refreshVideoOffsetControl();
+    publishSyncState();
+    loadCommunityOffsetForTrack(track);
+  }
+
+  /* ===================== Community-shared offsets ===================== */
+
+  function currentCommunityOffset() {
+    const key = currentTrackKey || getTrackKey(getCurrentTrack());
+    if (!key || communityOffsetTrackKey !== key) return null;
+    return communityOffsetData[activeOffsetMode] || null;
+  }
+
+  function communityOffsetErrorText(body, fallback) {
+    const labels = {
+      offset_locked: "Someone already posted an offset for this track.",
+      not_a_music_video: "Offsets are only for music videos.",
+      video_not_found: "That video is not available on YouTube.",
+      music_check_unavailable: "YouTube could not confirm this is a music video. Try again in a few minutes.",
+      offset_not_found: "That shared offset is no longer active.",
+      forbidden: "Only the person who posted this offset can undo it.",
+      missing_offset_token: "This browser does not have the owner token for that offset.",
+      rate_limited: "Too many requests from this connection. Try again later.",
+      origin_not_allowed: "This page cannot post community offsets. Open Aurora on YouTube Music and try again.",
+      reports_not_configured: "Reporting is not configured on the community server.",
+      invalid_offset: "That offset value is not valid.",
+      offset_out_of_range: "The offset must be between -60s and +60s.",
+      invalid_video_id: "YouTube did not give this track a video ID.",
+      invalid_mode: "The playback mode was not recognised.",
+      body_too_large: "The request was too large.",
+      db_unavailable: "The community database is unavailable right now.",
+      relay_failed: "Discord could not receive the report. Try again later.",
+    };
+    return labels[body && body.error] || fallback;
+  }
+
+  async function communityOffsetRequest(url, options) {
+    const opts = options || {};
+    // A hung community server must not leave the offset panel loading forever.
+    const controller = new AbortController();
+    const timer = setTimeout(() => { try { controller.abort(); } catch (_) {} }, 15000);
+    try {
+      const response = await fetch(url, {
+        credentials: "omit",
+        cache: "no-store",
+        ...opts,
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json",
+          ...(opts.headers || {}),
+        },
+      });
+      const body = await response.json().catch(() => null);
+      return { response, body };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function paintCommunityOffsetIdentity() {
+    if (!communityOffsetAccount || !communityOffsetAccountAvatar || !communityOffsetAccountName) return;
+    const identity = communityOffsetIdentity;
+    if (!identity) return;
+    communityOffsetAccountName.textContent = identity.username;
+    const profileUrl = identity.profileUrl || "";
+    if (profileUrl) {
+      communityOffsetAccount.href = profileUrl;
+      communityOffsetAccount.target = "_blank";
+      communityOffsetAccount.rel = "noopener noreferrer";
+      communityOffsetAccount.title = `Open ${identity.username}'s Aurora profile`;
+    } else {
+      communityOffsetAccount.removeAttribute("href");
+      communityOffsetAccount.removeAttribute("target");
+      communityOffsetAccount.removeAttribute("rel");
+      communityOffsetAccount.removeAttribute("title");
+    }
+    communityOffsetAccount.setAttribute(
+      "aria-label",
+      "Posting as " + identity.username + ", Aurora maker" +
+        (profileUrl ? " — open profile" : "")
+    );
+    const avatar = identity.avatar || "";
+    const avatarKey = identity.username + "|" + avatar;
+    if (communityOffsetAccountAvatar.dataset.identity === avatarKey) return;
+    communityOffsetAccountAvatar.dataset.identity = avatarKey;
+    communityOffsetAccountAvatar.replaceChildren();
+    const initial = document.createElement("span");
+    initial.className = "ym-sl-community-offset-initial";
+    initial.textContent = identity.username.charAt(0).toUpperCase() || "?";
+    communityOffsetAccountAvatar.append(initial);
+    if (!avatar) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("load", () => { initial.hidden = true; }, { once: true });
+    image.addEventListener("error", () => {
+      image.remove();
+      initial.hidden = false;
+    }, { once: true });
+    image.src = avatar;
+    communityOffsetAccountAvatar.append(image);
+  }
+
+  function renderCommunityOffsetUI() {
+    if (!communityOffsetStatus || !communityOffsetPostButton) return;
+    paintCommunityOffsetIdentity();
+    const track = getCurrentTrack();
+    const key = currentTrackKey || getTrackKey(track);
+    const videoId = track && typeof track.videoId === "string" ? track.videoId : "";
+    const loaded = !!key && communityOffsetTrackKey === key;
+    const offset = loaded ? communityOffsetData[activeOffsetMode] : null;
+    const owner = !!(offset && communityOffsetTokens[offset.id]);
+    const identity = communityOffsetIdentity;
+    const busy = communityOffsetBusy;
+    // One answer for the whole paint: the track type cannot change mid-render,
+    // and the slider calls this on every pointer move.
+    const hasNoVideo = communityOffsetTrackHasNoVideo();
+    // Aurora Community lyrics are the canonical shared timing for the track.
+    // A second public offset would compete with them, so this provider can keep
+    // local slider edits but cannot upload. Undo/report stay available when an
+    // older shared offset is already on screen.
+    const localOnly = currentProvider === "Aurora Community";
+    const globalTiming = currentSettings.globalOffsetMs !== 0;
+    const show = (el, visible) => { if (el) el.classList.toggle("hidden", !visible); };
+    const statusText = communityOffsetNotice || "";
+    const setStatus = (fallback, state) => {
+      communityOffsetStatus.textContent = statusText || fallback;
+      communityOffsetStatus.dataset.state = communityOffsetNoticeError ? "error" : (state || "none");
+      communityOffsetStatus.title = !hasNoVideo && offset ? "Offset ID: " + offset.id : "";
+    };
+    // Any failed community-offset action (check, post, undo, report) gets the
+    // code, reference, copy and retry. The status line above stays the short
+    // summary; this card carries the details a report needs.
+    // A cover-art track has no offset UI to fail, so a failed GET must not sit
+    // under the "only for music videos" line.
+    const showError = !!communityOffsetErrorInfo && !hasNoVideo &&
+      !(globalTiming && communityOffsetErrorInfo.action === "post");
+    const errorRef = showError ? (communityOffsetErrorInfo.ref || "unknown") : "";
+    const errorChanged = errorRef !== communityOffsetErrorRenderedRef;
+    if (communityOffsetError) {
+      communityOffsetError.classList.toggle("hidden", !showError);
+      if (showError) {
+        const action = communityOffsetErrorInfo.action || "load";
+        communityOffsetErrorTitle.textContent =
+          action === "post" ? "Couldn't post the offset"
+            : action === "undo" ? "Couldn't undo the offset"
+              : action === "report" ? "Couldn't report the offset"
+                : "Offset check failed";
+        communityOffsetErrorCode.textContent = communityOffsetErrorInfo.status
+          ? "HTTP " + communityOffsetErrorInfo.status
+          : "NETWORK";
+        communityOffsetErrorMessage.textContent = communityOffsetErrorInfo.message ||
+          "The community server could not be reached.";
+        communityOffsetErrorRef.textContent = "Ref " + communityOffsetErrorInfo.ref;
+        communityOffsetErrorRetry.classList.toggle("hidden", communityOffsetErrorInfo.retryable === false);
+      }
+      // Starting a new failure (or hiding the card) owns a fresh copy label.
+      // Re-renders for the same ref must leave the 1.8s Copied feedback alone.
+      if (errorChanged && communityOffsetErrorCopy) {
+        if (communityOffsetErrorCopy._copyTimer) {
+          window.clearTimeout(communityOffsetErrorCopy._copyTimer);
+          communityOffsetErrorCopy._copyTimer = 0;
+        }
+        communityOffsetErrorCopy.textContent = "Copy diagnostics";
+        communityOffsetErrorCopy.classList.remove("is-done");
+      }
+    }
+    communityOffsetErrorRenderedRef = errorRef;
+
+    communityOffsetPostButton.disabled = busy || globalTiming;
+    communityOffsetUndoButton.disabled = busy;
+    communityOffsetReportButton.disabled = busy;
+    communityOffsetName.disabled = busy;
+
+    if (!track || !key) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, false);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      setStatus("Play a track to share an offset.", "none");
+      return;
+    }
+
+    if (!videoId) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, false);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      setStatus("Waiting for this track's video ID…", "none");
+      return;
+    }
+
+    // A cover-art track has no video to time, so the section never shows a
+    // shared offset there — not even one posted before this rule.
+    if (hasNoVideo) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, false);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      setStatus("Offsets are only for music videos.", "none");
+      return;
+    }
+
+    if (offset) {
+      const localMs = getActiveOffsetMs();
+      let text = "Saved by " + (offset.username || "Anonymous")
+        + (owner ? " (you)" : "") + " · " + formatOffset(Number(offset.offsetMs) || 0);
+      text += " · ID " + String(offset.id || "").slice(0, 8);
+      if (communityOffsetManual && localMs !== (Number(offset.offsetMs) || 0)) {
+        text += " · using " + formatOffset(localMs) + " locally";
+      }
+      setStatus(text, owner ? "owned" : "shared");
+      // Keep the account row next to an offset this maker posted from here.
+      show(communityOffsetAccount, !!(identity && owner && identity.username === offset.username));
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, false);
+      show(communityOffsetUndoButton, owner);
+      show(communityOffsetReportButton, !owner && !communityOffsetReported.has(offset.id));
+      return;
+    }
+
+    if (globalTiming) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, true);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      communityOffsetStatus.dataset.state = "none";
+      communityOffsetStatus.title = "";
+      communityOffsetStatus.textContent = "Reset Global timing to 0 ms to post an offset.";
+      return;
+    }
+
+    if (communityOffsetLoading) {
+      show(communityOffsetAccount, !localOnly && !!identity);
+      show(communityOffsetName, !localOnly && !identity);
+      show(communityOffsetPostButton, !localOnly);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      communityOffsetPostButton.disabled = true;
+      setStatus(
+        localOnly
+          ? "Aurora Community lyrics use local-only offsets."
+          : "Checking for a shared offset…",
+        "none"
+      );
+      return;
+    }
+
+    if (localOnly) {
+      show(communityOffsetAccount, false);
+      show(communityOffsetName, false);
+      show(communityOffsetPostButton, false);
+      show(communityOffsetUndoButton, false);
+      show(communityOffsetReportButton, false);
+      setStatus("Aurora Community lyrics use local offsets. Uploading is disabled for this track.", "none");
+      return;
+    }
+
+    show(communityOffsetAccount, !!identity);
+    show(communityOffsetName, !identity);
+    show(communityOffsetPostButton, true);
+    show(communityOffsetUndoButton, false);
+    show(communityOffsetReportButton, false);
+    communityOffsetPostButton.disabled = busy;
+    setStatus(
+      communityOffsetLoadError
+        ? "Could not check the shared offset" +
+          (communityOffsetErrorInfo && communityOffsetErrorInfo.status ? " (" + communityOffsetErrorInfo.status + ")" : "") +
+          ". You can still post one."
+        : "No shared offset for this track yet. Set an offset and post it for everyone.",
+      communityOffsetLoadError ? "error" : "none"
+    );
+  }
+
+  // Only the video slot is shared. The song slot would only ever apply to a
+  // cover-art track, and those keep their own local offset instead.
+  function applyCommunityOffsetData() {
+    const shared = communityOffsetData.video;
+    if (!shared || !Number.isFinite(Number(shared.offsetMs))) return;
+    offsetVideoMs = clamp(Math.round(Number(shared.offsetMs) / 100) * 100, -60000, 60000);
+    refreshVideoOffsetControl();
+    lastActiveLine = -1;
+    publishSyncState();
+  }
+
+  function loadCommunityOffsetForTrack(track) {
+    // A prompt about the previous track must not survive the change; the post
+    // would go out for whatever is playing now.
+    closeCommunityOffsetGuide(false);
+    const key = track ? getTrackKey(track) : "";
+    const videoId = track && typeof track.videoId === "string" ? track.videoId : "";
+    const requestId = ++communityOffsetRequestSeq;
+    communityOffsetTrackKey = key;
+    communityOffsetData = { video: null, song: null };
+    communityOffsetManual = false;
+    communityOffsetLoadError = false;
+    communityOffsetErrorInfo = null;
+    communityOffsetBusy = false;
+    communityOffsetNotice = "";
+    communityOffsetNoticeError = false;
+    communityOffsetLoading = !!videoId;
+    renderCommunityOffsetUI();
+    if (!videoId) return;
+    const url = AURORA_COMMUNITY_API + "/v1/offset?v=" + encodeURIComponent(videoId);
+    alLog(`checking shared offset for ${videoId}…`);
+    communityOffsetRequest(url).then(({ response, body }) => {
+      if (requestId !== communityOffsetRequestSeq) return;
+      if (key !== communityOffsetTrackKey) return;
+      if (currentTrackKey && key !== currentTrackKey) return;
+      communityOffsetLoading = false;
+      if (!response.ok || !body || !body.ok) {
+        communityOffsetLoadError = true;
+        const detail = body && body.error ? ` (${body.error})` : "";
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "load");
+        alWarn(`shared offset check failed for ${videoId}: HTTP ${response.status}${detail}.`, url);
+        renderCommunityOffsetUI();
+        return;
+      }
+      communityOffsetLoadError = false;
+      communityOffsetErrorInfo = null;
+      const offsets = body.data && body.data.offsets;
+      const sharedCount = (offsets && offsets.video ? 1 : 0) + (offsets && offsets.song ? 1 : 0);
+      alLog(`shared offset check for ${videoId}: ${sharedCount ? `${sharedCount} shared offset${sharedCount === 1 ? "" : "s"} found.` : "none found."}`);
+      communityOffsetData = {
+        video: offsets && offsets.video ? offsets.video : null,
+        song: offsets && offsets.song ? offsets.song : null,
+      };
+      // A slider edit made while this request was in flight wins for this
+      // session. The next track load applies the shared value again.
+      if (!communityOffsetManual) applyCommunityOffsetData();
+      renderCommunityOffsetUI();
+    }).catch((error) => {
+      if (requestId !== communityOffsetRequestSeq) return;
+      communityOffsetLoading = false;
+      communityOffsetLoadError = true;
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "load");
+      alWarn(
+        `shared offset check failed for ${videoId}: ${error && error.name ? error.name + " — " : ""}${error && error.message ? error.message : error}`,
+        url
+      );
+      renderCommunityOffsetUI();
+    });
+  }
+
+  // Community offsets are for music videos only: a cover-art track has no video
+  // to time, so nobody can post one for it. The player response names the track
+  // type as soon as the track loads, which is earlier and steadier than waiting
+  // for the <video> to decode. ATV is the album-track (cover art) type, and a
+  // podcast episode is not a music video either.
+  function communityOffsetTrackHasNoVideo() {
+    return !hasMusicVideo();
+  }
+
+  // Every reason a post cannot go out, in the order the UI would hit them. The
+  // Post button runs this before opening the guidelines prompt, so a doomed
+  // click never shows a dialog; postCommunityOffset runs it again as the
+  // request's own guard.
+  function communityOffsetPostReady() {
+    if (currentSettings.globalOffsetMs !== 0) {
+      renderCommunityOffsetUI();
+      return false;
+    }
+    if (communityOffsetBusy) return false;
+    if (currentProvider === "Aurora Community") {
+      communityOffsetNotice = "Aurora Community lyrics use local-only offsets.";
+      communityOffsetNoticeError = false;
+      renderCommunityOffsetUI();
+      return false;
+    }
+    if (communityOffsetTrackHasNoVideo()) {
+      communityOffsetNotice = "Offsets are only for music videos.";
+      communityOffsetNoticeError = true;
+      renderCommunityOffsetUI();
+      return false;
+    }
+    const track = getCurrentTrack();
+    const key = currentTrackKey || getTrackKey(track);
+    if (!track || !track.videoId || !key) {
+      communityOffsetNotice = "Play a track before posting an offset.";
+      communityOffsetNoticeError = true;
+      renderCommunityOffsetUI();
+      return false;
+    }
+    if (communityOffsetLoading) return false;
+    if (currentCommunityOffset()) {
+      communityOffsetNotice = "This track already has a shared offset.";
+      communityOffsetNoticeError = true;
+      renderCommunityOffsetUI();
+      return false;
+    }
+    const offsetMs = getActiveOffsetMs();
+    if (offsetMs === 0) {
+      communityOffsetNotice = "Set a non-zero offset before posting.";
+      communityOffsetNoticeError = true;
+      renderCommunityOffsetUI();
+      return false;
+    }
+    return true;
+  }
+
+  async function postCommunityOffset() {
+    if (!communityOffsetPostReady()) return;
+    const track = getCurrentTrack();
+    const key = currentTrackKey || getTrackKey(track);
+    const offsetMs = getActiveOffsetMs();
+    const username = communityOffsetIdentity && communityOffsetIdentity.username
+      ? communityOffsetIdentity.username
+      : (communityOffsetName ? communityOffsetName.value.trim().slice(0, 24) : "");
+    communityOffsetBusy = true;
+    communityOffsetNotice = "";
+    communityOffsetNoticeError = false;
+    communityOffsetErrorInfo = null;
+    renderCommunityOffsetUI();
+    const url = AURORA_COMMUNITY_API + "/v1/offset";
+    try {
+      const { response, body } = await communityOffsetRequest(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          videoId: track.videoId,
+          mode: activeOffsetMode,
+          offsetMs,
+          username,
+          title: track.title || "",
+          artist: track.artist || "",
+        }),
+      });
+      if (key !== (currentTrackKey || getTrackKey(getCurrentTrack()))) return;
+      if (response.status === 409 && body && body.data && body.data.offset) {
+        const shared = body.data.offset;
+        if (shared.mode === "video" || shared.mode === "song") communityOffsetData[shared.mode] = shared;
+        communityOffsetNotice = "Someone already posted an offset for this track. " +
+          (shared.username || "Anonymous") + " can undo it.";
+        communityOffsetNoticeError = true;
+        return;
+      }
+      if (!response.ok || !body || !body.ok) {
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "post");
+        communityOffsetNotice = communityOffsetErrorInfo.message;
+        communityOffsetNoticeError = true;
+        return;
+      }
+      const offset = body.data && body.data.offset;
+      if (!offset) {
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "post");
+        communityOffsetErrorInfo.message = "The server did not return the posted offset.";
+        communityOffsetErrorInfo.retryable = true;
+        communityOffsetNotice = communityOffsetErrorInfo.message;
+        communityOffsetNoticeError = true;
+        return;
+      }
+      communityOffsetData[offset.mode] = offset;
+      const ownerToken = body.data && body.data.ownerToken;
+      if (ownerToken) {
+        communityOffsetTokens[offset.id] = ownerToken;
+        persistCommunityOffsetTokens();
+      }
+      communityOffsetManual = false;
+      communityOffsetLoadError = false;
+      communityOffsetErrorInfo = null;
+      communityOffsetNotice = "";
+      communityOffsetNoticeError = false;
+    } catch (error) {
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "post");
+      communityOffsetNotice = "Could not reach the community server. Try again.";
+      communityOffsetNoticeError = true;
+      communityOffsetErrorInfo.message = communityOffsetNotice;
+      alWarn("community offset post failed:", error && error.message);
+    } finally {
+      communityOffsetBusy = false;
+      renderCommunityOffsetUI();
+    }
+  }
+
+  async function undoCommunityOffset() {
+    if (communityOffsetBusy) return;
+    const offset = currentCommunityOffset();
+    if (!offset) return;
+    const ownerToken = communityOffsetTokens[offset.id];
+    if (!ownerToken) {
+      communityOffsetNotice = "This browser does not have the owner token for that offset.";
+      communityOffsetNoticeError = true;
+      renderCommunityOffsetUI();
+      return;
+    }
+    communityOffsetBusy = true;
+    communityOffsetNotice = "";
+    communityOffsetNoticeError = false;
+    communityOffsetErrorInfo = null;
+    renderCommunityOffsetUI();
+    const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id);
+    try {
+      const { response, body } = await communityOffsetRequest(
+        url,
+        { method: "DELETE", headers: { "X-Offset-Token": ownerToken } }
+      );
+      if (response.status === 404) {
+        delete communityOffsetTokens[offset.id];
+        persistCommunityOffsetTokens();
+        communityOffsetData[offset.mode] = null;
+        communityOffsetNotice = "That shared offset was already removed.";
+        communityOffsetNoticeError = false;
+        return;
+      }
+      // Only `forbidden` means the token is wrong. The origin gate also answers
+      // 403 (origin_not_allowed); dropping the token for that would lock the
+      // poster out of their own undo even after they return to YouTube Music.
+      if (response.status === 403 && body && body.error === "forbidden") {
+        delete communityOffsetTokens[offset.id];
+        persistCommunityOffsetTokens();
+        communityOffsetNotice = "This browser's owner token was rejected. Only the poster can undo it.";
+        communityOffsetNoticeError = true;
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
+        communityOffsetErrorInfo.message = communityOffsetNotice;
+        return;
+      }
+      if (!response.ok || !body || !body.ok) {
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
+        communityOffsetNotice = communityOffsetErrorText(body, "Could not undo the shared offset.");
+        communityOffsetNoticeError = true;
+        communityOffsetErrorInfo.message = communityOffsetNotice;
+        return;
+      }
+      delete communityOffsetTokens[offset.id];
+      persistCommunityOffsetTokens();
+      communityOffsetData[offset.mode] = null;
+      communityOffsetErrorInfo = null;
+      communityOffsetNotice = "Your shared offset was removed.";
+      communityOffsetNoticeError = false;
+    } catch (error) {
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "undo");
+      communityOffsetNotice = "Could not reach the community server. Try again.";
+      communityOffsetNoticeError = true;
+      communityOffsetErrorInfo.message = communityOffsetNotice;
+      alWarn("community offset undo failed:", error && error.message);
+    } finally {
+      communityOffsetBusy = false;
+      renderCommunityOffsetUI();
+    }
+  }
+
+  async function reportCommunityOffset() {
+    if (communityOffsetBusy) return;
+    const offset = currentCommunityOffset();
+    if (!offset) return;
+    let reason = "";
+    try {
+      if (typeof window.prompt === "function") {
+        const answer = window.prompt("Report this offset to the moderators?\n\nOptional: what is wrong with it?", "");
+        if (answer === null) return;
+        reason = String(answer || "").slice(0, 500);
+      }
+    } catch (_) {}
+    communityOffsetBusy = true;
+    communityOffsetNotice = "";
+    communityOffsetNoticeError = false;
+    communityOffsetErrorInfo = null;
+    renderCommunityOffsetUI();
+    const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id) + "/report";
+    try {
+      const { response, body } = await communityOffsetRequest(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason }),
+        }
+      );
+      if (response.status === 404) {
+        delete communityOffsetTokens[offset.id];
+        persistCommunityOffsetTokens();
+        communityOffsetData[offset.mode] = null;
+        communityOffsetNotice = "That shared offset was already removed.";
+        communityOffsetNoticeError = false;
+        return;
+      }
+      if (!response.ok || !body || !body.ok) {
+        communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "report");
+        communityOffsetNotice = communityOffsetErrorText(body, "Could not send the report. Try again.");
+        communityOffsetNoticeError = true;
+        communityOffsetErrorInfo.message = communityOffsetNotice;
+        return;
+      }
+      communityOffsetReported.add(offset.id);
+      communityOffsetErrorInfo = null;
+      const duplicate = !!(body && body.data && body.data.duplicate);
+      communityOffsetNotice = duplicate
+        ? "You already reported this offset. The moderators have it."
+        : "Report sent to the moderators. Thanks.";
+      communityOffsetNoticeError = false;
+    } catch (error) {
+      communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "report");
+      communityOffsetNotice = "Could not reach the community server. Try again.";
+      communityOffsetNoticeError = true;
+      communityOffsetErrorInfo.message = communityOffsetNotice;
+      alWarn("community offset report failed:", error && error.message);
+    } finally {
+      communityOffsetBusy = false;
+      renderCommunityOffsetUI();
+    }
+  }
+
+  function isPlaybackPaused() {
+    return !!(window.YTMod && window.YTMod.player &&
+      typeof window.YTMod.player.isPaused === "function" && window.YTMod.player.isPaused());
+  }
+
+  function getSavedLyricsFile(trackKey) {
+    if (!window.YTMod || typeof window.YTMod.getPermanentLyrics !== "function") {
+      return Promise.resolve(null);
+    }
+    return window.YTMod.getPermanentLyrics(trackKey);
+  }
+
+  function saveLyricsFile(trackKey, file) {
+    if (!window.YTMod || typeof window.YTMod.setPermanentLyrics !== "function") {
+      return Promise.reject(new Error("Permanent lyrics storage is unavailable."));
+    }
+    return window.YTMod.setPermanentLyrics(trackKey, file);
+  }
+
+  function removeSavedLyricsFile(trackKey) {
+    if (!window.YTMod || typeof window.YTMod.removePermanentLyrics !== "function") {
+      return Promise.resolve();
+    }
+    return window.YTMod.removePermanentLyrics(trackKey);
+  }
+
+  // Deleting the active file returns the current song to normal lyric lookup.
+  async function deletePermanentLyricsForCurrentTrack() {
+    const key = currentTrackKey || getTrackKey(getCurrentTrack());
+    if (!key) {
+      showLyricsMessage("No track loaded, so there is nothing to delete.");
+      return;
+    }
+    try {
+      await removeSavedLyricsFile(key);
+    } catch (error) {
+      alWarn("Could not delete saved lyrics:", error);
+      if (key === getTrackKey(getCurrentTrack())) setFileImportedNote("Could not delete the saved lyrics file.");
+      return;
+    }
+    if (key !== getTrackKey(getCurrentTrack())) return;
+    manualLyricsIsPermanent = false;
+    currentLyricsFromSavedFile = false;
+    manualLyricsTrackKey = "";
+    importedLyricsFormat = "";
+    currentTTMLSource = "none";
+    importedTTMLXml = "";
+    refreshExportButton();
+    // Clearing the loaded-track key takes syncTrackLyrics past its
+    // `key === currentTrackKey` guard, which would otherwise keep the deleted
+    // file on screen until the next song.
+    currentTrackKey = "";
+    refreshFileTabState();
+    showLyricsMessage("Saved lyrics removed. Searching for lyrics…");
+    syncTrackLyrics(true);
+  }
+
+  // Shows the "Delete saved" button only when a permanent file exists
+  // for the current track, so it is obvious there is something to remove.
+  async function refreshPermanentDeleteState() {
+    const btn = deletePermanentButton;
+    if (!btn) return;
+    const key = currentTrackKey || getTrackKey(getCurrentTrack());
+    if (!key) {
+      btn.classList.add("hidden");
+      return;
+    }
+    const copy = btn.parentElement?.querySelector(".ym-sl-legacy-copy");
+    if (copy) copy.hidden = true;
+    let saved = null;
+    try {
+      saved = await getSavedLyricsFile(key);
+      if (copy && key.startsWith("v:") && key === getTrackKey(getCurrentTrack())) {
+        const old = legacyTrackKey(getCurrentTrack());
+        const file = !saved && await getSavedLyricsFile(old);
+        const pick = !saved && !file && !isManualLyricsPersistent(key) && isManualLyricsPersistent(old);
+        const offsets = !videoOffsets[key] && videoOffsets[old];
+        if ((file || pick || offsets) && key === getTrackKey(getCurrentTrack())) {
+          copy.hidden = false;
+          copy.textContent = "Use older " + [file ? "file" : pick ? "match" : "", offsets ? "offsets" : ""].filter(Boolean).join(" and ");
+          copy.onclick = async () => {
+            if (key !== getTrackKey(getCurrentTrack()) || key !== currentTrackKey) return;
+            copy.disabled = true;
+            try {
+              if (file && !await getSavedLyricsFile(key)) await saveLyricsFile(key, file);
+              if (key !== getTrackKey(getCurrentTrack())) return;
+              if (pick && isManualLyricsPersistent(old)) cacheLyricsPersistent(key, getLyricsPersistent(old), {manual:true});
+              if (offsets && !videoOffsets[key]) {
+                videoOffsets[key] = {...offsets};
+                persistVideoOffsets();
+              }
+              manualLyricsTrackKey = "";
+              currentTrackKey = "";
+              syncTrackLyrics();
+            } catch { setFileImportedNote("Couldn’t copy older lyrics for this recording."); }
+            finally { copy.disabled = false; }
+          };
+        }
+      }
+    } catch (error) {
+      saved = null;
+    }
+    // Offer the button only when the file it would delete is what is on screen.
+    if (key !== (currentTrackKey || getTrackKey(getCurrentTrack()))) return;
+    const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedFile);
+    btn.classList.toggle("hidden", !showingSaved);
+    refreshFileImportedNote(saved);
+  }
+
+  // The File tab says where the lyrics on screen came from whenever that was not
+  // the API: a file uploaded during this session (permanent or one-play), or one
+  // saved earlier and loaded automatically on this track.
+  function setFileImportedNote(text) {
+    if (!fileImportedNote) return;
+    fileImportedNote.textContent = text;
+    fileImportedNote.classList.toggle("hidden", !text);
+  }
+
+  function refreshFileImportedNote(saved) {
+    // Saved first: a permanent import is loaded from storage on later plays, and
+    // that load marks the format as imported again. Checking the format first
+    // therefore called a saved TTML "Temporary" on every play after the import.
+    if (saved && currentLyricsFromSavedFile) {
+      const format = typeof saved === "string"
+        ? "TTML"
+        : (saved.format === "alf" || saved.format === "alrc" ? "ALRC" : "LRC");
+      setFileImportedNote(`Saved ${format} · Loaded for this song.`);
+    } else if (importedLyricsFormat) {
+      const format = importedLyricsFormat.toUpperCase();
+      setFileImportedNote(manualLyricsIsPermanent
+        ? `Imported ${format} · Saved for this song.`
+        : `Imported ${format} · Temporary.`);
+    } else {
+      setFileImportedNote("");
+    }
+  }
+
+  // "Clear cache for this song" must not run while that song is on screen: the
+  // next lookup would re-resolve and repaint it mid-play. So a click only QUEUES
+  // the clear, the entry is stamped to die when the song does (so the promise
+  // survives a reload too), and the queued clear runs at the first track change
+  // or replay after it — see syncTrackLyrics in 15-prefetch-search.
+  function queueSongCacheClear() {
+    const track = getCurrentTrack();
+    const key = currentTrackKey || getTrackKey(track);
+    if (!track || !key) return;
+    pendingSongCacheClear = { trackKey: key, track };
+    // LRCLIB, Aurora Community and Unison entries can go now: the lyrics on
+    // screen are already parsed, and nothing reads them again until this song
+    // restarts or is replayed. Only the Spicy entry has to wait for the song to
+    // end, because its resolve happens through the id-mapped keys.
+    lrclibCache.delete(key);
+    removeLyricsPersistent(key);
+    clearCommunityCacheForTrack(track).catch(() => {});
+    clearUnisonCacheForTrack(track).catch(() => {});
+    refreshSongCacheRow();
+    deferSpicyCacheForTrack(track, songRemainingMs(track)).catch(() => {});
+  }
+
+  function songRemainingMs(track) {
+    const player = window.YTMod && window.YTMod.player;
+    const pos = player && typeof player.getPositionMs === "function"
+      ? Number(player.getPositionMs())
+      : NaN;
+    const total = Number(track && track.durationMs);
+    if (!Number.isFinite(pos) || !Number.isFinite(total) || total <= 0) return 0;
+    return Math.max(0, total - pos);
+  }
+
+  async function flushPendingSongCacheClear() {
+    const pending = pendingSongCacheClear;
+    if (!pending) return;
+    pendingSongCacheClear = null;
+    if (songLyrics?.key === pending.trackKey) songLyrics = null;
+    if (songWork?.key === pending.trackKey) clearSongWork();
+    try {
+      await clearSpicyCacheForTrack(pending.track);
+    } catch (error) {
+      alWarn("could not clear this song's cache:", error);
+    }
+    refreshSongCacheRow();
+  }
+
+  async function refreshSongCacheRow() {
+    if (!songCacheStatus || !songCacheClearButton) return;
+    const track = getCurrentTrack();
+    const key = currentTrackKey || getTrackKey(track);
+    if (!track || !key) {
+      songCacheStatus.textContent = "";
+      songCacheStatus.classList.remove("pending");
+      songCacheClearButton.classList.add("hidden");
+      return;
+    }
+    if (pendingSongCacheClear && pendingSongCacheClear.trackKey === key) {
+      songCacheStatus.textContent = "Cache will be cleared after this song ends.";
+      songCacheStatus.classList.add("pending");
+      songCacheClearButton.classList.add("hidden");
+      return;
+    }
+    songCacheStatus.classList.remove("pending");
+    let status = null;
+    try {
+      status = await spicyCacheStatusForTrack(track);
+    } catch (error) {
+      status = null;
+    }
+    let communityCached = false;
+    try {
+      const entry = await getCommunityCacheEntry(trackVideoId(track));
+      communityCached = !!(entry && entry.hit !== false && entry.ttml);
+    } catch (error) {
+      communityCached = false;
+    }
+    let unisonCached = false;
+    try {
+      const entry = await getUnisonCacheEntry(unisonCacheKeysFor(track, getTrackKey(track)));
+      unisonCached = !!(entry && entry.hit !== false && typeof entry.lyrics === "string");
+    } catch (error) {
+      unisonCached = false;
+    }
+    // The panel may have been rebuilt while those reads were in flight.
+    if (!songCacheStatus.isConnected) return;
+    const spicyCached = !!(status && status.cached);
+    // LRCLIB, Aurora Community and Unison keep their own layers. Counting only
+    // Spicy hid the clear control for tracks whose lyrics came from them.
+    const lrclibCached = lrclibCache.has(key) || hasLyricsPersistent(key);
+    const cached = spicyCached || communityCached || unisonCached || lrclibCached;
+    songCacheStatus.textContent = spicyCached
+      ? `Cached for this song · ${status.daysLeft} ${status.daysLeft === 1 ? "day" : "days"} left.`
+      : communityCached
+        ? "Aurora Community lyrics cached for this song."
+        : unisonCached
+          ? "Unison lyrics cached for this song."
+          : lrclibCached
+            ? (isManualLyricsPersistent(key) ? "Saved search pick for this song." : "Cached for this song.")
+            : "Not cached for this song.";
+    songCacheClearButton.classList.toggle("hidden", !cached);
+  }
+
+  // Export is for the user's OWN file only. A TTML chosen with Upload is the one
+  // source whose raw XML is kept, so this also guarantees that lyrics fetched
+  // from a provider can never be written out to disk. LRC and ALRC imports keep
+  // working for playback but have no export.
+  function canExportTTML() {
+    return currentTTMLSource === "imported" && !!importedTTMLXml;
+  }
+
+  // The Export card has one button and one format. It is enabled only while an
+  // imported TTML is on screen, and the label never changes.
+  function refreshExportButton() {
+    if (!exportButton) return;
+    const canExport = canExportTTML();
+    exportButton.disabled = !canExport;
+    exportButton.textContent = "Export .ttml";
+    exportButton.title = canExport
+      ? "Download the imported TTML with this track's offset applied"
+      : "Only a TTML file you imported can be exported";
+  }
+
+  async function refreshFileTabState() {
+    refreshExportButton();
+    await refreshPermanentDeleteState();
+    await refreshSongCacheRow();
+  }
+
+  // Shared teardown for "the panel is no longer showing a lyric line". Called by
+  // both the empty state and the loading skeleton, and it is the single place
+  // that invalidates a skeleton paint still queued on rAF/`setTimeout`.
+  function resetLyricsPanelState() {
+    // A new track / empty state must not leave the previous song's real Spicy
+    // iframe (or its hidden stock renderer) on screen.
+    spicyLiveHide();
+    lyricsSkeletonToken++;
+    braccatoClearForLoad();
+    // New content is on its way: the no-lyrics notice (and the Spicy scroller it
+    // borrows from Better Lyrics) must give the panel back to the live renderer.
+    if (panelEl) panelEl.classList.remove("ym-sl-empty-state");
+    lyricsSkeletonShown = false;
+    currentLyricsfileArtist = "";
+    currentWordSyncQualityWarning = false;
+    syncWordSyncQualityNotice();
+    stopScrollGlide();
+    lastScrollTargetLine = -1;
+    // NOTE: the `offline` class is NOT touched here. It is a layout switch
+    // (centred empty-state box vs. the normal top-aligned scroller), so the
+    // empty state and the skeleton need opposite values and each sets its own.
+    modelLines = [];
+    lineElements = [];
+    // An export writes the lyrics on screen, so the previous track's content
+    // must not linger behind an empty state and get written instead.
+    lastRendererContent = null;
+    // Nothing is on screen to export either: a previous track's import must not
+    // stay exportable under this song's name and offset. An import that loads
+    // for this track turns the button back on (loadTTML → refreshExportButton).
+    currentTTMLSource = "none";
+    importedTTMLXml = "";
+    // The File tab's import note is cleared with it; otherwise the previous
+    // song's "Imported TTML · Temporary." lingered while this one loaded.
+    importedLyricsFormat = "";
+    currentLyricsFromSavedFile = false;
+    refreshExportButton();
+    scrollCandidateIndices = [];
+    lastActiveLine = -1;
+    // New lines mean the next position is not a "backwards jump" from the old
+    // track's clock.
+    lastLyricPositionMs = -1;
+    manualScrollActive = false;
+    if (manualScrollReturnTimer) {
+      clearTimeout(manualScrollReturnTimer);
+      manualScrollReturnTimer = 0;
+    }
+    setJumpButtonVisible(false);
+    // Tell the bus the lyrics are gone so the PiP (and any other subscriber of
+    // lyrics:lines) clears too. Without this the PiP retains the previous track's
+    // lyrics forever — the panel itself replaced linesRoot with the empty state,
+    // but the bus never publishes that fact, so the PiP's lines/videoId stay
+    // pinned to the last loaded track. videoId/title/artist are best-effort via
+    // getCurrentTrack() so the PiP can detect the track identity has changed.
+    if (window.YTMod && window.YTMod.bus) {
+      const t = getCurrentTrack();
+      window.YTMod.bus.emit("lyrics:lines", {
+        trackKey: currentTrackKey || null,
+        videoId: t && t.videoId ? t.videoId : null,
+        title: t && t.title ? t.title : null,
+        artist: t && t.artist ? t.artist : null,
+        lines: [],
+      });
+      try {
+        document.documentElement.dataset.ymLyricLines = "0";
+      } catch (e) {}
+    }
+  }
+
+  const NO_LYRICS_MESSAGE = "No lyrics found.";
+  const LOAD_FAILED_MESSAGE = "Lyrics didn't load.";
+  // LRCLIB being unreachable is not the same dead end as "this track has no
+  // lyrics": searching it again cannot help, so the empty state drops the
+  // Search button and asks the listener to come back later.
+  const LRCLIB_OUTAGE_MESSAGE = "LRCLIB is currently experiencing an outage, please try again later.";
+  // Why the last lookup ended in an error, shown in the search panel footer.
+  // "no lyrics" is self-explanatory; a failed fetch is almost always rate
+  // limiting, so it gets an explicit ERR line instead.
+  let lastLyricsError = "";
+
+  const AURORA_DISCORD_INVITE = "https://discord.gg/wsZxTSnaMa";
+
+  // Diagnostics are built only when something fails, and only copied on a click.
+  // Nothing here is sent anywhere: the reference is local to this lookup.
+  function makeDiagnosticRef(prefix) {
+    let id = "";
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        id = window.crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+      }
+    } catch (_) {}
+    if (!id) {
+      id = Math.random().toString(36).slice(2, 10);
+      while (id.length < 8) id += "0";
+    }
+    return (prefix ? prefix.toUpperCase() + "-" : "") + id.toUpperCase();
+  }
+
+  function cleanDiagnosticValue(value) {
+    if (value == null || value === "") return "";
+    return String(value).replace(/\s+/g, " ").trim();
+  }
+
+  function formatDiagnostics(title, rows) {
+    const lines = [title];
+    for (const row of rows) {
+      if (!row) continue;
+      const value = cleanDiagnosticValue(row[1]);
+      if (!row[0] || !value) continue;
+      lines.push(row[0] + ": " + value);
+    }
+    return lines.join("\n");
+  }
+
+  function copyTextToClipboard(text, done) {
+    const finish = (ok) => { if (typeof done === "function") done(ok); };
+    const legacyCopy = () => {
+      try {
+        const box = document.createElement("textarea");
+        box.value = text;
+        box.setAttribute("readonly", "");
+        box.style.cssText = "position:fixed;top:-1000px;left:-1000px;opacity:0";
+        document.body.appendChild(box);
+        box.select();
+        const ok = document.execCommand("copy");
+        box.remove();
+        return ok;
+      } catch (_) { return false; }
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(text).then(() => finish(true), () => finish(legacyCopy()));
+        return;
+      }
+    } catch (_) {}
+    finish(legacyCopy());
+  }
+
+  function flashCopyButton(button, ok) {
+    if (!button) return;
+    if (!button.dataset.copyLabel) button.dataset.copyLabel = button.textContent;
+    const label = button.dataset.copyLabel;
+    button.textContent = ok ? "Copied" : "Copy failed";
+    button.classList.toggle("is-done", ok);
+    if (button._copyTimer) window.clearTimeout(button._copyTimer);
+    button._copyTimer = window.setTimeout(() => {
+      button.textContent = label;
+      button.classList.remove("is-done");
+      button._copyTimer = 0;
+    }, 1800);
+  }
+
+  function diagnosticTrackRows(track) {
+    return [
+      ["Track", track && track.title],
+      ["Artist", track && track.artist],
+      ["Video", track && track.videoId],
+      ["Track key", currentTrackKey],
+      ["Duration", track && track.durationMs ? Math.round(Number(track.durationMs)) + " ms" : ""],
+    ];
+  }
+
+  function buildLyricsDiagnostics(details) {
+    const track = getCurrentTrack();
+    return formatDiagnostics("Aurora Lyrics diagnostics", [
+      ["Ref", details.ref],
+      ["State", details.state],
+      ["Code", details.code],
+      ["Message", details.message],
+      ...diagnosticTrackRows(track),
+      ["Page", location.href],
+      ["Provider", currentProvider || "none"],
+      ["Lookup", lastLyricsError || "none"],
+      ["Version", EXTENSION_VERSION || "unknown"],
+      ["Time", new Date().toISOString()],
+      ["User agent", navigator.userAgent],
+    ]);
+  }
+
+  function buildCommunityOffsetDiagnostics() {
+    const info = communityOffsetErrorInfo || {};
+    const track = getCurrentTrack();
+    return formatDiagnostics("Aurora Lyrics diagnostics", [
+      ["Ref", info.ref],
+      ["State", "community-offset-" + (info.action === "load" || !info.action ? "check" : info.action) + "-failed"],
+      ["Action", info.action || "load"],
+      ["HTTP", info.status ? info.status : "network"],
+      ["Code", info.code || "unknown"],
+      ["Detail", info.message],
+      ["Endpoint", info.url],
+      ...diagnosticTrackRows(track),
+      ["Page", location.href],
+      ["Version", EXTENSION_VERSION || "unknown"],
+      ["Time", info.at || new Date().toISOString()],
+      ["User agent", navigator.userAgent],
+    ]);
+  }
+
+  function copyCommunityOffsetDiagnostics(button) {
+    copyTextToClipboard(buildCommunityOffsetDiagnostics(), (ok) => flashCopyButton(button, ok));
+  }
+
+  function communityOffsetFailureInfo(response, body, url, error, action) {
+    const status = response ? response.status : 0;
+    const code = body && body.error
+      ? String(body.error)
+      : error && error.name
+        ? String(error.name)
+        : "network";
+    const fallback = error
+      ? (error.name === "AbortError"
+        ? "The community server took too long to answer. Try again."
+        : "Could not reach the community server. Check the connection and try again.")
+      : response && response.ok
+        ? "The community server returned an unexpected response."
+        : "The community server returned HTTP " + status + ".";
+    return {
+      status,
+      code,
+      action: action || "load",
+      // A retry only helps when the server or the connection was the problem.
+      // A 4xx (bad token, invalid value) repeats exactly the same rejection.
+      retryable: status === 0 || status >= 500 || status === 429,
+      message: communityOffsetErrorText(body, fallback),
+      url,
+      ref: makeDiagnosticRef("offset"),
+      at: new Date().toISOString(),
+    };
+  }
+
+  function retryCommunityOffsetAction() {
+    const action = communityOffsetErrorInfo && communityOffsetErrorInfo.action;
+    if (action === "post") { postCommunityOffset(); return; }
+    if (action === "undo") { undoCommunityOffset(); return; }
+    if (action === "report") { reportCommunityOffset(); return; }
+    loadCommunityOffsetForTrack(getCurrentTrack());
+  }
+
+  function showLyricsMessage(message, requestVideo = "") {
+    emptyRequestVideo = requestVideo;
+    refreshEmptyRequest();
+    // A message means the lookup is OVER, so the fullscreen loading spinner has to
+    // come down with it. It used to keep spinning over a "No lyrics found." panel
+    // forever, because only the success paths ever called hideFsSpinner()
+    hideFsSpinner();
+    // Same for the AMLL loading skeleton: a message is a terminal state, so no
+    // shimmer may be left behind. A genuine "no lyrics" / "didn't load" also has
+    // to hand the panel back to the built-in renderer, because the AMLL host is
+    // still showing the previous track's lines and would cover this empty state.
+    amllHideSkeleton();
+    if (message === NO_LYRICS_MESSAGE || message === LOAD_FAILED_MESSAGE || message === LRCLIB_OUTAGE_MESSAGE) {
+      amllHide();
+      // The cached content still belongs to the PREVIOUS track. Without this a
+      // later re-activation (toggling Apple Music style off and on) would hand it
+      // back to the engine and resurrect the wrong song over this empty state.
+      amllLastContent = null;
+    }
+    lastLyricsError = message === LOAD_FAILED_MESSAGE ? "rate" : "";
+    if (searchPanelEl && searchPanelEl._foot) {
+      searchPanelEl._foot.textContent = lastLyricsError
+        ? "ERR: rate limited — try again in a couple of minutes."
+        : "";
+    }
+    // Fullscreen Video Background keeps the lyrics panel hidden until the first
+    // line actually plays (see the intro-dim rules), so a track with NO lyrics
+    // produced no feedback at all there — no panel, no message, nothing.
+    // All three dead ends raise the notice: from the user's
+    // side "no lyrics" and "couldn't load them" are the same dead end.
+    // Checked BEFORE the panel guard below, because the notice does not depend on
+    // the panel existing.
+    if (message === NO_LYRICS_MESSAGE || message === LOAD_FAILED_MESSAGE || message === LRCLIB_OUTAGE_MESSAGE) {
+      showFsNoLyricsNotice(message);
+    }
+    if (!lineScrollEl || !linesRoot) return;
+    resetLyricsPanelState();
+    // Better Lyrics keeps its own container in front of the panel and that
+    // container has nothing to say here, while the notice is built in the Spicy
+    // scroller it hides - which is why a word-by-word track with no lyrics
+    // showed a blank panel. The class swaps the two for as long as the message
+    // is up (see 05-styles); the next load clears it.
+    if (panelEl) panelEl.classList.add("ym-sl-empty-state");
+    // Centred box, the way an empty state should read.
+    if (lineScrollEl) lineScrollEl.classList.add("offline");
+    const outage = message === LRCLIB_OUTAGE_MESSAGE;
+    const failed = message === LOAD_FAILED_MESSAGE;
+    const noLyrics = message === NO_LYRICS_MESSAGE;
+    const terminalError = outage || failed || noLyrics;
+    const empty = h("div", { class: "ym-sl-empty" });
+
+    if (terminalError) {
+      const title = noLyrics ? "No lyrics yet" : outage ? "LRCLIB is offline" : "Lyrics didn’t load";
+      const ref = makeDiagnosticRef("al");
+      const diagnostics = buildLyricsDiagnostics({
+        ref,
+        state: outage ? "lyrics-source-outage" : failed ? "lyrics-load-failed" : "lyrics-not-found",
+        code: outage ? "OUTAGE" : failed ? "ERR" : "404",
+        message: title,
+      });
+
+      function icon(d) {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+        return svg;
+      }
+      empty.classList.add("ym-sl-empty-error");
+      const heading = h("div", { class: "ym-sl-empty-msg", role: "status", text: title });
+      const actions = h("div", { class: "ym-sl-empty-actions" });
+      function addAction(button, hint, path) {
+        const label = h("span", { class: "ym-sl-action-label", text: button.textContent });
+        button.replaceChildren(icon(path), h("span", {}, label, h("span", {
+          class: "ym-sl-action-hint", text: hint,
+        })), icon("m9 5 7 7-7 7"));
+        actions.appendChild(button);
+      }
+      const primary = h("button", {
+        class: "ym-sl-empty-search", type: "button", text: noLyrics ? "Search lyrics" : "Try again",
+      });
+      if (noLyrics) {
+        primary.addEventListener("click", () => toggleSearchPanel());
+        addAction(primary, "Find a match on LRCLIB", SEARCH_ICON_PATH);
+        const info = requestInfo(true);
+        if (info) addAction(requestButton(info), "Aurora Community", REQUEST_ICON_PATH);
+      } else {
+        primary.addEventListener("click", () => syncTrackLyrics(true));
+        addAction(primary, outage ? "LRCLIB may need a few minutes" : "Check for lyrics again",
+          "M3 11a9 9 0 1 1 2 7M3 4v7h7");
+      }
+      const copy = h("button", { class: "ym-sl-empty-copy", type: "button", text: "Copy diagnostics" });
+      copy.addEventListener("click", () => copyTextToClipboard(diagnostics, (ok) => flashCopyButton(copy, ok)));
+      const details = h("details", { class: "ym-sl-empty-details" },
+        h("summary", { title: "Troubleshooting", "aria-label": "Troubleshooting" },
+          icon("M5 12h.01M12 12h.01M19 12h.01")),
+        h("div", { class: "ym-sl-empty-tools" }, copy,
+          h("a", { href: AURORA_DISCORD_INVITE, target: "_blank", rel: "noopener noreferrer", text: "Report in Discord" }),
+          h("span", { text: "Ref " + ref }))
+      );
+      empty.append(heading, actions, details);
+    } else {
+      empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: message }));
+      // Keep the old non-terminal escape hatch: a message can still be a track
+      // with no lookup result yet, and Search is the useful next step there.
+      empty.appendChild(h("div", {
+        class: "ym-sl-empty-body",
+        text: "Search LRCLIB to pull in synced lyrics for this track.",
+      }));
+      const emptySearch = h("button", {
+        class: "ym-sl-import ym-sl-empty-search",
+        type: "button",
+        "aria-label": "Search lyrics",
+        text: "Search",
+      });
+      emptySearch.addEventListener("click", () => toggleSearchPanel());
+      empty.appendChild(emptySearch);
+    }
+    linesRoot.replaceChildren(empty);
+    // Fullscreen has no lines to pair the cover with, so the composition
+    // collapses to a centred cover plus a Search CTA.
+    if (fsActive) setFsNoLyricsState(true);
+  }
+
+  let fsNoLyricsMotionTimer = 0;
+  let restoreFsNoLyricsMedia = null;
+  let restoreFsNoLyricsControls = null;
+
+  function stopFsNoLyricsAnimation(keepTransition = false) {
+    if (fsNoLyricsMotionTimer) window.clearTimeout(fsNoLyricsMotionTimer);
+    fsNoLyricsMotionTimer = 0;
+    restoreFsNoLyricsMedia?.();
+    restoreFsNoLyricsMedia = null;
+    restoreFsNoLyricsControls?.();
+    restoreFsNoLyricsControls = null;
+    if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-nolyr-motion");
+  }
+
+  function setFsNoLyricsState(on, animateChange = true) {
+    const overlay = fsOverlay;
+    if (!overlay || on === overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
+    const forcingSide = on && overlay.classList.contains("ym-sl-fs-mode-hits");
+    const animate = animateChange && fsLayoutApplied && fsMotionOK() &&
+      !overlay.classList.contains("ym-sl-fs-no-anim");
+    const mediaStart = animate
+      ? (forcingSide ? fsHits?.artWrap : fsMediaHost)?.getBoundingClientRect()
+      : null;
+    const controlsStart = animate ? fsPlayerControls?.getBoundingClientRect() : null;
+    const titleStart = animate ? fsTitleEl?.getBoundingClientRect() : null;
+    const spacingStart = animate ? captureFsCoverControlSpacing() : [];
+
+    stopFsNoLyricsAnimation(animate);
+    if (forcingSide) {
+      const wasSuppressed = overlay.classList.contains("ym-sl-fs-no-anim");
+      overlay.classList.add("ym-sl-fs-no-anim");
+      applyFullscreenLayout("side", false);
+      if (!wasSuppressed) overlay.classList.remove("ym-sl-fs-no-anim");
+    }
+    if (animate) {
+      stopFsVideoLayoutMotion();
+      stopFsStageAnimation();
+      overlay.classList.add("ym-sl-fs-nolyr-motion");
+      void overlay.offsetWidth;
+    }
+    overlay.classList.toggle("ym-sl-fs-no-lyrics", on);
+    overlay.classList.toggle("ym-sl-fs-nolyr-portrait", on);
+    applyFsStage();
+    if (!animate) return;
+
+    restoreFsNoLyricsMedia = animateFsMediaGeometry(mediaStart, FS_STAGE_ANIM_MS);
+    restoreFsNoLyricsControls = animateFsStageControls(controlsStart, FS_STAGE_ANIM_MS, "bottom", spacingStart);
+    // The idle title can change parents when Studio drops out. Offset it
+    // after the dock is pinned so it travels from its visible starting point.
+    stopFsTitleCornerAnim();
+    animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
+    fsNoLyricsMotionTimer = window.setTimeout(stopFsNoLyricsAnimation, FS_STAGE_ANIM_MS + 80);
+  }
+
+  /* ---- fullscreen "no lyrics" notice ----------------------------------------
+     Video Background hides the lyrics panel until the first line plays, which is
+     a nice touch on a normal track — but it means a track with NO lyrics gives
+     no feedback whatsoever. This flashes a transient notice instead, so the user
+     is told AND can carry on watching the video.
+     Deliberately non-interactive: it must never block or capture the video. */
+  const FS_NO_LYRICS_MS = 5000;
+  let fsNoLyricsEl = null;
+  let fsNoLyricsCountEl = null;
+  let fsNoLyricsTimer = 0;
+
+  function showFsNoLyricsNotice(message) {
+    if (!fsActive || !fsOverlay) return;
+    // The other fullscreen layouts show the panel's own empty state, so the
+    // notice is Video Background only — elsewhere it would just be a second copy
+    // of the same sentence.
+    if (!fsOverlay.classList.contains("ym-sl-fs-mode-background")) return;
+    if (!fsNoLyricsEl) {
+      // The counter is aria-hidden: with aria-live on the pill, a value changing
+      // every second would make a screen reader announce each tick.
+      fsNoLyricsCountEl = h("span", {
+        class: "ym-sl-fs-notice-count",
+        "aria-hidden": "true",
+      });
+      fsNoLyricsEl = h(
+        "div",
+        { class: "ym-sl-fs-notice", role: "status", "aria-live": "polite" },
+        h("span", { class: "ym-sl-fs-notice-msg" }),
+        fsNoLyricsCountEl
+      );
+      fsOverlay.appendChild(fsNoLyricsEl);
+    }
+    // The text differs by cause ("No lyrics found." vs the load-failure line), so
+    // set it per call rather than baking it in at creation.
+    const msgEl = fsNoLyricsEl.firstElementChild;
+    if (msgEl && msgEl.textContent !== message) msgEl.textContent = message;
+    // Count the seconds down, so the dismissal is never a surprise.
+    let remaining = Math.round(FS_NO_LYRICS_MS / 1000);
+    if (fsNoLyricsCountEl) fsNoLyricsCountEl.textContent = String(remaining);
+    // Restart cleanly on a second skip: a notice still on screen would otherwise
+    // never re-animate, because the class never leaves.
+    fsNoLyricsEl.classList.remove("show");
+    void fsNoLyricsEl.offsetWidth;
+    fsNoLyricsEl.classList.add("show");
+    if (fsNoLyricsTimer) window.clearInterval(fsNoLyricsTimer);
+    fsNoLyricsTimer = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearInterval(fsNoLyricsTimer);
+        fsNoLyricsTimer = 0;
+        if (fsNoLyricsEl) fsNoLyricsEl.classList.remove("show");
+        return;
+      }
+      if (fsNoLyricsCountEl) fsNoLyricsCountEl.textContent = String(remaining);
+    }, 1000);
+  }
+
+  // The node lives inside fsOverlay, which is removed wholesale on exit, so this
+  // only has to drop the refs and any pending tick.
+  function clearFsNoLyricsNotice() {
+    if (fsNoLyricsTimer) { window.clearInterval(fsNoLyricsTimer); fsNoLyricsTimer = 0; }
+    fsNoLyricsEl = null;
+    fsNoLyricsCountEl = null;
+  }
+

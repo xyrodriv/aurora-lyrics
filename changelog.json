@@ -1,0 +1,286 @@
+{
+  "releases": [
+    {
+      "version": "1.11.0",
+      "date": "2026-12-15",
+      "title": "Better playback, smoother lyrics",
+      "features": [
+        "**Fullscreen Song & Video switching**\nYouTube Music Premium users can now switch between songs and music videos directly from fullscreen, including Stage Mode. The toggle automatically appears when both versions are available."
+      ],
+      "improvements": [
+        "Improved lyric loading to prevent the previous renderer from briefly appearing.",
+        "Updated lyric credits to use the **Satoshi** font consistently.",
+        "Reduced unnecessary lyric requests when switching between Song and Video."
+      ],
+      "fixes": [
+        "Fixed an issue where autoplay could cause lyrics to start at the end of the next song.",
+        "Fixed the playback progress bar occasionally jumping to the end of a newly playing track.",
+        "Fixed Next Up sometimes failing to appear for tracks with music videos.",
+        "Fixed incorrect lyric credits and timing offsets when switching between Song and Video.",
+        "Fixed several issues caused by rapidly switching between audio and music videos."
+      ]
+    },
+    {
+      "version": "1.10.1",
+      "date": "2026-12-15",
+      "title": "Chrome Web Store refresh",
+      "summary": "Updated the extension name, description, screenshots and promotional artwork.",
+      "features": [],
+      "fixes": []
+    },
+    {
+      "version": "1.10.0",
+      "date": "2026-12-14",
+      "title": "Lyric requests, global timing and a new Add-ons page",
+      "features": [
+        "Open **Add-ons** from the extension popup to manage your setup and see community contributions.",
+        "Request word-by-word lyrics when a song has no lyrics or only line timing.",
+        "Adjust **Global timing** in Options under Sync & timing. Reset it to zero to share community offsets.",
+        "See updated Aurora Community and Unison credits at the end of a song."
+      ],
+      "fixes": [
+        "Switching songs clears outdated lyric search results."
+      ]
+    },
+    {
+      "version": "1.9.0",
+      "date": "2026-12-07",
+      "title": "Spicy Lyrics API fix",
+      "features": [],
+      "fixes": []
+    },
+    {
+      "version": "1.8.1",
+      "date": "2026-12-06",
+      "title": "New logo",
+      "features": [],
+      "fixes": []
+    },
+    {
+      "version": "1.8.0",
+      "date": "2026-12-05",
+      "title": "Bug fix",
+      "features": [],
+      "fixes": []
+    },
+    {
+      "version": "1.7.2",
+      "date": "2026-12-04",
+      "title": "Winter mode, Apple Music lyrics, gapless playback, and an audio-reactive Kawarp.",
+      "features": [
+        "**Winter mode** is here: turn it on for snowy backgrounds and a refreshed seasonal look. **Cold Lyrics** give the **Spicy Lyrics renderer** an icy blue glow on Christmas songs, with an option to use it on every track.",
+        "TTML profiles now use your username in the link, like [aurora-lyrics.com/reckliv3](https://aurora-lyrics.com/reckliv3), instead of your Discord ID. Community and Unison lyrics are cached for 30 days, so repeat songs load instantly; clear the cache in settings.",
+        "**Apple Music lyrics** now move more smoothly, with word-by-word animation and scrolling that keep up in the panel and fullscreen.",
+        "**Gapless playback** is new: Aurora can skip the silence at the end of a track, so albums move from one song to the next with less dead air.",
+        "**Kawarp** can now react to the music, speeding up on loud parts and slowing down on quiet ones. A loudness threshold lets you tune how much the music has to lift before it picks up."
+      ],
+      "fixes": [
+        "Fullscreen Studio: the cover buttons and top controls now glide into place instead of snapping, in both directions and on either cover side.",
+        "Spicy Lyrics fullscreen: Space now pauses or plays instead of scrolling the lyrics.",
+        "Community offset errors now say what failed, with a reference code, **Copy diagnostics**, and **Retry**.",
+        "Copy buttons now confirm when something is copied instead of leaving you guessing."
+      ]
+    },
+    {
+      "version": "1.7.1",
+      "date": "2026-11-30",
+      "title": "Lyrics improvements",
+      "features": [
+        "Redesigned lyric search with track durations.",
+        "Added Aurora Lyrics File (.alrc) import and export."
+      ],
+      "fixes": [
+        "Smoothed Spicy Lyrics animations and fixed fullscreen layouts."
+      ]
+    },
+    {
+      "version": "1.7.0",
+      "date": "2026-11-29",
+      "title": "Native Spicy Lyrics and new update cards.",
+      "features": [
+        "Added native Spicy Lyrics for higher performance.",
+        "New update notice cards with a wider layout, Discord and GitHub links, and richer notes."
+      ],
+      "fixes": []
+    },
+    {
+      "version": "1.6.1",
+      "date": "2026-11-19",
+      "title": "Smoother fullscreen playback and a fixed TTML sync export.",
+      "features": [
+        "Stage controls now stretch to the edge of the lyrics column with cover art or a music video, so the seek bar and volume are easier to grab."
+      ],
+      "fixes": [
+        "Fullscreen playback is smoother on high-refresh displays and over 4K music videos.",
+        "Fixed TTML export with a sync offset: timestamps under a minute were left unshifted, which stretched a line's words across the verse.",
+        "Jump to current no longer sits under Next up in fullscreen, so it stays clickable with the queue open."
+      ]
+    },
+    {
+      "version": "1.6.0",
+      "date": "2026-11-19",
+      "title": "An immersive stage layout and animated cover art.",
+      "features": [
+        "Stage layout: in fullscreen, the cover art or music video fills one side of the screen and blends into the lyrics side. Turn it on with the new button on the artwork.",
+        "Animated Artwork: covers with a motion loop now play it instead of sitting still. Select tracks only; turn it on in Extensions.",
+        "Sung lines fade back as a song moves on, so the line being sung stands out. Optional in the add-ons panel.",
+        "Add-ons can optionally show in the extension popup, so you can browse them without opening the full marketplace.",
+        "Added Spicy Lyrics search, so matching a song takes one lookup instead of several.",
+        "Aurora no longer contacts MusicBrainz or ListenBrainz, and asks for access to fewer sites."
+      ],
+      "fixes": [
+        "Fixed Better Lyrics showing a blank panel instead of the no-lyrics message and its LRCLIB search when a song has no lyrics.",
+        "Spicy Lyrics keeps up better in the lyrics panel, with smoother scrolling on busier songs.",
+        "Fixed songs with brackets or featured artists in the title matching the wrong lyrics."
+      ]
+    },
+    {
+      "version": "1.5.1",
+      "date": "2026-11-17",
+      "title": "Community lyrics timeout fix.",
+      "features": [],
+      "fixes": [
+        "Fixed community lyrics timing out."
+      ]
+    },
+    {
+      "version": "1.5.0",
+      "date": "2026-11-17",
+      "title": "A fullscreen for empty tracks and a rebuilt picture-in-picture view.",
+      "features": [
+        "Opening fullscreen on a track without lyrics now keeps the artwork and controls in a proper layout, with a Search lyrics button in reach.",
+        "Picture-in-picture lyrics have been rebuilt to match the fullscreen player, with smoother lyric fades and easier seeking and volume control."
+      ],
+      "fixes": [
+        "Aurora now asks for fewer site permissions; iTunes and Deezer access are gone."
+      ]
+    },
+    {
+      "version": "1.4.0",
+      "date": "2026-11-16",
+      "title": "A refreshed fullscreen layout and a new Better Lyrics renderer.",
+      "features": [
+        "Fullscreen has a refreshed layout for cover-art and music-video tracks, with the title, artists and writers above a cleaner seek bar and transport row.",
+        "Better Lyrics (Braccato) is now a third lyrics renderer, with its own line animations, smooth scrolling and optional wavy letters. Choose it in Renderer settings; it clears the previous song's lines as soon as the next track starts."
+      ],
+      "fixes": [
+        "Double-clicking the cover art now opens Aurora fullscreen instead of YouTube Music's own fullscreen view."
+      ]
+    },
+    {
+      "version": "1.3.0",
+      "date": "2026-11-15",
+      "title": "Faster lyrics loading, Unison, and a rebuilt Options panel.",
+      "features": [
+        "Lyrics for the next track are fetched ahead of time, so skipping ahead fills the panel faster instead of waiting for a fresh lookup.",
+        "Unison is now a lyrics source, with word-level and line-level syncs and the uploader credited in the panel and fullscreen view. When Spicy only has line-level timing, Aurora checks Unison for a word-level version before falling back.",
+        "LRCLIB tracks that include word timing now highlight each word as it is sung. A short notice appears when that timing may be less precise than a hand-made sync.",
+        "The Options panel has a new layout with three sections: Sync & timing, Lyrics file, and Cache. The Cache section shows what is stored for the current song and lets you clear it."
+      ],
+      "fixes": [
+        "Fixed the previous song's lyrics sometimes staying on screen after the track changed."
+      ]
+    },
+    {
+      "version": "1.2.0",
+      "date": "2026-11-12",
+      "title": "A new fullscreen layout, shared offsets, and reports that actually send.",
+      "features": [
+        "Fullscreen now opens in a new Hits layout for songs: artwork, title, playback controls and credits at the top, with the lyrics directly underneath. The layout button switches between Hits and Video + Lyrics.",
+        "The Sync tab now has a Community offset section: set an offset, add an optional name, and post it for everyone. Other listeners get the shared offset automatically; the poster can undo it, and anyone can report a bad one.",
+        "The Aurora Bloom theme is now Kawarp, with a refreshed set of controls.",
+        "More quality-of-life updates across the extension."
+      ],
+      "fixes": [
+        "The Options panel no longer goes blank when you switch between Sync, File, and Cache.",
+        "Report a problem now actually sends your report, and every add-on has a Send feedback option."
+      ]
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-11-04",
+      "title": "A rebuilt add-ons panel, and singers on the line.",
+      "features": [
+        "The add-ons panel is rebuilt from the ground up: a rail of cards, a detail view that slides in over it, search that settles into place, and switches you can read at a glance.",
+        "Lyrics now show who sings each line. This is experimental for now: when a TTML credits singers, their name sits above the first line of their part, with their real name underneath when the file has one."
+      ],
+      "fixes": [
+        "TTML files that time lines with begin, dur or end attributes instead of absolute timestamps now land in the right place."
+      ]
+    },
+    {
+      "version": "1.0.5",
+      "date": "2026-11-01",
+      "title": "Announcements, community lyrics, and your profile.",
+      "features": [
+        "Occasional announcements from the developer now appear beside the Aurora button in the top bar. Click the note for the full message, or dismiss it.",
+        "Approved community lyrics now load alongside Spicy Lyrics and LRCLIB, with the maker and uploader credited in the panel.",
+        "Clicking a maker or uploader credit opens their Aurora profile in a new tab, including self-uploads where one person did both.",
+        "Self-uploaders can publish a TTML straight from the Aurora Discord server, with the sync credited to them."
+      ],
+      "fixes": []
+    },
+    {
+      "version": "1.0.4",
+      "date": "2026-10-31",
+      "title": "Skipped.",
+      "features": [],
+      "fixes": [],
+      "skipped": true
+    },
+    {
+      "version": "1.0.3",
+      "date": "2026-10-30",
+      "title": "A new home for your add-ons.",
+      "features": [
+        "The add-ons panel now opens on a proper home screen: the song you're playing, sharp cover art, a one-click path to the lyrics, panel settings, and what changed in this update. The full catalogue still lives in the sidebar.",
+        "Use the arrow keys in fullscreen: left and right seek, and up and down change the volume. Hold Shift for bigger steps.",
+        "Hover over the cover art in fullscreen to like the song without leaving the view."
+      ],
+      "fixes": [
+        "The Jump to current button now appears after you scroll in both lyrics styles, and clicking it returns to the playing line right away.",
+        "Spicy lyrics now stay where you scroll instead of jumping back to the current line after a few seconds."
+      ]
+    },
+    {
+      "version": "1.0.2",
+      "date": "2026-10-28",
+      "title": "New player bar fixes.",
+      "features": [],
+      "fixes": [
+        "The dot on the progress line now takes the artwork's colour and glides smoothly with the line.",
+        "The 'Always show the volume slider' switch is greyed out on the new player bar, which has its own volume slider."
+      ]
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-10-28",
+      "title": "Ready for YouTube Music's new player bar.",
+      "features": [],
+      "fixes": [
+        "Lyrics load again now that YouTube Music has replaced its player bar.",
+        "Play, pause, skip, seek, volume, artwork and the fullscreen title all work with the new bar, and the old bar still works exactly as before.",
+        "Like and dislike in fullscreen now rate the song instead of only changing the icon.",
+        "Custom player-bar icons cover the playback and menu buttons on the new bar.",
+        "The Dynamic theme's frosted bar and artwork accent colour follow the new bar, including a progress line that takes the thumbnail's colour.",
+        "The Now Playing panel's page shift and the fullscreen chrome follow the new bar too.",
+        "The 'Song info left, controls centred' switch is greyed out when the new bar already lays itself out that way.",
+        "Artwork tinting now colours the whole progress line, so the colour no longer turns pink as the song plays.",
+        "Smooth progress line now works on the new bar, so the line glides instead of jumping once a second."
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-10-26",
+      "title": "Aurora Lyrics, from the start.",
+      "features": [
+        "Word-level synced lyrics in the YouTube Music Lyrics tab, with the active word lit and the lines around it stepping back.",
+        "A fullscreen view over the artwork, with a per-track offset and romanization for Japanese and Korean tracks.",
+        "Lyrics from Spicy Lyrics and LRCLIB, with a manual search in the panel when the automatic lookup misses.",
+        "Optional add-ons: the Aurora Bloom backdrop with artwork tinting, Aurora Flow, Next Up, song notes, a sleep timer and picture-in-picture lyrics, plus snippets.",
+        "No account, no analytics, no Aurora server. The track's title, artist, album and duration are the only things sent anywhere."
+      ],
+      "fixes": []
+    }
+  ]
+}

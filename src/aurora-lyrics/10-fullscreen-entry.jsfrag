@@ -1,0 +1,1035 @@
+  function enterFullscreenMode() {
+    if (fsActive || !panelEl) return;
+    fsActive = true;
+    // Fullscreen owns the panel from here, so tab-driven setPanel() is ignored
+    // (it early-returns on fsActive). But animate() gates on panelVisible, so
+    // entering from a non-Lyrics tab (Comments, …) would leave panelVisible
+    // false and the panel painted-but-frozen. Force it on and park the tab state
+    // to restore on exit. Cannot call setPanel(true) — fsActive is already true.
+    fsSavedPanelVisible = panelVisible;
+    panelVisible = true;
+    // Fullscreen takes over the backdrop entirely, so stop the page-wide Kawarp
+    // for every track (song or music video) — only one Kawarp ever runs.
+    suspendPageKawarp();
+    // The toolbar (and its Options button) is hidden in fullscreen, so close the
+    // overlay rather than leaving it stranded behind the fullscreen surface.
+    const openOptions = document.querySelector(".ym-sl-options-overlay");
+    if (openOptions) openOptions.classList.add("hidden");
+
+    fsSavedPanel = { parent: panelEl.parentElement, next: panelEl.nextSibling };
+
+    // Self-contained blurred-artwork backdrop. We render our own rather than
+    // reparenting dynamic.js's Kawarp host because dynamic.js's rootObserver
+    // actively yanks pageBgHost back into pageBgRoot, stealing it out of the
+    // overlay within a frame.
+    const initialTrack = getCurrentTrack();
+    const initialArt = initialTrack && initialTrack.artworkUrl;
+    fsBgImg = h("img", {
+      class: "ym-sl-fs-bg-img",
+      src: hiResArt(initialArt) || "",
+      alt: "",
+    });
+    const tint = h("div", { class: "ym-sl-fs-bg-tint" });
+
+    fsMediaHost = h("div", { class: "ym-sl-fs-media" });
+    fsLyricsHost = h("div", { class: "ym-sl-fs-lyrics" });
+    fsLyricsShade = h("div", { class: "ym-sl-fs-lyrics-shade", "aria-hidden": "true" });
+    // The has-video class is added below once we know whether YTM's <video> is
+    // real. Video-background mode uses the live video directly plus the
+    // readability gradient; there is no cloned or blurred video layer.
+    fsOverlay = h("div", { class: "ym-sl-fs-overlay" }, fsBgImg, tint, fsMediaHost, fsLyricsShade, fsLyricsHost);
+    applyFullscreenLyricsGradient();
+    document.body.appendChild(fsOverlay);
+    // In-page fullscreen fades in. Native fullscreen deliberately
+    // gets no entrance: the browser is already repainting the whole display, so a
+    // fade on top of that reads as a late start rather than a transition.
+    if (currentSettings.fullscreenInPage && fsMotionOK() && typeof fsOverlay.animate === "function") {
+      fsEnterAnimation = fsOverlay.animate(
+        [{ opacity: 0, transform: "scale(.99)" }, { opacity: 1, transform: "none" }],
+        { duration: FS_ANIM_MS + 40, easing: "cubic-bezier(.22, .61, .36, 1)" }
+      );
+    }
+    //: the media/lyrics panes are transitioned on left/width, so
+    // applying the entry layout to them animates them sliding in from the CSS
+    // default (side) — a visible "side layout" flash on cover-art entry. Hold
+    // transitions off until the first paint, then drop the class (the double-rAF
+    // in buildFullscreenControls does the actual removal so the opacity fade is
+    // live too). Layout cycling on the cycle button keeps animating normally.
+    fsOverlay.classList.add("ym-sl-fs-no-anim");
+    // The artwork's layout switch. Built here so it exists
+    // before the first paint; the saved side is applied with no animation, as
+    // the entry paint must not slide the columns into place.
+    buildFsCoverSwitch();
+    applyFsCoverSide(readStoredFsCoverSide(), false);
+    // Overlay title ("Artist Track"). Built here rather than inside
+    // buildFullscreenControls() because it is not a control: it belongs to the
+    // overlay surface and must exist independently of the chrome row.
+    fsTitleEl = h("div", { class: "ym-sl-fs-title", "aria-hidden": "true" });
+    // Apply the font family inline so nothing in the cascade can override it
+    // (inline style beats every class selector). The CSS rule below declares
+    // the same stack for the initial paint; the inline assignment is the
+    // belt-and-suspenders that keeps it visible.
+    fsTitleEl.style.fontFamily =
+      "\"SpicyLyrics\", \"Noto Sans Georgian\", \"Vazirmatn\"," +
+      " \"SF Pro Display\", \"SF Pro Text\", \"SF Pro\", -apple-system," +
+      " BlinkMacSystemFont, \"Helvetica Neue\", \"Segoe UI\", Arial, sans-serif";
+    // The renderer loads SpicyLyrics inside its own mount point, which can
+    // leave light-DOM elements (like this title) without the family. Re-pin
+    // the stylesheet at document level so the @font-face is visible here too.
+    // Bundled stylesheet only: the old live fonts.spikerko.org link was
+    // unpinned and carried no integrity check, so a compromise of that host
+    // meant attacker-controlled CSS on every YouTube Music page. If the
+    // bundled link cannot load, the inline fontFamily above still applies
+    // (falling through to the next family in the stack).
+    try {
+      if (SPICY_LYRICS_FONT_CSS && !document.querySelector("link[data-aurora-spicy-font]")) {
+        const fontLink = document.createElement("link");
+        fontLink.rel = "stylesheet";
+        fontLink.href = SPICY_LYRICS_FONT_CSS;
+        fontLink.setAttribute("data-aurora-spicy-font", "1");
+        document.head.appendChild(fontLink);
+      }
+    } catch (_) {}
+    fsOverlay.appendChild(fsTitleEl);
+    // Fullscreen "Next up" list, bottom-left. Reuses the title's font stack so
+    // it reads as part of the composition (Apple font" = Spicy Lyrics).
+    fsNextUp = h("div", { class: "ym-sl-fs-nextup", "aria-hidden": "true" });
+    fsNextUp.style.fontFamily = fsTitleEl.style.fontFamily;
+    fsOverlay.appendChild(fsNextUp);
+    // Bottom-right escape hatch for a track with no lyrics: the lyrics column is
+    // faded out in that state, so the panel's own empty-state button is not
+    // reachable. Hidden unless.ym-sl-fs-no-lyrics is on. One pill holds Search
+    // on the left and Request on the right (added by refreshEmptyRequest when
+    // the track can be requested). Both buttons are icon-only: aria labels name
+    // them for assistive tech, and data-tip drives the visual tooltip.
+    const fsActionPill = h("div", {
+      class: "ym-sl-fs-cta",
+      role: "group",
+      "aria-label": "Lyrics options",
+    });
+    const fsSearchBtn = h("button", {
+      class: "ym-sl-fs-cta-btn ym-sl-fs-cta-search",
+      type: "button",
+      "aria-label": "Search lyrics",
+      "data-tip": "Search lyrics",
+    }, svgPathIcon(SEARCH_ICON_PATH));
+    fsSearchBtn.addEventListener("click", () => toggleSearchPanel());
+    fsActionPill.appendChild(fsSearchBtn);
+    fsOverlay.appendChild(fsActionPill);
+    mountFsAvSwitch();
+    refreshEmptyRequest();
+
+    // (The "See all" full-queue panel was removed: click-to-jump was
+    // abandoned, so there is nothing left to open. The Next up list above is
+    // now display-only.)
+    refreshFsTitle();
+    // Kick the media reconcile NOW instead of waiting up to 2s for the refresh
+    // tick. Entry builds the static cover card immediately, but the animated
+    // cover's lookup was only ever started by the tick — so entering fullscreen
+    // on a track whose art was already CACHED still showed the YTM cover first for
+    // up to two seconds before the animated one appeared.
+    reconcileFsMediaArt();
+    // Long-title marquee: re-measure whenever the title's box changes width
+    // (viewport resize, pane resize, font swap). updateFsTitleMarquee() itself
+    // is idempotent — when the text fits it removes the class and leaves the
+    // injected <style> tag in place for the next overflow.
+    fsTitleRO = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === fsPlayerControls && fsPortraitViewport.matches) {
+          const height = Math.ceil(entry.borderBoxSize[0].blockSize);
+          if (height > 0) fsOverlay?.style.setProperty("--ym-sl-fs-portrait-controls-height", height + "px");
+        }
+      }
+      // The title is stable now; only re-measure when its box actually changes.
+      if (entries.some(({ target }) => target === fsTitleEl)) {
+        updateFsTitleMarquee();
+      }
+    });
+    fsTitleRO.observe(fsTitleEl);
+    // Request native browser fullscreen immediately while the user activation
+    // from the click is still fresh. documentElement is always present, always
+    // laid out, and always allowed; requesting on fsOverlay failed silently in
+    // some Chrome versions when the element had just been appended. Done
+    // before the rest of the setup so the activation token cannot be consumed
+    // by anything else in this function first.
+    //
+    // In-page fullscreen skips this entirely. The overlay is
+    // already `position: fixed; inset: 0`, so it covers the viewport on its own;
+    // native fullscreen only adds taking over the whole display, which also
+    // strands the tab strip and every other tab. Escape still exits, because
+    // handleFsKeydown() exits whenever there is no fullscreenElement.
+    if (!currentSettings.fullscreenInPage) {
+      try {
+        const target = document.documentElement;
+        if (target.requestFullscreen) {
+          fsNativeRequested = true;
+          const p = target.requestFullscreen();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        }
+      } catch (_) {}
+    } else {
+      // In-page: the document behind is still scrollable, so lock it. Without
+      // this the page can scroll under the overlay and a scrollbar strip stays
+      // visible beside it (native fullscreen normally removes both).
+      fsSavedHtmlOverflow = document.documentElement.style.overflow;
+      document.documentElement.style.overflow = "hidden";
+    }
+    fsLyricsShadeTimer = window.setInterval(() => sampleFullscreenLyricsBrightness(), FS_LYRICS_SHADE_SAMPLE_MS);
+
+    // Left: YTM's real <video> when there is one, otherwise the cover art.
+    const video = findPlayerVideo();
+    if (video) {
+      const wasPlaying = !video.paused;
+      const resumeAt = video.currentTime;
+      fsSavedVideo = {
+        node: video,
+        parent: video.parentElement,
+        next: video.nextSibling,
+        cssText: video.style.cssText,
+      };
+      setFsVideoLayout(true);
+      publishFsVideoAspect(video);
+
+      // Ambient backdrop: Kawarp fed by the LIVE video. This replaces the old
+      // low-res blurred/dimmed copy of the video, which cost a full-viewport
+      // canvas blur every frame and looked muddier. The 2D
+      // canvas is created but left blank; it only starts drawing if Kawarp is
+      // unavailable (no WebGL / Dynamic add-on off).
+      fsBgCanvas = h("canvas", { class: "ym-sl-fs-bg-canvas" });
+      fsBgCtx = fsBgCanvas.getContext("2d", { alpha: false });
+      fsOverlay.insertBefore(fsBgCanvas, fsMediaHost);
+      fsBgLastDrawAt = 0;
+      // findPlayerVideo() returns the <video> itself, not a container — querying
+      // a video inside a video returns null, which silently started Kawarp with
+      // no source at all.
+      const liveVideoEl = video.tagName === "VIDEO" ? video : video.querySelector("video");
+      startFullscreenKawarp("", liveVideoEl).then((ok) => {
+        if (ok || !fsActive) return;
+        requestAnimationFrame(() => {
+          drawBgFrame();
+          startBgDrawLoop();
+        });
+      });
+
+      fsMediaHost.appendChild(video);
+      // YTM may keep player-bar inline styles on the node after reparenting.
+      // Override them directly so the video reliably fills the media pane
+      // regardless of what YTM left behind. (Media host positioning itself is
+      // handled by the animated CSS rules, not inline.)
+      video.style.setProperty("position", "absolute", "important");
+      video.style.setProperty("top", "0", "important");
+      video.style.setProperty("left", "0", "important");
+      video.style.setProperty("right", "0", "important");
+      video.style.setProperty("bottom", "0", "important");
+      video.style.setProperty("width", "100%", "important");
+      video.style.setProperty("height", "100%", "important");
+      video.style.setProperty("max-width", "none", "important");
+      video.style.setProperty("max-height", "none", "important");
+      // Fill the media pane edge-to-edge so the 16:9 video never leaves the
+      // two horizontal black bars reported on. The video is
+      // cropped instead of letterboxed - matches what Ableton / Spicy do for
+      // their fullscreen MV pane, and the host already has rounded corners
+      // so the cropped edges look intentional rather than truncated.
+      video.style.setProperty("object-fit", "cover", "important");
+      video.style.setProperty("background", "transparent", "important");
+      // Reparenting a media element can pause it in some engines; nudge it back.
+      if (wasPlaying && video.paused) {
+        try {
+          video.currentTime = resumeAt;
+          video.play().catch(() => {});
+        } catch (_) {}
+      }
+      // Still uploads (Official Audio / Lyric Video) hand the ambient backdrop
+      // to Kawarp. Must run after the canvas exists, since Kawarp only takes
+      // over by adding a class that hides it.
+      applyStaticVideoBackdrop();
+    } else {
+      const track = getCurrentTrack();
+      const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
+      if (artUrl) {
+        // CREATE-OR-REUSE, never create unconditionally. reconcileFsMediaArt()
+        // already ran above (it is kicked right after the art video is adopted)
+        // and it calls ensureFsArtImg(), so by the time we get here the card
+        // usually EXISTS already. Assigning a fresh <img> over it orphaned the
+        // first one in the pane: both are IMG.ym-sl-fs-art with the same src, the
+        // flex row squeezes them to half width each, and the orphan is only
+        // cleaned up by the next 2s tick — two covers side by side on entry.
+        // Live-captured on the real page:
+        //   'IMG.ym-sl-fs-art 583x583 block/1 | IMG.ym-sl-fs-art 583x583 block/1'
+        // then one card, ~2s later. ensureFsArtImg() also removes any stray card,
+        // so this is the same single-create point reconcile uses.
+        const card = ensureFsArtImg();
+        if (card) {
+          setFsArtSrc(card, hiResArt(artUrl));
+        }
+      }
+      // Song fullscreen: replace the blurred cover backdrop with Kawarp when the
+      // Dynamic add-on is active (it suspends its page-wide instance for us).
+      startFullscreenKawarp(artUrl ? hiResArt(artUrl) : "");
+    }
+
+    // Right: the live lyrics panel. Same node, so timing/scroll are preserved.
+    fsLyricsHost.appendChild(panelEl);
+    panelEl.classList.remove("hidden");
+    if (linesRoot?.querySelector(".ym-sl-empty")) setFsNoLyricsState(true, false);
+    amllSyncAlignPosition();
+    buildFullscreenControls();
+    if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
+    // Detaching a scrollable element resets its scrollTop to 0, so without this
+    // fullscreen always opened on the TOP of the song no matter where the
+    // playhead was. The recentre window also rides out the overlay's entrance
+    // layout, which is still moving for a few frames after this point.
+    if (braccatoOwnsTrack()) {
+      braccatoRecoverScroll();
+    } else {
+      recentreActiveLine();
+      braccatoRelayout();
+    }
+
+    // Keep the cover-art layers in sync if the track changes mid-fullscreen.
+    // The sharp card art (fsArtImg) and the blurred backdrop (fsBgImg) are
+    // separate nodes; refreshing only the backdrop left the square cover card
+    // showing the previous song's artwork after a skip.
+    fsBgRefresh = setInterval(() => {
+      if (!fsActive) return;
+      // Catch a track swap between MV and no-MV mid-fullscreen so the backdrop
+      // switches from cover art to the live video (or back). Without this,
+      // fullscreen opened on a no-MV track is stuck on cover art forever.
+      syncFsVideoMode();
+      // No band re-derive here any more. This tick used to be
+      // the only thing that noticed a viewport resize and moved the chrome; the
+      // chrome is anchored to the overlay's own bottom now, so it follows a
+      // resize by itself.
+      // Catch a track change between a live video and a still upload
+      // (Official Audio / Lyric Video) while staying in MV mode. Idempotent.
+      applyStaticVideoBackdrop();
+      const t = getCurrentTrack();
+      const u = t && t.artworkUrl;
+      const hi = hiResArt(u);
+      if (hi) {
+        if (fsBgImg && fsBgImg.getAttribute("src") !== hi) fsBgImg.setAttribute("src", hi);
+        if (fsKawarpActive) syncFullscreenKawarpArt(hi);
+      }
+      // Owns creating AND updating the sharp cover card, so a skip that lands
+      // before the new artwork URL exists cannot leave the pane empty.
+      reconcileFsMediaArt();
+    }, 2000);
+
+    // Native fullscreen is requested near the top of enterFullscreenMode(),
+    // while the click's user activation is still fresh. The earlier call
+    // targets document.documentElement so the activation token and a laid-out
+    // element are guaranteed.
+
+    document.addEventListener("keydown", handleFsKeydown, true);
+    document.addEventListener("fullscreenchange", handleFsFullscreenChange);
+    fsPortraitViewport.addEventListener("change", syncFsStageViewport);
+    startFsIdleTracking();
+    // Media-element watchers: they detect a skip the moment YTM tears the source
+    // down, instead of waiting up to 500ms for the housekeeping pass.
+    startFsMediaWatchers();
+  }
+
+  /* ---- in-page fullscreen: open/close motion --------------
+     The in-tab fullscreen is a surface INSIDE the page, so it can enter and leave
+     like one. Native fullscreen does not get the closing fade: the browser has
+     already returned to the page, and a 220ms ghost over it reads as lag. */
+  const FS_ANIM_MS = 220;
+  function fsMotionOK() {
+    return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function exitFullscreenMode(immediate) {
+    if (!fsActive) return;
+    // Strictly boolean. The Exit button used to bind this straight to the click
+    // handler, so `immediate` was a MouseEvent — truthy — and every click tore
+    // the overlay down without the fade. A caller that means "now" passes true.
+    immediate = immediate === true;
+    if (fsExitAnimation) {
+      if (!immediate) return;             // a close is already in flight
+      // Teardown must not wait for a fade that may never finish once the
+      // script's own UI is being removed.
+      try { fsExitAnimation.cancel(); } catch (_) {}
+      fsExitAnimation = null;
+    }
+    const overlay = fsOverlay;
+    const canAnimate = !immediate &&
+      currentSettings.fullscreenInPage &&
+      overlay && overlay.isConnected &&
+      typeof overlay.animate === "function" &&
+      fsMotionOK();
+    // Sample the entrance animation's CURRENT opacity before cancelling it:
+    // cancel() snaps the element straight back to 1, so closing while the fade-in
+    // is still running would flash the overlay at full strength first.
+    let startOpacity = 1;
+    if (canAnimate) {
+      try {
+        const raw = Number(getComputedStyle(overlay).opacity);
+        if (Number.isFinite(raw)) startOpacity = Math.min(1, Math.max(0, raw));
+      } catch (_) {}
+    }
+    if (fsEnterAnimation) {
+      try { fsEnterAnimation.cancel(); } catch (_) {}
+      fsEnterAnimation = null;
+    }
+    if (!canAnimate) {
+      finishFullscreenExit();
+      return;
+    }
+    fsExitAnimation = overlay.animate(
+      [{ opacity: startOpacity, transform: "none" }, { opacity: 0, transform: "scale(.985)" }],
+      { duration: FS_ANIM_MS, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" }
+    );
+    const done = () => {
+      fsExitAnimation = null;
+      finishFullscreenExit();
+    };
+    fsExitAnimation.finished.then(done).catch(done);
+  }
+
+  function finishFullscreenExit() {
+    if (!fsActive) return;
+    fsExitAnimation = null;
+    fsEnterAnimation = null;
+    if (fsVideoModeSwapTimer) { clearTimeout(fsVideoModeSwapTimer); fsVideoModeSwapTimer = 0; }
+    // Stop the pending-MV attach poll too, or it would keep calling
+    // syncFsVideoMode() after the overlay is gone.
+    if (fsVideoWaitTimer) { clearTimeout(fsVideoWaitTimer); fsVideoWaitTimer = 0; }
+    // Drop the chrome-heal watchdog too, or it would fire against a removed overlay
+    // on the next entry (the timer re-arms itself on the next fade-out anyway).
+    if (fsChromeFadeHealTimer) { clearTimeout(fsChromeFadeHealTimer); fsChromeFadeHealTimer = 0; }
+    // Same for the minimum-hold deferred restore (FS_CHROME_FADE_MIN_MS).
+    if (fsChromeFadeHoldTimer) { clearTimeout(fsChromeFadeHoldTimer); fsChromeFadeHoldTimer = 0; }
+    // The .ym-sl-fs-swapping chrome fade that used to need clearing here is gone
+    // — the mode swap no longer fades the controls at all.
+    fsActive = false;
+    fsNativeRequested = false;
+    stopFsIdleTracking();
+    document.removeEventListener("keydown", handleFsKeydown, true);
+    stopFsMediaWatchers();
+    document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
+    fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
+    stopFsStageAnimation();
+    stopFsNoLyricsAnimation();
+    stopFsVideoLayoutMotion();
+    stopFsNextUpMove();
+
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        const pending = document.exitFullscreen();
+        if (pending && typeof pending.catch === "function") pending.catch(() => {});
+      }
+    } catch (_) {}
+
+    // Restore the video to the exact slot it came from.
+    if (fsSavedVideo && fsSavedVideo.node && fsSavedVideo.parent) {
+      const { node, parent, next } = fsSavedVideo;
+      if (next && next.parentNode === parent) parent.insertBefore(node, next);
+      else parent.appendChild(node);
+      if (Object.prototype.hasOwnProperty.call(fsSavedVideo, "cssText")) {
+        node.style.cssText = fsSavedVideo.cssText;
+      }
+    }
+    // Restore the lyrics panel to the exact slot it came from.
+    if (fsSavedPanel && fsSavedPanel.parent && panelEl) {
+      const { parent, next } = fsSavedPanel;
+      if (next && next.parentNode === parent) parent.insertBefore(panelEl, next);
+      else parent.appendChild(panelEl);
+    }
+    // Same reparenting reset as on the way in: leaving fullscreen would otherwise
+    // drop the panel back to the top of the song.
+    if (braccatoOwnsTrack()) {
+      braccatoRecoverScroll();
+    } else {
+      recentreActiveLine();
+      braccatoRelayout();
+    }
+
+    // Put back the tab-driven visibility we overrode on entry. Without this,
+    // exiting fullscreen while the active tab is NOT ours (Comments, …) leaves
+    // the panel on screen, because `hidden` was removed on entry and never
+    // restored. fsActive is already false here, so the DOM classes are the only
+    // thing left to reconcile.
+    if (fsSavedPanelVisible !== null) {
+      const wasVisible = fsSavedPanelVisible;
+      fsSavedPanelVisible = null;
+      panelVisible = wasVisible;
+      if (panelEl) panelEl.classList.toggle("hidden", !wasVisible);
+      syncNativePanel(wasVisible);
+    }
+
+    if (fsBgRefresh) { clearInterval(fsBgRefresh); fsBgRefresh = null; }
+    stopBgDrawLoop();
+    if (fsBgCanvas && fsBgCanvas.parentElement) {
+      fsBgCanvas.parentElement.removeChild(fsBgCanvas);
+    }
+    fsBgCanvas = null;
+    fsBgCtx = null;
+    fsBgLastDrawAt = 0;
+    if (fsLyricsShadeTimer) { clearInterval(fsLyricsShadeTimer); fsLyricsShadeTimer = 0; }
+    if (fsLyricsShadeReader) { try { fsLyricsShadeReader.cancel(); } catch (_) {} }
+    if (fsLyricsShadeTrack) { try { fsLyricsShadeTrack.stop(); } catch (_) {} }
+    if (fsLyricsShadeStream) { try { fsLyricsShadeStream.getTracks().forEach((track) => track.stop()); } catch (_) {} }
+    fsLyricsShadeReader = null;
+    fsLyricsShadeCapture = null;
+    fsLyricsShadeTrack = null;
+    fsLyricsShadeStream = null;
+    fsLyricsShadeCanvas = null;
+    fsLyricsShadeCtx = null;
+    fsLyricsShadeCanvasTainted = false;
+    fsLyricsShadeSampleInFlight = false;
+    fsLyricsShade = null;
+    fsLyricsShadeLevel = 0;
+    fsLyricsShadeTarget = 0;
+    fsLyricsShadeLastSampleAt = 0;
+    // Hand the backdrop back: dispose our Kawarp, then let the Dynamic add-on
+    // resume its page-wide one so exactly one is ever running.
+    stopFullscreenKawarp();
+    resumePageKawarp();
+    fsBgImg = null;
+    // Clear the cover-card crossfade handlers and invalidate any in-flight
+    // load callback so a slow decode landing after teardown cannot reveal a
+    // stale <img> (or attach to a new one created on next entry).
+    if (fsArtImg) {
+      fsArtImg.onload = null;
+      fsArtImg.onerror = null;
+    }
+    fsArtImg = null;
+    ++fsArtImgSeq;
+    cleanupFsHitsToSide();
+    fsLayoutApplied = false;
+    const fsOptionsOverlay = document.querySelector(".ym-sl-fs-options-overlay");
+    if (fsOptionsOverlay) fsOptionsOverlay.remove();
+    if (fsSavedHtmlOverflow !== null) {
+      document.documentElement.style.overflow = fsSavedHtmlOverflow;
+      fsSavedHtmlOverflow = null;
+    }
+    unmountFsAvSwitch();
+    if (fsOverlay) fsOverlay.remove();
+    fsOverlay = null;
+    // AMLL outlives the overlay inside the restored panel; put its normal focal
+    // line back now that Hits is gone.
+    amllSyncAlignPosition();
+    fsMediaHost = null;
+    fsLyricsHost = null;
+    fsControls = null;
+    fsLayoutSelect = null;
+    // The switch's nodes went with the overlay; drop the refs and the helper
+    // class's pending timer so a second entry starts clean.
+    fsCoverSwitch = null;
+    fsArtLikeButton = null;
+    // Hits nodes went with the overlay. Drop the refs and the header observer
+    // so the next entry starts clean.
+    if (fsHitsRO) { fsHitsRO.disconnect(); fsHitsRO = null; }
+    fsHits = null;
+    fsHitsTrackKey = "";
+    fsHitsMetaKey = "";
+    if (fsHudTimer) { window.clearTimeout(fsHudTimer); fsHudTimer = 0; }
+    fsHudEl = null;
+    if (fsCoverFlipTimer) { window.clearTimeout(fsCoverFlipTimer); fsCoverFlipTimer = 0; }
+    if (fsCoverShadeTimer) { window.clearTimeout(fsCoverShadeTimer); fsCoverShadeTimer = 0; }
+    if (fsCoverShadeSideTimer) { window.clearTimeout(fsCoverShadeSideTimer); fsCoverShadeSideTimer = 0; }
+    // Long-title marquee teardown. Disconnect the resize observer
+    // and clear any inline shift/marquee state on the inner so a second
+    // fullscreen entry starts from a clean baseline. fsTitleInner is gone
+    // with its parent.
+    if (fsTitleRO) { fsTitleRO.disconnect(); fsTitleRO = null; }
+    fsTitleInner = null;
+    // The title node lives inside fsOverlay, which was just removed above.
+    fsTitleEl = null;
+    fsTitleCornerAnim = null;
+    fsNextUp = null;
+    // Same for the "no lyrics" notice: its node went with the overlay, so this
+    // only has to drop the ref and any pending dismiss timer.
+    clearFsNoLyricsNotice();
+    // Drop the pending year retry; it touches nodes that went with the overlay.
+    if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
+    fsTitleDeferWriters = false;
+    fsTitleParts = null;
+    // The loading spinner lives inside fsOverlay too. Drop its pending timer so
+    // it cannot fire after the overlay is gone.
+    fsSpinnerEl = null;
+    if (fsSpinnerTimer) { window.clearTimeout(fsSpinnerTimer); fsSpinnerTimer = 0; }
+    // Bright-video controls scrim: the flag drives a class on fsOverlay, which
+    // was just removed, so just drop it for the next entry.
+    fsBrightVideo = false;
+    // Invalidate any pending video-ready reveal (and drop its spinner) so it
+    // cannot restore a pane that no longer exists.
+    cancelFsVideoReady();
+    fsVideoSpinnerEl = null;
+    // Drop any pending media dissolve: the pane is going away, so clear the
+    // timer and the flag instead of letting a stale fade-in run against a
+    // detached host.
+    if (fsMediaFadeTimer) { window.clearTimeout(fsMediaFadeTimer); fsMediaFadeTimer = 0; }
+    if (fsMediaFadeSafetyTimer) { window.clearTimeout(fsMediaFadeSafetyTimer); fsMediaFadeSafetyTimer = 0; }
+    fsMediaFadingOut = false;
+    // The sticky mode decision must not survive the session — the next entry has
+    // to re-read the track that is playing then.
+    fsLastKnownHasVideo = null;
+    // Idle fill ring: the node lived in fsOverlay (removed), so drop the ref
+    // and any pending show/leave timers.
+    if (fsIdleRingShowTimer) { window.clearTimeout(fsIdleRingShowTimer); fsIdleRingShowTimer = 0; }
+    if (fsIdleRingLeaveTimer) { window.clearTimeout(fsIdleRingLeaveTimer); fsIdleRingLeaveTimer = 0; }
+    fsIdleRing = null;
+    fsHavePointer = false;
+    // Forget the last backdrop decision so the next entry re-evaluates it
+    // instead of early-returning against a stale key.
+    fsStaticVideoKey = "";
+    fsLyricsToggle = null;
+    fsLyricsHidden = false;
+    fsLyricsGapDimmed = false;
+    fsLyricsIntroDimmed = false;
+    fsLyricsFinalDimmed = false;
+    if (fsPlayerStateTimer) clearInterval(fsPlayerStateTimer);
+    fsPlayerStateTimer = 0;
+    fsPlayerControls = null;
+    fsPlayerPlayButton = null;
+    fsPlayerShuffleButton = null;
+    fsPlayerRepeatButton = null;
+    fsPlayerLikeButton = null;
+    fsPlayerDislikeButton = null;
+    fsPlayerVolumeRange = null;
+    fsPlayerSeekRange = null;
+    fsTimeCurrent = null;
+    fsTimeTotal = null;
+    fsScrubTip = null;
+    fsSavedVideo = null;
+    fsHoldCoverCard = false;
+    fsSavedPanel = null;
+  }
+
+  // Escape: let the BROWSER drive it. The old handler called preventDefault()
+  // and then exitFullscreenMode() itself, which suppressed Chrome's own
+  // "Escape leaves fullscreen" path and did not reliably land either - so Esc
+  // appeared to do nothing. With no preventDefault the browser
+  // exits fullscreen and the fullscreenchange handler below unwinds our
+  // overlay, which is the same path F11 and the browser chrome already use.
+  // The explicit exit is kept ONLY for the case where native fullscreen never
+  // engaged (requestFullscreen can be refused), where no fullscreenchange fires.
+  //
+  // Arrow keys: every fullscreen player — YouTube's own included —
+  // seeks with Left/Right and changes the volume with Up/Down, and YTM's page has
+  // no equivalent. This overlay does, in every layout, because the listener lives
+  // on the document rather than on one layout's chrome:
+  //   ArrowLeft / ArrowRight -> seek -/+ 5s
+  //   ArrowUp   / ArrowDown  -> volume +5 / -5
+  // Shift multiplies either step by 3, the same rule the page's arrow-seek add-on
+  // uses, and holding a key repeats so you can scrub.
+  //
+  // DELIBERATE CHOICES
+  //   - Only the keys actually handled are claimed, so Escape, Tab, Space and the
+  //     rest keep their default behaviour.
+  //   - Ctrl / Meta / Alt are ignored entirely: those belong to the browser.
+  //   - Typing and the two focusable sliders are never intercepted: the seek bar is
+  //     an <input>, and the volume track is a div with role="slider" + tabindex, so
+  //     both bring their own arrow/PageUp/Home/End handling.
+  //   - defaultPrevented is respected, so having the "Arrow-key seeking" add-on
+  //     enabled cannot seek twice for one press.
+  const FS_ARROW_SEEK_MS = 5000;
+  const FS_ARROW_VOLUME = 5;
+  const FS_ARROW_LARGE = 3;
+
+  function isFsArrowTypingTarget(node) {
+    if (!node || node.nodeType !== 1) return false;
+    const tag = node.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (node.isContentEditable) return true;
+    return !!(node.closest && node.closest("input, textarea, select, [contenteditable='true']"));
+  }
+
+  function handleFsArrowKey(event) {
+    if (event.defaultPrevented) return false;
+    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (isFsArrowTypingTarget(event.target)) return false;
+    if (event.target === fsPlayerVolumeRange || event.target === fsPlayerSeekRange || fsAvSwitch?.contains(event.target)) return false;
+    const player = window.YTMod && window.YTMod.player;
+    if (!player) return false;
+    const step = event.shiftKey ? FS_ARROW_LARGE : 1;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      if (typeof player.seek !== "function" || typeof player.getPositionMs !== "function") return false;
+      const position = Number(player.getPositionMs());
+      if (!Number.isFinite(position)) return false;
+      let target = position + (event.key === "ArrowRight" ? 1 : -1) * FS_ARROW_SEEK_MS * step;
+      if (typeof player.getDurationMs === "function") {
+        const duration = Number(player.getDurationMs());
+        // Stop just shy of the end, like the add-on does: seeking onto the exact
+        // duration can trip YTM into an immediate next-track.
+        if (Number.isFinite(duration) && duration > 0) target = Math.min(duration - 250, target);
+      }
+      const landed = Math.max(0, target);
+      player.seek(landed);
+      const seconds = Math.round((landed - position) / 1000);
+      showFsHud("seek", formatClock(landed) + "  " + (seconds >= 0 ? "+" : "−") + Math.abs(seconds) + "s");
+      return true;
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      const delta = (event.key === "ArrowUp" ? 1 : -1) * FS_ARROW_VOLUME * step;
+      const next = Math.min(100, Math.max(0, Math.round(fsPlayerVolumeValue + delta)));
+      setFullscreenVolumePercent(next);
+      showFsHud("volume", next + "%");
+      return true;
+    }
+    return false;
+  }
+
+  function handleFsKeydown(event) {
+    if (!fsActive) return;
+    if (event.key === "Escape") {
+      if (handleSearchEscape(event)) return;
+      // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
+      if (document.fullscreenElement) return;
+      if (fsLayoutMode === "hits" && fsHits?.expand.getAttribute("aria-expanded") === "true") {
+        event.preventDefault();
+        event.stopPropagation();
+        setFsHitsPopoutOpen(false, true);
+        return;
+      }
+      exitFullscreenMode();
+      return;
+    }
+    if (searchPanelEl?.contains(event.target) || !handleFsArrowKey(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  // If the browser leaves native fullscreen by any other route (F11, browser
+  // chrome), unwind our overlay too so nothing is left stranded on screen.
+  function handleFsFullscreenChange() {
+    // Only OUR native fullscreen ending unwinds the overlay. In-page fullscreen
+    // never asks for native, so an unrelated F11 out must leave it alone
+    if (fsActive && fsNativeRequested && !document.fullscreenElement) exitFullscreenMode();
+  }
+
+  /* ---- redirect YTM's own video fullscreen button ------------------------
+     YTM's video chrome has its own "Enter full screen" button. Clicking it used
+     to switch YTM into its page-level fullscreen view (not the Fullscreen API -
+     YTM just hides its own UI), which fought our overlay. Redirect that click
+     into enterFullscreenMode() so the affordance feels native and there is only
+     ever one fullscreen.
+     Registered once, in the capture phase on WINDOW so it runs before anything
+     YTM bound on the button or on document. `tap` is intercepted as well as
+     `click` because YTM's button is a Polymer yt-icon-button, which can be
+     driven by Polymer's gesture event rather than a plain click.
+     Matched on aria-label rather than a class: the button's only stable hook is
+     aria-label="Enter full screen" (its class is the generic
+     "style-scope yt-icon-button"), so the test is a loose regex over that label.
+     It deliberately does NOT match "Exit full screen" - that label only exists
+     while YTM is in its own fullscreen, which this prevents, and hijacking it
+     would leave no way out.
+
+     Double-clicking the artwork/video is YTM's other fullscreen affordance
+     (its `ytmusic-player` handler calls playerUiService.toggleFullscreen()).
+     Catch that gesture too, but only on the media surfaces: a capture listener
+     on the whole page would also swallow double-clicks on the player controls. */
+  /* YTM's double-click handler is not a plain document listener: it is a
+     Polymer method (`ytmusic-player.polymerController.onDoubleClick`) that
+     calls playerUiService.toggleFullscreen(). A capture listener can be raced
+     by that player path, so point the method itself at our fullscreen. This is
+     installed before the first click of a double-click whenever possible; the
+     click fallback below covers a player that appeared after boot. */
+  function installYtmDoubleClickRedirect() {
+    const player = document.querySelector("ytmusic-player");
+    const controller = player && player.polymerController;
+    if (!controller || typeof controller.onDoubleClick !== "function") return false;
+    // Keep the ORIGINAL YTM method across extension reloads/re-patches. Always
+    // assigning a fresh wrapper from that original avoids nesting wrappers
+    // whose closure points at a dead content-script instance.
+    const original = controller.__ymAuroraOriginalDoubleClick || controller.onDoubleClick;
+    controller.__ymAuroraOriginalDoubleClick = original;
+    controller.__ymAuroraDoubleClickRedirect = true;
+    controller.onDoubleClick = function (event) {
+      // Our surface is already up. Consume the rest of the gesture so the
+      // native fullscreen change cannot hand the page back to YTM's own view.
+      if (fsActive) {
+        try {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        } catch (_) {}
+        return;
+      }
+      // If YTM was already fullscreen before Aurora loaded, its original method
+      // is the only way out; do not trap the user in that state.
+      if (!panelEl || player.playerFullscreened || this.isAdvertisementPlaying) {
+        return original.call(this, event);
+      }
+      try {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } catch (_) {}
+      enterFullscreenMode();
+    };
+    // Belt and braces: YTM sometimes reaches the fullscreen service through a
+    // different player path than the double-click method. Redirect that too so
+    // no entry point can leave the native page behind our overlay.
+    const service = player.playerUiService;
+    if (service && typeof service.toggleFullscreen === "function") {
+      const originalToggle = service.__ymAuroraOriginalToggleFullscreen || service.toggleFullscreen;
+      service.__ymAuroraOriginalToggleFullscreen = originalToggle;
+      service.toggleFullscreen = function (...args) {
+        if (fsActive) return;
+        if (!panelEl || player.playerFullscreened || this.isAdvertisementPlaying) {
+          return originalToggle.apply(this, args);
+        }
+        enterFullscreenMode();
+      };
+    }
+    return true;
+  }
+
+  function installNativeFullscreenRedirect() {
+    installYtmDoubleClickRedirect();
+    // The cover art is covered by YTM's song-media window, so clicks land on
+    // that div rather than the <img> or #song-image itself. Keep all the media
+    // surfaces here; the player controls are deliberately excluded.
+    const mediaSelector = "#song-image, #song-media-window, .player-wrapper, #movie_player, video";
+    const redirect = (event) => {
+      // A double-click's first click arrives before YTM's dblclick callback;
+      // make sure a player created after boot is patched by then.
+      installYtmDoubleClickRedirect();
+      if (fsActive || !panelEl) return;
+      const target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      // The second click of a double-click is the one with usable user
+      // activation, and it arrives before YTM's dblclick handler. Redirecting
+      // here avoids racing YTM's toggle and lets requestFullscreen() succeed
+      // from the click itself. The first click is left alone so a normal click
+      // still reaches the player.
+      if (event.detail >= 2 && target.closest(mediaSelector)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        enterFullscreenMode();
+        return;
+      }
+      const hit = target.closest("[aria-label]");
+      if (!hit) return;
+      const label = (hit.getAttribute("aria-label") || "").toLowerCase();
+      if (!/enter\s*full\s*screen/.test(label)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      enterFullscreenMode();
+    };
+    const redirectDoubleClick = (event) => {
+      if (fsActive || !panelEl) return;
+      const target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      if (!target.closest(mediaSelector)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      enterFullscreenMode();
+    };
+    window.addEventListener("click", redirect, true);
+    window.addEventListener("tap", redirect, true);
+    window.addEventListener("dblclick", redirectDoubleClick, true);
+  }
+
+  function syncNativePanel(on) {
+    // Only the tab CONTENT node (#tab-renderer) is hidden/shown — the native tab
+    // bar is left alone so YTM keeps driving its own selection + underline.
+    const host = document.querySelector("#tab-renderer") || panelHost;
+    if (!host) return;
+    // The class drives CSS that (a) hides EVERY native child — including ones YTM
+    // adds LATER, like the "Lyrics not available" message — and (b) removes the
+    // host's always-on scrollbar, redundant with the panel's own internal scroll.
+    host.classList.toggle("ym-sl-panel-active", on);
+    for (const child of Array.from(host.children)) {
+      if (child === panelEl) continue;
+      child.classList.toggle("ym-sl-native-hidden", on);
+    }
+  }
+
+  function cleanupTabBar(bar) {
+    if (!bar) return;
+    if (bar.__ymSelectionObserver) {
+      bar.__ymSelectionObserver.disconnect();
+      delete bar.__ymSelectionObserver;
+    }
+    if (lyricsTabObserver) {
+      lyricsTabObserver.disconnect();
+      lyricsTabObserver = null;
+    }
+    // The Lyrics tab is YTM's OWN — leave it in the DOM; just drop our marker.
+    if (tabEl) tabEl.classList.remove("ym-sl-lyrics-tab");
+    tabEl = null;
+    tabMountParent = null;
+  }
+
+  function scheduleMountTab() {
+    if (mountTabTimer) return;
+    mountTabTimer = window.setTimeout(() => {
+      mountTabTimer = 0;
+      mountTab();
+    }, 400);
+  }
+
+  // YTM disables the native Lyrics tab (disabled + aria-disabled + tabindex -1 +
+  // inline pointer-events:none) whenever the track has no lyrics on YTM. Aurora
+  // enables it so its own lyrics can live in the REAL tab.
+  // PATTERN (from the Better Lyrics extension): observe ONLY the tab, react ONLY to
+  // the `disabled` attribute, and NEVER touch `class` from the observer. Observing
+  // the whole bar and mutating on every mutation is an infinite feedback loop that
+  // freezes the page (that is what broke take 1).
+  function enableLyricsTab(tab) {
+    if (!tab) return;
+    if (lyricsTabObserver) lyricsTabObserver.disconnect();
+    tab.classList.add("ym-sl-lyrics-tab");
+    tab.removeAttribute("disabled");
+    tab.setAttribute("aria-disabled", "false");
+    tab.removeAttribute("tabindex");
+    try { tab.disabled = false; } catch (_) {}
+    if (tab.style && tab.style.pointerEvents) {
+      tab.style.removeProperty("pointer-events");
+    }
+    lyricsTabObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === "disabled") {
+          tab.removeAttribute("disabled");
+          tab.setAttribute("aria-disabled", "false");
+        }
+      }
+    });
+    lyricsTabObserver.observe(tab, { attributes: true });
+  }
+
+  // YTM marks the selected tab with aria-selected="true" (Better Lyrics gates on
+  // exactly this). This is a READ-ONLY observer: it never mutates, so it cannot loop.
+  function lyricsTabSelected() {
+    return !!tabEl && tabEl.getAttribute("aria-selected") === "true";
+  }
+
+  function mountTab() {
+    const bar = findTabBar();
+    if (!bar) {
+      scheduleMountTab();
+      return;
+    }
+    if (tabBar && tabBar !== bar) cleanupTabBar(tabBar);
+    tabBar = bar;
+    mountPanel(bar);
+
+    // Use YTM's OWN Lyrics tab instead of a clone: un-disable it, then show
+    // Aurora's panel whenever it is the selected tab.
+    const tabs = Array.from(bar.querySelectorAll("tp-yt-paper-tab"));
+    let lyricsTab = null;
+    for (const tab of tabs) {
+      if ((tab.textContent || "").trim().toLowerCase().includes("lyrics")) {
+        lyricsTab = tab;
+        break;
+      }
+    }
+    if (!lyricsTab) {
+      scheduleMountTab();
+      return;
+    }
+    tabEl = lyricsTab;
+    tabMountParent = tabEl.parentElement;
+    enableLyricsTab(tabEl);
+
+    if (!bar.__ymSelectionObserver) {
+      bar.__ymSelectionObserver = new MutationObserver(() => {
+        if (!tabEl) return;
+        const selected = lyricsTabSelected();
+        if (selected !== panelVisible) setPanel(selected);
+      });
+      bar.__ymSelectionObserver.observe(bar, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ["aria-selected"],
+      });
+    }
+    const selected = lyricsTabSelected();
+    if (selected !== panelVisible) setPanel(selected);
+  }
+
+  function setPanel(on) {
+    // While fullscreen is up, the lyrics panel is owned by the overlay. Ignore
+    // tab-driven visibility changes so the lyrics can't be hidden underneath us.
+    // Same while the NPV snippet owns the panel.
+    if (fsActive || externalHostActive) return;
+    panelVisible = on;
+    // Hide YTM's own tab content and show Aurora's panel in its place. The native
+    // tab bar (and its #selectionBar) are left entirely to YTM.
+    syncNativePanel(on);
+    if (!panelEl) return;
+    panelEl.classList.toggle("hidden", !on);
+    if (on) {
+      refreshTrack();
+      syncTrackLyrics();
+      braccatoRelayout();
+      requestAnimationFrame(() => braccatoRelayout());
+    }
+  }
+
+  /* ---- external host (NPV dock) ----
+     Lets the Now Playing snippet MOVE the already-rendered panel (the very same
+     #ym-sl-panel node, same renderer, no second engine) into its own rail and
+     back. While docked: the tab-driven visibility state is parked (like
+     fullscreen does), the render loop is forced on so the lyrics keep syncing,
+     and mountPanel() is blocked from reclaiming the node on YTM re-renders. */
+  function setExternalHost(host, reveal) {
+    if (!panelEl || fsActive || host && editorPreviewDraft) return false;
+    if (host) {
+      if (externalHostActive && panelEl.parentElement === host) return true;
+      if (!externalHostActive) {
+        externalHostSavedVisible = panelVisible;
+        externalHostActive = true;
+      }
+      if (panelEl.parentElement !== host) host.appendChild(panelEl);
+      panelEl.classList.remove("hidden");
+      panelVisible = true;
+      // The panel left #tab-renderer, so its native children can show again.
+      syncNativePanel(false);
+      braccatoRelayout();
+      requestAnimationFrame(() => braccatoRelayout());
+      refreshTrack();
+      syncTrackLyrics();
+      return true;
+    }
+    if (!externalHostActive) return false;
+    externalHostActive = false;
+    // `reveal` forces the panel visible on return. Needed when the host gives it
+    // back BECAUSE the user opened the Lyrics tab: without it the panel restores
+    // to its pre-dock state (usually hidden), so the tab falls back to YTM's own
+    // lyrics instead of ours.
+    panelVisible = reveal === true ? true : externalHostSavedVisible === true;
+    externalHostSavedVisible = null;
+    // Put the panel back where the tab system expects it (#tab-renderer, or
+    // <body> if the watch page — and with it the tab — is gone right now;
+    // mountTab() will re-mount it into the tab when the page returns).
+    const tabRenderer = document.querySelector("#tab-renderer");
+    if (tabRenderer) {
+      if (panelEl.parentElement !== tabRenderer) tabRenderer.appendChild(panelEl);
+    } else if (!panelEl.parentElement || !panelEl.parentElement.isConnected) {
+      document.body.appendChild(panelEl);
+    }
+    panelEl.classList.toggle("hidden", !panelVisible);
+    syncNativePanel(panelVisible);
+    if (panelVisible) {
+      refreshTrack();
+      syncTrackLyrics();
+      braccatoRelayout();
+      requestAnimationFrame(() => braccatoRelayout());
+    }
+    return true;
+  }
+
+  // Expose the dock API for page-world snippets. YTMod is created by
+  // public-api.js, which may load after this script — retry briefly.
+  function exposeExternalHost() {
+    if (!window.YTMod) {
+      window.setTimeout(exposeExternalHost, 200);
+      return;
+    }
+    window.YTMod.lyrics = window.YTMod.lyrics || {};
+    window.YTMod.lyrics.setExternalHost = setExternalHost;
+    window.YTMod.lyrics.beginDraftPreview = beginDraftPreview;
+    window.YTMod.lyrics.endDraftPreview = endDraftPreview;
+  }
+  exposeExternalHost();
+
+  /**
+   * Paint the fullscreen overlay title.
+   *
+   * Built once and patched in place so the artist/track split keeps its
+   * different weights. A track change updates the text while the whole block
+   * plays the cover-art scroll and fade.
+   */
+

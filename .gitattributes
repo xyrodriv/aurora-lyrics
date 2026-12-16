@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.woff2 binary
+*.woff binary
+*.png binary
+*.webp binary
+*.jpg binary
+*.webm binary
+*.mp4 binary

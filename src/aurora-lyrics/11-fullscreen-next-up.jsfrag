@@ -1,0 +1,770 @@
+  /* ---- fullscreen "Next up" list ----------------------------------------
+     The shared player reader keeps Song and Video in a single queue slot. */
+  const FS_NEXTUP_COUNT = 4;
+  let fsNextUpMove = null;
+
+  function stopFsNextUpMove() {
+    const animation = fsNextUpMove;
+    fsNextUpMove = null;
+    animation?.cancel();
+    fsNextUp?.classList.remove("ym-sl-fs-nextup-moving");
+  }
+
+  function captureFsNextUpPosition() {
+    const visible = fsLayoutApplied && fsNextUp?.classList.contains("ym-sl-fs-nextup-in") &&
+      fsOverlay && !fsOverlay.matches(".ym-sl-fs-idle, .ym-sl-fs-no-anim");
+    const start = visible && fsMotionOK() ? fsNextUp.getBoundingClientRect() : null;
+    stopFsNextUpMove();
+    if (!start?.width || !start.height) return null;
+    fsNextUp.classList.add("ym-sl-fs-nextup-moving");
+    return start;
+  }
+
+  function moveFsNextUpFrom(start) {
+    if (!start || !fsNextUp) return;
+    // Positions are measured with the live queue so top and bottom anchors
+    // also work when the list is expanded or a move is reversed mid-flight.
+    const end = fsNextUp.getBoundingClientRect();
+    const dx = start.left - end.left;
+    const dy = start.top - end.top;
+    if (!end.width || !end.height || (Math.abs(dx) < .5 && Math.abs(dy) < .5)) {
+      stopFsNextUpMove();
+      return;
+    }
+    const move = fsNextUp.animate(
+      [{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }],
+      { duration: FS_STAGE_ANIM_MS, easing: FS_STAGE_EASE }
+    );
+    fsNextUpMove = move;
+    const clear = () => {
+      if (fsNextUpMove === move) stopFsNextUpMove();
+    };
+    move.finished.then(clear, clear);
+  }
+
+  function fsQueueText(node) {
+    if (!node) return "";
+    if (typeof node.simpleText === "string") return node.simpleText.trim();
+    if (Array.isArray(node.runs)) {
+      return node.runs.map((r) => (r && r.text) || "").join("").trim();
+    }
+    return "";
+  }
+
+  function fsQueueThumb(renderer) {
+    const list = renderer && renderer.thumbnail && renderer.thumbnail.thumbnails;
+    if (!Array.isArray(list) || !list.length) return "";
+    return list[list.length - 1].url || "";
+  }
+
+  function fsNextUpItems() {
+    try {
+      const list = window.YTMod?.player?.getUpcomingQueue(FS_NEXTUP_COUNT);
+      if (!list) return [];
+      return list
+        .map((r) => ({
+          title: fsQueueText(r.title),
+          artist: fsQueueText(r.shortBylineText || r.longBylineText),
+          thumb: fsQueueThumb(r),
+        }))
+        .filter((it) => it.title);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function renderFsNextUp() {
+    if (!fsNextUp) return;
+    const items = fsNextUpItems();
+    if (!items.length) {
+      stopFsNextUpMove();
+      fsNextUp.replaceChildren();
+      fsNextUp.__ymKey = "";
+      fsNextUp.classList.remove("ym-sl-fs-nextup-in");
+      return;
+    }
+    const key = items.map((it) => it.title + "|" + it.artist + "|" + it.thumb).join("~");
+    if (fsNextUp.__ymKey !== key) {
+      fsNextUp.__ymKey = key;
+      const rows = [];
+      for (const it of items) {
+        const img = h("img", { class: "ym-sl-fs-nextup-thumb" });
+        img.alt = "";
+        if (it.thumb) img.src = it.thumb;
+        const meta = h("div", { class: "ym-sl-fs-nextup-meta" },
+          h("div", { class: "ym-sl-fs-nextup-title", text: it.title }));
+        if (it.artist) {
+          meta.appendChild(h("div", { class: "ym-sl-fs-nextup-artist", text: it.artist }));
+        }
+        // Display-only row: click-to-jump was abandoned, so
+        // this is a plain div - no button affordance, no handler.
+        const row = h("div", {
+          class: "ym-sl-fs-nextup-row", title: it.title,
+        }, img, meta);
+        rows.push(row);
+      }
+      fsNextUp.replaceChildren(...rows);
+    }
+    syncFsNextUpShift();
+    fsNextUp.classList.add("ym-sl-fs-nextup-in");
+  }
+
+  /* The resting row hugs the panel's right edge; hovering slides it to the
+     left edge (see the CSS block). The distance is unknowable in CSS - it is
+     the panel width minus however wide this track's thumb + title + artist
+     happen to render - so it is measured here and published as a px variable.
+     Re-measured whenever the rows are rebuilt, and on window resize, which
+     is the only time the text, and therefore the distance, can change. */
+  function syncFsNextUpShift() {
+    if (!fsNextUp) return;
+    const row = fsNextUp.querySelector(".ym-sl-fs-nextup-row");
+    if (!row) return;
+    const thumb = row.querySelector(".ym-sl-fs-nextup-thumb");
+    const meta = row.querySelector(".ym-sl-fs-nextup-meta");
+    if (!thumb || !meta) return;
+    // A long title is capped by the panel and ellipsised: no spare width, no
+    // shift, and the row simply rests against the left edge.
+    const gap = 10;
+    const content = thumb.getBoundingClientRect().width + gap +
+      meta.getBoundingClientRect().width;
+    const spare = Math.max(0, fsNextUp.clientWidth - content);
+    fsNextUp.style.setProperty("--ym-sl-fs-nu-shift", spare.toFixed(1) + "px");
+  }
+  /* ---- release year -------------------------------------------------------
+     YTM renders "artist • album • year" in the player-bar byline, with the year
+     as a plain trailing span (verified live: underscores • U • 2026). That is
+     the ONLY release year this site exposes - the player response carries an
+     upload date, not a release date - so it is read from the DOM rather than
+     looked up. Segments are scanned from the END, because an album name can
+     contain a bullet and a title never follows the year.
+
+     The byline is filled a beat AFTER the track changes, so a title painted on
+     the change often has no year yet; syncFsTitleYear() is therefore retried a
+     few times and patches the existing credit when the year arrives. */
+  function readPlayerBarYear() {
+    try {
+      const bar = document.querySelector("ytmusic-player-bar");
+      const byline = bar && (bar.querySelector(".subtitle") || bar.querySelector(".byline"));
+      const text = byline ? String(byline.textContent || "").trim() : "";
+      if (!text) return "";
+      const parts = text.split("\u2022").map((part) => part.trim()).filter(Boolean);
+      for (let index = parts.length - 1; index >= 0; index--) {
+        if (/^(19|20)\d{2}$/.test(parts[index])) return parts[index];
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  let fsTitleYearTimer = 0;
+  let fsTitleYearTries = 0;
+
+  // Hits owns its own credit and hides this node. The layout switch calls
+  // refreshFsTitle() again once the overlay credit is visible.
+  function fsTitleHiddenByHits() {
+    return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits"));
+  }
+
+  // Keep the credit mounted so track changes can animate the whole block.
+  function ensureFsTitleStructure() {
+    if (!fsTitleEl) return null;
+    if (fsTitleParts && fsTitleParts.inner === fsTitleInner) return fsTitleParts;
+    const inner = h("div", { class: "ym-sl-fs-title-inner" });
+    const byline = h("div", { class: "ym-sl-fs-title-byline" });
+    const artist = h("span", { class: "ym-sl-fs-title-artist" });
+    const sep = h("span", { class: "ym-sl-fs-title-sep", text: "|", "aria-hidden": "true" });
+    const writers = h("span", { class: "ym-sl-fs-title-writers" });
+    const writersTrack = h("span", { class: "ym-sl-fs-title-writers-track" });
+    writers.appendChild(writersTrack);
+    byline.append(artist, sep, writers);
+    // The title and its release year are ONE flex item (see the CSS), so they
+    // share a baseline instead of taking separate column-reverse rows.
+    const line = h("span", { class: "ym-sl-fs-title-line" });
+    const title = h("span", { class: "ym-sl-fs-title-track" });
+    const yearSep = h("span", { class: "ym-sl-fs-title-year-sep", text: "\u2022", "aria-hidden": "true" });
+    const year = h("span", { class: "ym-sl-fs-title-year" });
+    yearSep.hidden = true;
+    line.append(title, yearSep, year);
+    // A real space keeps artist and track apart without becoming a separate
+    // flex row. It is empty unless both halves are present.
+    const spacer = document.createTextNode("");
+    inner.append(byline, spacer, line);
+    fsTitleEl.replaceChildren(inner);
+    fsTitleInner = inner;
+    fsTitleParts = { inner, byline, artist, writersTrack, title, yearSep, year, spacer };
+    // A fresh structure starts with empty text; do not let a previous session's
+    // writer key skip filling it.
+    fsTitleWritersKey = "";
+    return fsTitleParts;
+  }
+
+  function suspendFsTitleWritersMarquee() {
+    if (!fsTitleEl) return;
+    const box = fsTitleEl.querySelector(".ym-sl-fs-title-writers");
+    const track = box && box.querySelector(".ym-sl-fs-title-writers-track");
+    if (!box || !track) return;
+    box.classList.remove("is-overflowing");
+    track.classList.remove("is-scrolling");
+    track.style.removeProperty("--ym-sl-fs-writers-shift");
+    track.style.removeProperty("--ym-sl-fs-writers-duration");
+    stopFsWritersFade(box);
+  }
+
+  // Returns true when a year is on the credit afterwards. Safe to call any time.
+  function syncFsTitleYear() {
+    if (fsTitleHiddenByHits()) return false;
+    const parts = ensureFsTitleStructure();
+    if (!parts) return false;
+    const { title, yearSep, year } = parts;
+    // A year belongs to the title line; there is nothing to attach it to when
+    // the new track has no title yet.
+    const value = title.dataset.fsTitle ? readPlayerBarYear() : "";
+    if (!value) {
+      yearSep.hidden = true;
+      if (year.textContent) year.textContent = "";
+      return false;
+    }
+    yearSep.hidden = false;
+    if (year.textContent !== value) year.textContent = value;
+    return true;
+  }
+
+  // Up to five passes over ~1.5s. The player-bar byline can still carry the
+  // previous track's year at the instant of a change, so every pass keeps
+  // checking even when the value already matches what is on screen.
+  function retryFsTitleYear() {
+    if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
+    if (fsTitleYearTries >= 5) return;
+    fsTitleYearTries += 1;
+    fsTitleYearTimer = window.setTimeout(() => {
+      fsTitleYearTimer = 0;
+      if (!fsTitleEl) return;
+      syncFsTitleYear();
+      retryFsTitleYear();
+    }, 300);
+  }
+
+  // Fade the outgoing credit, swap its text, then bring in the new credit.
+  const FS_TITLE_SWAP_MS = 240;
+  const FS_TITLE_ENTER_MS = 340;
+  const FS_TITLE_SCROLL_PX = 22;
+  let fsTitleSwapAnim = null;
+  let fsTitleSwapSeq = 0;
+
+  function stopFsTitleSwap() {
+    fsTitleSwapSeq += 1;
+    if (fsTitleSwapAnim) {
+      try { fsTitleSwapAnim.cancel(); } catch (_) {}
+      fsTitleSwapAnim = null;
+    }
+  }
+
+  function refreshFsTitle() {
+    if (fsTitleYearTimer) {
+      window.clearTimeout(fsTitleYearTimer);
+      fsTitleYearTimer = 0;
+    }
+    fsTitleYearTries = 0;
+    // syncFsHitsCredits() also refreshes the overlay writers. Skip that path
+    // while this track change is being applied; the swap below owns the batch.
+    fsTitleDeferWriters = true;
+    try {
+      renderFsNextUp();
+      // Hits owns its own credit; it refreshes from the same track-change signal.
+      refreshFsHits();
+    } finally {
+      fsTitleDeferWriters = false;
+    }
+    if (!fsTitleEl || fsTitleHiddenByHits()) return;
+    const track = getCurrentTrack();
+    const artist = (track && track.artist) || "";
+    const title = (track && track.title) || "";
+
+    const paint = () => {
+      if (!fsTitleEl) return false;
+      const parts = ensureFsTitleStructure();
+      if (!parts) return false;
+      fsTitleEl.dataset.trackKey = fullscreenTrackKey(track);
+      parts.byline.classList.toggle("has-artist", !!artist);
+      parts.artist.textContent = artist;
+      parts.spacer.nodeValue = artist && title ? " " : "";
+      parts.title.textContent = title;
+      parts.title.dataset.fsTitle = title;
+      syncFsTitleWriters();
+      syncFsTitleYear();
+      retryFsTitleYear();
+      updateFsTitleMarquee();
+      return true;
+    };
+
+    // First paint has no outgoing credit to animate.
+    if (!fsTitleEl.firstChild) {
+      paint();
+      return;
+    }
+    stopFsTitleSwap();
+    if (!fsMotionOK() || !fsTitleEl.animate) {
+      paint();
+      return;
+    }
+    const seq = fsTitleSwapSeq;
+    let out;
+    try {
+      out = fsTitleEl.animate(
+        [
+          { opacity: 1, translate: "0 0" },
+          { opacity: 0, translate: `0 -${FS_TITLE_SCROLL_PX}px` },
+        ],
+        { duration: FS_TITLE_SWAP_MS, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "both" }
+      );
+    } catch (_) {
+      paint();
+      return;
+    }
+    fsTitleSwapAnim = out;
+    out.finished.then(() => {
+      if (seq !== fsTitleSwapSeq || !fsTitleEl) return;
+      // Drop the outgoing fill before painting, then start the incoming block
+      // from its start value in the same task. No unstyled frame is painted.
+      try { out.cancel(); } catch (_) {}
+      if (fsTitleSwapAnim === out) fsTitleSwapAnim = null;
+      if (!paint()) return;
+      let enter;
+      try {
+        enter = fsTitleEl.animate(
+          [
+            { opacity: 0, translate: `0 ${FS_TITLE_SCROLL_PX}px` },
+            { opacity: 1, translate: "0 0" },
+          ],
+          {
+            duration: FS_TITLE_ENTER_MS,
+            easing: "cubic-bezier(.22, .61, .36, 1)",
+            fill: "both",
+          }
+        );
+      } catch (_) {
+        return;
+      }
+      fsTitleSwapAnim = enter;
+      const clear = () => {
+        if (fsTitleSwapAnim === enter) fsTitleSwapAnim = null;
+        try { enter.cancel(); } catch (_) {}
+      };
+      enter.finished.then(clear, clear);
+    }, () => {});
+  }
+
+  /* The stage dock owns the title while the chrome is up. On idle it moves to
+     the bottom corner on the artwork's side, using the SAME node so its font,
+     writers and track-change animation all carry over. */
+  function fsStageTitleCanFloat() {
+    return !!(
+      fsOverlay && fsTitleEl && fsPlayerControls &&
+      fsOverlay.classList.contains("ym-sl-fs-stage") &&
+      !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
+      !fsOverlay.classList.contains("ym-sl-fs-mode-hits") &&
+      fsPlayerControls.contains(fsTitleEl)
+    );
+  }
+
+  function stopFsTitleCornerAnim() {
+    if (!fsTitleCornerAnim) return;
+    try { fsTitleCornerAnim.cancel(); } catch (_) {}
+    fsTitleCornerAnim = null;
+  }
+
+  function animateFsTitleCorner(from, duration = 420, easing = "cubic-bezier(.22,.61,.36,1)") {
+    if (!fsTitleEl || !fsMotionOK()) return;
+    const to = fsTitleEl.getBoundingClientRect();
+    if (!from || !from.width || !from.height || !to.width || !to.height) return;
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < .5 && Math.abs(dy) < .5) return;
+    try {
+      const anim = fsTitleEl.animate(
+        [
+          { translate: dx + "px " + dy + "px" },
+          { translate: "0px 0px" },
+        ],
+        { duration, easing, fill: "backwards" }
+      );
+      fsTitleCornerAnim = anim;
+      anim.finished.then(() => {
+        if (fsTitleCornerAnim === anim) fsTitleCornerAnim = null;
+      }, () => {});
+    } catch (_) {
+      fsTitleCornerAnim = null;
+    }
+  }
+
+  function moveFsTitleToIdleCorner() {
+    if (!fsStageTitleCanFloat() || !fsTitleEl.textContent.trim()) return false;
+    const from = fsTitleEl.getBoundingClientRect();
+    if (!from.width || !from.height) return false;
+    stopFsTitleCornerAnim();
+    fsTitleEl.classList.add("ym-sl-fs-title-corner");
+    fsOverlay.appendChild(fsTitleEl);
+    animateFsTitleCorner(from);
+    updateFsTitleMarquee();
+    return true;
+  }
+
+  function restoreFsTitleToDock() {
+    if (!fsTitleEl || !fsPlayerControls) return;
+    if (!fsTitleEl.classList.contains("ym-sl-fs-title-corner")) return;
+    const from = fsTitleEl.getBoundingClientRect();
+    stopFsTitleCornerAnim();
+    fsTitleEl.classList.remove("ym-sl-fs-title-corner");
+    const videoMeta = hasFsVideo() && fsPlayerControls.querySelector(".ym-sl-fs-video-meta");
+    const dock = videoMeta || fsPlayerControls;
+    dock.insertBefore(fsTitleEl, dock.firstChild);
+    animateFsTitleCorner(from);
+    updateFsTitleMarquee();
+  }
+
+  // Writers can arrive after the title was painted (the lyrics fetch usually
+  // lands after fullscreen entry), so update the existing writer track in place
+  // instead of rebuilding the credit. The key prevents the 500ms refresh from
+  // restarting the drift animation on every tick.
+  let fsTitleWritersKey = "";
+
+  function fullscreenTrackKey(track) {
+    const t = track || getCurrentTrack();
+    return t && t.videoId ? "v:" + t.videoId : getTrackKey(t);
+  }
+
+  // The attribution array is replaced when the next track's lyrics land, not
+  // when the track changes. Until that replacement happens, its contents belong
+  // to the previous song and must not be shown against the new title.
+  function fullscreenSongwriters() {
+    const names = Array.isArray(currentSongwriters) ? currentSongwriters : [];
+    const key = fullscreenTrackKey();
+    if (key && !fsFullscreenWritersTrackKey) {
+      fsFullscreenWritersTrackKey = key;
+      return names;
+    }
+    if (key && key !== fsFullscreenWritersTrackKey) {
+      fsFullscreenWritersTrackKey = key;
+      fsFullscreenWritersStaleRef = fsFullscreenWritersSourceRef;
+    }
+    if (fsFullscreenWritersStaleRef && currentSongwriters === fsFullscreenWritersStaleRef) return [];
+    fsFullscreenWritersStaleRef = null;
+    return names;
+  }
+
+  function syncFsTitleWriters() {
+    if (fsTitleHiddenByHits() || fsTitleDeferWriters) return;
+    const parts = ensureFsTitleStructure();
+    if (!parts) return;
+    const { byline, writersTrack: track } = parts;
+    const next = fullscreenSongwriters();
+    const text = next
+      .filter((name) => typeof name === "string" && name.trim())
+      .map((name) => name.trim())
+      .join(", ");
+    byline.classList.toggle("has-artist", !!parts.artist.textContent.trim());
+    byline.classList.toggle("has-writers", !!text);
+    if (text === fsTitleWritersKey && track.textContent === text) return;
+    fsTitleWritersKey = text;
+    if (text) fsFullscreenWritersSourceRef = next;
+    const writers = track.parentElement;
+    suspendFsTitleWritersMarquee();
+    writers.classList.remove("is-writers-in", "is-writers-out");
+    track.textContent = text;
+    if (text) {
+      void writers.offsetWidth;
+      writers.classList.add("is-writers-in");
+    }
+    updateFsTitleWritersMarquee();
+  }
+
+  // The writers sit in their own overflow viewport, so a long list stays on one
+  // row. When it overflows, both edges get a soft mask and the track drifts
+  // slowly to the end and back. Distance drives the duration, with a floor so
+  // the movement never reads as a snap.
+  function updateFsTitleWritersMarquee() {
+    if (!fsTitleEl) return;
+    const box = fsTitleEl.querySelector(".ym-sl-fs-title-writers");
+    const track = box && box.querySelector(".ym-sl-fs-title-writers-track");
+    if (!box || !track) return;
+    if (!track.textContent) {
+      box.classList.remove("is-overflowing");
+      track.classList.remove("is-scrolling");
+      track.style.removeProperty("--ym-sl-fs-writers-shift");
+      track.style.removeProperty("--ym-sl-fs-writers-duration");
+      stopFsWritersFade(box);
+      return;
+    }
+    const cW = box.clientWidth;
+    const tW = track.scrollWidth;
+    const shift = cW > 0 && tW > cW + 1 ? -(tW - cW) : 0;
+    if (!shift) {
+      box.classList.remove("is-overflowing");
+      track.classList.remove("is-scrolling");
+      track.style.removeProperty("--ym-sl-fs-writers-shift");
+      track.style.removeProperty("--ym-sl-fs-writers-duration");
+      stopFsWritersFade(box);
+      return;
+    }
+    const shiftValue = shift + "px";
+    const already = box.classList.contains("is-overflowing") &&
+      track.style.getPropertyValue("--ym-sl-fs-writers-shift") === shiftValue;
+    if (already) return;
+    // Short credits used to sit on an 18s floor, which read as sluggish for a
+    // four-name line. Give those a quicker pass; long lists (Uptown Funk's 11
+    // writers) keep the pace that already felt right.
+    const writerCount = Array.isArray(currentSongwriters) ? currentSongwriters.length : 0;
+    const shortCredit = writerCount > 0 && writerCount <= 5;
+    const seconds = shortCredit
+      ? Math.max(6, Math.min(12, Math.abs(shift) / 34))
+      : Math.max(16, Math.min(32, Math.abs(shift) / 19));
+    track.style.setProperty("--ym-sl-fs-writers-shift", shiftValue);
+    track.style.setProperty("--ym-sl-fs-writers-duration", seconds.toFixed(1) + "s");
+    box.classList.add("is-overflowing");
+    track.classList.remove("is-scrolling");
+    void track.offsetWidth;
+    track.classList.add("is-scrolling");
+    watchFsWritersFade(box, track);
+  }
+
+  // The writer track clips at both edges. Fade an edge only while it has
+  // hidden text; at the exact left/right rest points the aligned edge stays
+  // crisp. The variables are written only when a side crosses that boundary,
+  // so the mask is not repainting every animation frame.
+  let fsWritersFadeRaf = 0;
+  let fsWritersFadeBox = null;
+  let fsWritersFadeTrack = null;
+  let fsWritersFadeLeftOn = false;
+  let fsWritersFadeRightOn = false;
+
+  function resetFsWritersFade(box) {
+    if (!box) return;
+    box.style.removeProperty("--ym-sl-fs-writers-fade-left");
+    box.style.removeProperty("--ym-sl-fs-writers-fade-right");
+  }
+
+  function stopFsWritersFade(box) {
+    if (fsWritersFadeRaf) {
+      cancelAnimationFrame(fsWritersFadeRaf);
+      fsWritersFadeRaf = 0;
+    }
+    resetFsWritersFade(box || fsWritersFadeBox);
+    fsWritersFadeBox = null;
+    fsWritersFadeTrack = null;
+    fsWritersFadeLeftOn = false;
+    fsWritersFadeRightOn = false;
+  }
+
+  function syncFsWritersFade() {
+    fsWritersFadeRaf = 0;
+    const box = fsWritersFadeBox;
+    const track = fsWritersFadeTrack;
+    if (!box || !track || !box.isConnected || !track.isConnected ||
+        !track.classList.contains("is-scrolling")) {
+      resetFsWritersFade(box);
+      fsWritersFadeBox = null;
+      fsWritersFadeTrack = null;
+      fsWritersFadeLeftOn = false;
+      fsWritersFadeRightOn = false;
+      return;
+    }
+    let x = 0;
+    const transform = getComputedStyle(track).transform;
+    if (transform && transform !== "none") {
+      try { x = new DOMMatrixReadOnly(transform).m41; } catch (_) {}
+    }
+    const overflow = Math.max(0, track.scrollWidth - box.clientWidth);
+    const leftOn = -x > 0.5;
+    const rightOn = overflow + x > 0.5;
+    const fade = Math.max(12, Math.min(20, box.clientWidth * .045));
+    if (leftOn !== fsWritersFadeLeftOn) {
+      fsWritersFadeLeftOn = leftOn;
+      box.style.setProperty("--ym-sl-fs-writers-fade-left", leftOn ? fade + "px" : "0px");
+    }
+    if (rightOn !== fsWritersFadeRightOn) {
+      fsWritersFadeRightOn = rightOn;
+      box.style.setProperty("--ym-sl-fs-writers-fade-right", rightOn ? fade + "px" : "0px");
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    fsWritersFadeRaf = requestAnimationFrame(syncFsWritersFade);
+  }
+
+  function watchFsWritersFade(box, track) {
+    if (fsWritersFadeBox !== box) resetFsWritersFade(fsWritersFadeBox);
+    if (fsWritersFadeRaf) {
+      cancelAnimationFrame(fsWritersFadeRaf);
+      fsWritersFadeRaf = 0;
+    }
+    fsWritersFadeBox = box;
+    fsWritersFadeTrack = track;
+    fsWritersFadeLeftOn = false;
+    fsWritersFadeRightOn = false;
+    resetFsWritersFade(box);
+    syncFsWritersFade();
+  }
+
+  // Per-render title-marquee updater. Measures the inner's scrollWidth
+  // against the container's clientWidth. If the text fits, no class is
+  // applied (no animation, no fade). If it overflows, the container gets
+  // the edge-fade mask, the inner gets the marquee class with the shift
+  // stored in a CSS variable, and the class-toggle off → reflow → on
+  // trick restarts the animation from 0 so a track change always begins
+  // at the rest position. Shift = -(textWidth - containerWidth) puts
+  // the END of the text right at the container's right edge so the
+  // right fade takes it out smoothly.
+  function updateFsTitleMarquee() {
+    updateFsTitleWritersMarquee();
+    if (!fsTitleEl || !fsTitleInner) return;
+    const cW = fsTitleEl.clientWidth;
+    const tW = fsTitleInner.scrollWidth;
+    const overflows = cW > 0 && tW > cW + 1;
+    fsTitleEl.classList.toggle("ym-sl-fs-title-overflow", overflows);
+    if (!overflows) {
+      fsTitleInner.classList.remove("ym-sl-fs-title-marquee");
+      fsTitleInner.style.removeProperty("--ym-sl-fs-title-shift");
+      return;
+    }
+    const shift = -(tW - cW);
+    fsTitleInner.style.setProperty("--ym-sl-fs-title-shift", shift + "px");
+    fsTitleInner.classList.remove("ym-sl-fs-title-marquee");
+    void fsTitleInner.offsetWidth;
+    fsTitleInner.classList.add("ym-sl-fs-title-marquee");
+  }
+
+  // The MV pane is centred on the viewport's vertical middle and sized to the
+  // video's aspect ratio, so its BOTTOM edge moves with the video. The title
+  // and the playback chrome have to sit under that edge, which CSS cannot
+  // derive on its own: the pane's height comes from its WIDTH, and a `top`
+  // percentage resolves against the overlay HEIGHT. So publish the pane's
+  // bottom edge in px, plus the title's measured height so the chip can stack
+  // under it even when the title wraps to two lines.
+  // Measured straight off the pane's own rect rather than derived from
+  // `overlay.clientWidth * 0.5 / AR`: the arithmetic version silently produced
+  // a 358px pane (band top 737) for a 540px pane, which parked the title
+  // INSIDE the video. The rect cannot disagree with the
+  // layout it is reading.
+  // Called on track change, when the aspect ratio changes (deferred a frame so
+  // the new aspect-ratio has been laid out), and on the 2s refresh tick -
+  // never per frame, because reading a rect forces a layout flush and this
+  // runs alongside a 60fps draw loop.
+  // Cover-art fullscreen uses the Apple Music stack, which needs the volume on
+  // its OWN row under the transport. The volume group ships inside the scrubber,
+  // so it is re-parented to .ym-sl-fs-player-controls here (and put back for every
+  // other mode / for MVs). Idempotent and cheap: only moves when it is misplaced.
+  function stackFsChrome() {
+    if (!fsOverlay) return;
+    const scrubber = fsOverlay.querySelector(".ym-sl-fs-scrubber");
+    const chip = fsOverlay.querySelector(".ym-sl-fs-play-chip");
+    const vol = fsOverlay.querySelector(".ym-sl-fs-volume-group");
+    if (!scrubber || !chip || !vol) return;
+    const hits = fsOverlay.classList.contains("ym-sl-fs-mode-hits");
+    const hasVideo = fsOverlay.classList.contains("ym-sl-fs-has-video");
+    const side = !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
+      !hits;
+    const videoSide = side && hasVideo;
+    const column = chip.parentElement;
+    if (!column) return;
+    let titleDock = side ? column : fsOverlay;
+
+    // Music videos get a real metadata row: track/artist on the left, the two
+    // rating buttons on the right. It lives INSIDE the same column as the seek
+    // and transport, so all four rows share one left edge and one width. The
+    // wrapper stays around in other modes but is display:none (see 05-styles).
+    if (videoSide) {
+      let meta = column.querySelector(".ym-sl-fs-video-meta");
+      if (!meta) {
+        meta = h("div", { class: "ym-sl-fs-video-meta" });
+        meta.appendChild(h("div", { class: "ym-sl-fs-video-actions" }));
+        column.insertBefore(meta, column.firstChild);
+      }
+      let actions = meta.querySelector(".ym-sl-fs-video-actions");
+      if (!actions) {
+        actions = h("div", { class: "ym-sl-fs-video-actions" });
+        meta.appendChild(actions);
+      }
+      if (fsPlayerLikeButton && fsPlayerLikeButton.parentElement !== actions) {
+        actions.appendChild(fsPlayerLikeButton);
+      }
+      if (fsPlayerDislikeButton && fsPlayerDislikeButton.parentElement !== actions) {
+        actions.appendChild(fsPlayerDislikeButton);
+      }
+      // The cover-art thumbs-up is the rating control in the video title row too:
+      // same button, same saved rating, just a different home. The two edge
+      // thumbs stay in the DOM but are hidden by CSS in this composition.
+      if (fsArtLikeButton && fsCoverSwitch &&
+          fsArtLikeButton.parentElement !== actions) {
+        actions.appendChild(fsArtLikeButton);
+      }
+      titleDock = meta;
+      if (meta.parentElement !== column || column.firstElementChild !== meta) {
+        column.insertBefore(meta, column.firstElementChild);
+      }
+      for (const btn of [fsPlayerLikeButton, fsPlayerDislikeButton]) {
+        if (!btn) continue;
+        btn.style.position = "";
+        btn.style.left = "";
+        btn.style.top = "";
+      }
+    }
+
+    if (fsTitleEl) {
+      const titleInCorner = fsTitleEl.classList.contains("ym-sl-fs-title-corner");
+      // A song can switch between cover art and video while the stage is idle.
+      const keepTitleInCorner = titleInCorner && fsIdleHidden && side &&
+        fsOverlay.classList.contains("ym-sl-fs-stage");
+      if (!keepTitleInCorner) {
+        if (titleInCorner) {
+          stopFsTitleCornerAnim();
+          fsTitleEl.classList.remove("ym-sl-fs-title-corner");
+        }
+        if (fsTitleEl.parentElement !== titleDock) {
+          if (side) titleDock.insertBefore(fsTitleEl, titleDock.firstChild);
+          else titleDock.appendChild(fsTitleEl);
+        }
+      }
+    }
+
+    // The side layouts and the Hits popout have a separate volume row.
+    const volumeHome = (side || hits) ? column : scrubber;
+    if (vol.parentElement !== volumeHome) volumeHome.appendChild(vol);
+
+    if (side) {
+      // The Apple Music thumbs-up only exists for cover art; video ratings moved
+      // into the metadata row above.
+      if (!hasVideo && fsArtLikeButton && fsCoverSwitch &&
+          fsArtLikeButton.parentElement !== column) {
+        column.appendChild(fsArtLikeButton);
+      }
+    } else {
+      if (!hasVideo && fsArtLikeButton && fsCoverSwitch &&
+          fsArtLikeButton.parentElement !== fsCoverSwitch.ui) {
+        fsCoverSwitch.ui.appendChild(fsArtLikeButton);
+      }
+    }
+    if (fsIdleHidden) moveFsTitleToIdleCorner();
+  }
+
+  // STATIC CHROME STRUCTURE.
+  // The measured band publisher that used to live here is GONE: it wrote
+  // --ym-sl-fs-band-top / -title-h / -art-left / -art-width / -pane-left /
+  // -pane-width from the media's live rect, and every write moved the controls.
+  // Positions are fixed lengths in 05-styles.jsfrag now. The only thing still
+  // needed here is the volume group's HOME, which differs per composition:
+  // the cover-art column wants it on its own row, every other layout keeps it
+  // on the scrubber. Called on a mode change only - never on a timer, because
+  // re-parenting a node is a real DOM move and must not happen mid-track.
+  let fsChromeRepinTimers = [];
+  function syncFsChromeStructure() {
+    stackFsChrome();
+    positionFsEdgeButtons();
+    // The layout can settle a beat AFTER the classes flip — the pane's aspect
+    // ratio only arrives with the video's metadata. The Like/Dislike buttons are
+    // pinned from the transport chip's measured offset, so without these retries
+    // they can stay where the chip USED to be, which put them on top of the video
+    // (measured live: button at y 725-769, video spanning 270-810).
+    // Two bounded retries, cancelled on every call so they cannot pile up.
+    fsChromeRepinTimers.forEach((t) => window.clearTimeout(t));
+    fsChromeRepinTimers = [150, 600].map((ms) => window.setTimeout(() => {
+      if (fsActive) positionFsEdgeButtons();
+    }, ms));
+  }
+
