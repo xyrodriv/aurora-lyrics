@@ -23,7 +23,7 @@ Open the extension, then go to **Add-ons → Aurora Lyrics → Renderer**. You c
 ## Start listening
 
 1. [Install Aurora Lyrics](https://chromewebstore.google.com/detail/ojpjfkckobooccdoajbkojnlojggmebi?utm_source=github&utm_medium=referral&utm_campaign=readme_install) and refresh any open [YouTube Music](https://music.youtube.com/) tabs.
-2. Play a song and open **Lyrics**. If the sync includes word timings, each word lights up as it's sung. Otherwise, you may see whole lines highlighted together.
+2. Play a song and open the **Youtube Music Lyrics** tab. If the sync includes word timings, each word lights up as it's sung. Otherwise, you may see whole lines highlighted together.
 3. Open fullscreen for **Stage Mode**, or enable **PiP Lyrics** in Add-ons to follow along in another window.
 
 YouTube Music Premium listeners can also switch between **Song** and **Video** in fullscreen when both are available. Aurora Lyrics itself is free. [Installation help](https://aurora-lyrics.com/install/)
