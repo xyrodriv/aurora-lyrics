@@ -269,7 +269,7 @@
     }
 
     // Right: the live lyrics panel. Same node, so timing/scroll are preserved.
-    fsLyricsHost.appendChild(panelEl);
+    moveLyricsPanel(fsLyricsHost);
     panelEl.classList.remove("hidden");
     if (linesRoot?.querySelector(".ym-sl-empty")) setFsNoLyricsState(true, false);
     amllSyncAlignPosition();
@@ -432,8 +432,7 @@
     // Restore the lyrics panel to the exact slot it came from.
     if (fsSavedPanel && fsSavedPanel.parent && panelEl) {
       const { parent, next } = fsSavedPanel;
-      if (next && next.parentNode === parent) parent.insertBefore(panelEl, next);
-      else parent.appendChild(panelEl);
+      moveLyricsPanel(parent, next?.parentNode === parent ? next : null);
     }
     // Same reparenting reset as on the way in: leaving fullscreen would otherwise
     // drop the panel back to the top of the song.
@@ -972,7 +971,7 @@
         externalHostSavedVisible = panelVisible;
         externalHostActive = true;
       }
-      if (panelEl.parentElement !== host) host.appendChild(panelEl);
+      if (panelEl.parentElement !== host) moveLyricsPanel(host);
       panelEl.classList.remove("hidden");
       panelVisible = true;
       // The panel left #tab-renderer, so its native children can show again.
@@ -996,9 +995,9 @@
     // mountTab() will re-mount it into the tab when the page returns).
     const tabRenderer = document.querySelector("#tab-renderer");
     if (tabRenderer) {
-      if (panelEl.parentElement !== tabRenderer) tabRenderer.appendChild(panelEl);
+      if (panelEl.parentElement !== tabRenderer) moveLyricsPanel(tabRenderer);
     } else if (!panelEl.parentElement || !panelEl.parentElement.isConnected) {
-      document.body.appendChild(panelEl);
+      moveLyricsPanel(document.body);
     }
     panelEl.classList.toggle("hidden", !panelVisible);
     syncNativePanel(panelVisible);

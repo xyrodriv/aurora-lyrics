@@ -7055,7 +7055,8 @@
       // Which renderer the page is actually running, and where the panel lives.
       // The panel class is the only truthful source for Better Lyrics: the body
       // class still says simple when Braccato owns the track.
-      renderer: document.querySelector("#ym-sl-panel.BraccatoRenderer")
+      renderer: document.querySelector("#ym-sl-panel.AuroraRenderer") ? "aurora"
+        : document.querySelector("#ym-sl-panel.BraccatoRenderer")
         ? "braccato"
         : document.body && document.body.classList.contains("amll-active")
           ? "amll"

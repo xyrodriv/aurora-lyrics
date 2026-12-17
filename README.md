@@ -63,7 +63,7 @@ The build downloads the pinned Spicy Lyrics client SDK, verifies its SHA-256 che
 2. Choose **Load unpacked** and select `build/aurora-lyrics-<version>/`. The ZIP is alongside that folder.
 3. Refresh YouTube Music. After editing source files, rebuild, reload the extension and refresh the tab.
 
-Run `npm test` for source checks and playback tests covering timing, Next Up and Song/Video switching. See [Contributing](./CONTRIBUTING.md) for the separate browser test.
+Run `npm test` to check the tracked source files and generated bundle. See [Contributing](./CONTRIBUTING.md) for development instructions.
 
 </details>
 

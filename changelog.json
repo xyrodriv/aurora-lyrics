@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "version": "1.12.0",
+      "date": "2026-12-17",
+      "title": "New renderer & a fresh look",
+      "features": [
+        "**New renderer**\nIntroducing the Aurora Lyrics renderer, our own take on synced lyrics. Featuring smooth cascading scrolling, soft word-by-word highlighting, animated sustained notes and instrumental break indicators.\n\nSupports both word-by-word and line-by-line lyrics, background vocals, duets and translations.",
+        "**Redesigned Add-ons page**\nA cleaner, more spacious layout with new navigation, refined transitions and a design that feels right at home with the Aurora Lyrics website."
+      ],
+      "improvements": [
+        "Redesigned fullscreen artwork controls with animated icons for Stage Mode and switching lyric sides.",
+        "Improved navigation and responsiveness throughout the Add-ons page.",
+        "Reduced unnecessary background animations and visual effects.",
+        "Improved Aurora Flow's performance and reduced-motion support."
+      ],
+      "fixes": [
+        "Fixed Aurora Flow missing transitions when opening certain playlists.",
+        "Fixed song-opening animations incorrectly playing when navigating between pages.",
+        "Fixed artwork clipping during hover animations."
+      ]
+    },
+    {
       "version": "1.11.0",
       "date": "2026-12-15",
       "title": "Better playback, smoother lyrics",

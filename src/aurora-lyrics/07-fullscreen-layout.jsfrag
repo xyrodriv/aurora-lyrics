@@ -1045,6 +1045,7 @@
       fsStageBtn.disabled = !available;
       fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
       fsStageBtn.classList.toggle("is-on", fsStage);
+      fsStageBtn.title = fsStage ? "Exit Stage Mode" : "Enter Stage Mode";
     }
     if (changed && fsIdleHidden) stackFsChrome();
     if (!animate) return;
@@ -1222,7 +1223,7 @@
       wrapper,
       union,
       media,
-      gap: parseFloat(getComputedStyle(ui).gap) || 0,
+      gap: parseFloat(getComputedStyle(wrapper).gap) || 0,
     };
   }
 
@@ -1239,7 +1240,7 @@
     const endUnion = fsArtButtonUnion();
     const endMedia = fsMediaHost.getBoundingClientRect();
     if (!endUnion || !endMedia.width || !endMedia.height) return;
-    const endGap = parseFloat(getComputedStyle(ui).gap) || 0;
+    const endGap = parseFloat(getComputedStyle(wrapper).gap) || 0;
     const startLeft = start.union.left - start.media.left;
     const startTop = start.union.top - start.media.top;
     const endLeft = endUnion.left - endMedia.left;
@@ -1389,33 +1390,43 @@
     return restore;
   }
 
-  // Frame with a feathered edge: three bars losing strength, so the glyph reads
-  // as "picture dissolving into the backdrop" rather than a generic rectangle.
-  function fsStageIcon() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-fs-art-swap-icon ym-sl-fs-stage-icon");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const frame = document.createElementNS(NS, "rect");
-    frame.setAttribute("x", "2.5");
-    frame.setAttribute("y", "4.5");
-    frame.setAttribute("width", "19");
-    frame.setAttribute("height", "15");
-    frame.setAttribute("rx", "3");
-    frame.setAttribute("class", "ym-sl-fs-stage-frame");
-    svg.appendChild(frame);
-    [[9.5, 1], [13.25, 0.6], [17, 0.28]].forEach((pair) => {
-      const bar = document.createElementNS(NS, "rect");
-      bar.setAttribute("x", String(pair[0]));
-      bar.setAttribute("y", "4.5");
-      bar.setAttribute("width", "3.5");
-      bar.setAttribute("height", "15");
-      bar.setAttribute("opacity", String(pair[1]));
-      bar.setAttribute("class", "ym-sl-fs-stage-fade");
-      svg.appendChild(bar);
+  // Native SVG nodes keep both glyphs compatible with Trusted Types. Each
+  // moving part has its own transform so a second click can reverse mid-move.
+  function fsLayoutGlyph(stage) {
+    const node = (tag, attrs) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+      return el;
+    };
+    const svg = node("svg", {
+      viewBox: "0 0 28 24", class: "ym-sl-fs-art-swap-icon",
+      "aria-hidden": "true", focusable: "false", fill: "none", stroke: "currentColor",
+      "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round",
     });
+    if (stage) {
+      svg.appendChild(node("path", {
+        class: "ym-sl-fs-stage-frame",
+        d: "M8 4H5a2 2 0 0 0-2 2v2.5 M20 4h3a2 2 0 0 1 2 2v2.5 M3 15.5V18a2 2 0 0 0 2 2h3 M25 15.5V18a2 2 0 0 1-2 2h-3",
+      }));
+      [2, 5, 8, 4, 2].forEach((height, i) => {
+        const x = 8 + i * 3;
+        svg.appendChild(node("path", {
+          class: "ym-sl-fs-stage-wave", d: "M" + x + " " + (12 - height / 2) + "v" + height,
+        }));
+      });
+    } else {
+      const art = node("g", { class: "ym-sl-fs-art-swap-art" });
+      art.append(
+        node("rect", { x: 2, y: 6.5, width: 11, height: 11, rx: 2.5 }),
+        node("circle", { cx: 5.6, cy: 10, r: 1, fill: "currentColor", stroke: "none" }),
+        node("path", { d: "M2.8 16l4.5-4a1.4 1.4 0 0 1 1.9 0l3.5 3.2", "stroke-width": 1.5 }),
+      );
+      const words = node("g", { class: "ym-sl-fs-art-swap-words" });
+      for (const d of ["M16 8h10", "M16 12h7", "M16 16h9"]) {
+        words.appendChild(node("path", { d }));
+      }
+      svg.append(art, words);
+    }
     return svg;
   }
 
@@ -1433,33 +1444,11 @@
 
   function buildFsCoverSwitch() {
     if (!fsMediaHost || fsCoverSwitch) return;
-    const NS = "http://www.w3.org/2000/svg";
-    // Two panes, one filled: the filled pane IS the lyrics, so swapping them is
-    // the same gesture as the layout change underneath.
-    const pane = (cls, x) => {
-      const rect = document.createElementNS(NS, "rect");
-      rect.setAttribute("class", cls);
-      rect.setAttribute("x", String(x));
-      rect.setAttribute("y", "5.75");
-      rect.setAttribute("width", "8");
-      rect.setAttribute("height", "12.5");
-      rect.setAttribute("rx", "2");
-      return rect;
-    };
-    const icon = document.createElementNS(NS, "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("class", "ym-sl-fs-art-swap-icon");
-    icon.setAttribute("aria-hidden", "true");
-    icon.setAttribute("focusable", "false");
-    // Source order is the "lyrics right" rest state: outline (art) on the left,
-    // filled (words) on the right.
-    icon.appendChild(pane("ym-sl-fs-art-swap-art", 3.25));
-    icon.appendChild(pane("ym-sl-fs-art-swap-words", 12.75));
     const btn = h("button", {
       type: "button",
       class: "ym-sl-fs-art-swap",
       "aria-pressed": "false",
-    }, icon);
+    }, fsLayoutGlyph(false));
     btn.addEventListener("click", (ev) => {
       // The media pane sits under the overlay's own pointer handling; a button
       // click is a layout choice, never a play/seek.
@@ -1508,9 +1497,9 @@
     const stageBtn = h("button", {
       type: "button",
       class: "ym-sl-fs-art-swap ym-sl-fs-stage-toggle",
-      title: "Stage layout",
-      "aria-label": "Stage layout",
-    }, fsStageIcon());
+      title: "Stage Mode",
+      "aria-label": "Stage Mode",
+    }, fsLayoutGlyph(true));
     stageBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();

@@ -113,6 +113,7 @@
   }
 
   function onJumpButtonClick() {
+    if (auroraView) return auroraView.resume();
     // Spicy's frame owns the scroll, so the host button is only the presenter.
     // Ask the frame to do its own spring reset, while this pill keeps the
     // fullscreen placement that clears the Next up queue.
@@ -251,6 +252,7 @@
   }
 
   function jumpToCurrentLyric() {
+    if (auroraView) return auroraView.resume();
     if (braccatoOwnsTrack()) {
       manualScrollActive = false;
       setJumpButtonVisible(false);
@@ -560,6 +562,7 @@
      line" — so they share one mechanism. Instant, because in none of these cases
      did the user move the playhead: the layout moved around it. */
   function recentreActiveLineNow() {
+    if (auroraView) return auroraView.center(true);
     // Never fight a user who is browsing lyrics by hand.
     if (manualScrollActive) return;
     if (!lineScrollEl || staticLyricsActive) return;
@@ -570,6 +573,7 @@
   }
 
   function recentreActiveLine() {
+    if (auroraView) return auroraView.center(true);
     recentreUntilMs = performance.now() + RECENTRE_WINDOW_MS;
     // Invalidate the gate so the next frame re-places even if the line index has
     // not changed, then place immediately for the frames where the panel is not

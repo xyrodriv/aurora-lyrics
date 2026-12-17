@@ -11,12 +11,9 @@
  *                ease the content reflow. The mini rail fades in after.
  *   2. search  — the suggestions dropdown fades + slides in on open, and fades
  *                out on close (YTM hides it instantly otherwise).
- *   3. pages   — SPA navigations fade the new page in. The container is
- *                pre-hidden on yt-navigate-start and revealed on the content
- *                swap, so the fade IS the appearance (not after it).
- *   4. micro   — small hover/press transitions on buttons, cards and chips.
- *   5. tabs    — the watch-page tab panel (Up next / Lyrics / Comments /
- *                Related) fades + rises in instead of hard-cutting.
+ *   3. pages   — reveal new browse content as soon as it is ready.
+ *   4. micro   — focus artwork inside its crop, ease row labels and controls.
+ *   5. tabs    — follow the selected song tab, including keyboard navigation.
  *   6. like    — press-shrink + spring-back on the like / dislike buttons, plus
  *                a small emoji flourish (up for like, down for dislike).
  *   7. song    — opening the song view (the watch page) settles into place
@@ -40,23 +37,18 @@
   const NAV_FINISH = "yt-navigate-finish";
   const NAV_START = "yt-navigate-start";
   const URL_POLL_MS = 250;
-  const NAV_WINDOW_MS = 2000;  // how long after a click we keep watching
-  const REVEAL_QUIET_MS = 140; // quiet period that means "the page has settled"
-  const FALLBACK_MS = 1500;    // last-resort reveal if the swap was never seen
-
+  const NAV_WINDOW_MS = 4000;  // how long after a click we keep watching
   const DEFAULTS = { master: true, guide: true, search: true, pages: true, micro: true, tabs: true, like: true };
   let settings = Object.assign({}, DEFAULTS);
   let urlPoll = 0;
   let lastUrl = location.href;
   let pageAnimTimer = 0;
-  let revealTimer = 0;
-  let fallbackTimer = 0;
+  let pageFrame = 0;
+  let pageAnimating = null;
   let navHandler = null;
   let startHandler = null;
-  let navUntil = 0;       // deadline; 0 means "no navigation in flight"
-  let navStartUrl = "";
   let pageObserver = null;
-  let pageHidden = false; // is the page container currently hidden by us?
+  let watchTimeout = 0;
   let shownEl = null;     // the container we last saw displayed
 
   const CSS = `
@@ -303,71 +295,82 @@
                   visibility 0s linear 0s;
     }
 
-    /* 3. Page transitions. The wrapper is pre-hidden on navigate-start and
-       revealed (fade/rise) on the content swap, so the fade IS the appearance
-       rather than playing after the new content has already shown. */
-    html.ym-sm-pages .ym-sm-page-out { opacity: 0 !important; }
-    html.ym-sm-pages .ym-sm-page-in {
-      animation: ym-sm-page .34s var(--ym-sm-ease) both;
-    }
-    @keyframes ym-sm-page {
-      from { opacity: 0; transform: translateY(10px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
+    /* The page stays visible and interactive even while YTM is loading.
+       Only a few leading items move. Never animate a long scrolling list. */
+    @media (prefers-reduced-motion: no-preference) {
+      html.ym-sm-pages .ym-sm-page-in {
+        animation: ym-sm-page .24s var(--ym-sm-ease);
+      }
+      @keyframes ym-sm-page {
+        from { opacity: .48; }
+        to { opacity: 1; }
+      }
+      .ym-sm-page-in ytmusic-responsive-header-renderer > .thumbnail {
+        animation: ym-sm-cover .36s var(--ym-sm-song-ease);
+      }
+      @keyframes ym-sm-cover {
+        from { opacity: .65; scale: .975; }
+      }
+      .ym-sm-page-in #contents.ytmusic-section-list-renderer > ytmusic-carousel-shelf-renderer:nth-child(-n+3),
+      .ym-sm-page-in ytmusic-playlist-shelf-renderer #contents > ytmusic-responsive-list-item-renderer:nth-child(-n+7),
+      .ym-sm-page-in ytmusic-grid-renderer #items > ytmusic-two-row-item-renderer:nth-child(-n+6) {
+        animation: ym-sm-settle .29s var(--ym-sm-song-ease) backwards;
+        animation-delay: var(--ym-sm-delay, 0ms);
+      }
+      .ym-sm-page-in :is(ytmusic-carousel-shelf-renderer, ytmusic-responsive-list-item-renderer,
+          ytmusic-two-row-item-renderer):nth-child(2) { --ym-sm-delay: 28ms; }
+      .ym-sm-page-in :is(ytmusic-carousel-shelf-renderer, ytmusic-responsive-list-item-renderer,
+          ytmusic-two-row-item-renderer):nth-child(3) { --ym-sm-delay: 54ms; }
+      .ym-sm-page-in :is(ytmusic-responsive-list-item-renderer, ytmusic-two-row-item-renderer):nth-child(n+4):nth-child(-n+7) {
+        --ym-sm-delay: 78ms;
+      }
+      @keyframes ym-sm-settle {
+        from { translate: 0 8px; opacity: .45; }
+      }
 
-    /* 4. Micro-interactions: subtle hover/press motion. */
-    html.ym-sm-micro ytmusic-carousel-shelf-renderer ytmusic-two-row-item-renderer,
-    html.ym-sm-micro ytmusic-grid-renderer ytmusic-two-row-item-renderer,
-    html.ym-sm-micro ytmusic-carousel-shelf-renderer ytmusic-responsive-list-item-renderer {
-      transition: transform .18s var(--ym-sm-ease) !important;
-    }
-    html.ym-sm-micro ytmusic-carousel-shelf-renderer ytmusic-two-row-item-renderer:hover,
-    html.ym-sm-micro ytmusic-grid-renderer ytmusic-two-row-item-renderer:hover,
-    html.ym-sm-micro ytmusic-carousel-shelf-renderer ytmusic-responsive-list-item-renderer:hover {
-      transform: translateY(-3px);
-    }
-    /* Hover/press scale for the chrome buttons. Two separate traps here, and both
-       of them made a button look dead rather than wrong:
-
-       1. The individual "scale" property, NOT transform: scale(). These buttons
-          carry transforms of their own — .toggle-player-page-button (the arrow at
-          the far right of the player bar) is rotate(180deg) — and transform:
-          scale() REPLACES that, so the chevron flipped upside down instead of
-          growing. "scale" is a separate property and composes with transform.
-
-       2. The selector list has to name every button SHAPE. YTM's newer spec
-          buttons (like / dislike / action menu) are plain elements carrying
-          ytSpecButtonShapeNextHost, NOT yt-icon-button, so the original
-          yt-icon-button-only rule silently skipped all three. .ym-pb-btn is ours
-          (PiP + sleep timer).
-          Deliberately NOT a blanket "ytmusic-player-bar button": every
-          yt-icon-button wraps an inner <button>, and scaling both compounds to
-          1.08 squared. */
-    /* The PLAYER-BAR buttons are deliberately NOT in this list any more. Their
-       press + spring-back is wanted "in general" — i.e. with
-       this add-on off — so that styling lives in the always-injected
-       src/content/styles.css. Keeping a transition for them here would also
-       WIN on specificity and silently kill that spring. This module keeps the
-       nav-bar buttons, which are not part of that ask. */
-    html.ym-sm-micro ytmusic-nav-bar yt-icon-button,
-    html.ym-sm-micro ytmusic-nav-bar tp-yt-paper-icon-button {
-      transition: scale .16s var(--ym-sm-ease), opacity .16s ease !important;
-    }
-    html.ym-sm-micro ytmusic-nav-bar yt-icon-button:hover,
-    html.ym-sm-micro ytmusic-nav-bar tp-yt-paper-icon-button:hover,
-    html.ym-sm-micro ytmusic-player-bar yt-icon-button:hover,
-    html.ym-sm-micro ytmusic-player-bar tp-yt-paper-icon-button:hover,
-    html.ym-sm-micro ytmusic-player-bar [class*="ytSpecButtonShapeNextHost"]:hover,
-    html.ym-sm-micro ytmusic-player-bar .ym-pb-btn:hover {
-      scale: 1.08;
-    }
-    html.ym-sm-micro ytmusic-chip-cloud-chip-renderer,
-    html.ym-sm-micro tp-yt-paper-chip {
-      transition: transform .18s var(--ym-sm-ease),
-                  background-color .18s ease !important;
-    }
-    html.ym-sm-micro ytmusic-chip-cloud-chip-renderer:hover {
-      transform: translateY(-2px);
+      /* Leave card bounds, captions and all playback hit targets in place.
+         Carousels clip the top of a translated card. */
+      html.ym-sm-micro ytmusic-two-row-item-renderer .image-wrapper ytmusic-thumbnail-renderer img {
+        transition: scale .38s var(--ym-sm-song-ease);
+      }
+      html.ym-sm-micro ytmusic-two-row-item-renderer:is(:hover, :focus-within) .image-wrapper ytmusic-thumbnail-renderer img {
+        scale: 1.045;
+      }
+      html.ym-sm-micro ytmusic-two-row-item-renderer .image-wrapper:active ytmusic-thumbnail-renderer img {
+        scale: 1.015;
+        transition-duration: .1s;
+      }
+      html.ym-sm-micro :is(ytmusic-responsive-list-item-renderer > .flex-columns,
+          ytmusic-player-queue-item > .song-info, ytmusic-navigation-button-renderer button > yt-icon,
+          ytmusic-guide-entry-renderer .guide-icon) {
+        transition: translate .24s var(--ym-sm-song-ease);
+      }
+      html.ym-sm-micro ytmusic-responsive-list-item-renderer:is(:hover, :focus-within) > .flex-columns,
+      html.ym-sm-micro ytmusic-player-queue-item:is(:hover, :focus-within) > .song-info {
+        translate: 3px 0;
+      }
+      html.ym-sm-micro ytmusic-navigation-button-renderer button:is(:hover, :focus-visible) > yt-icon {
+        translate: 0 -4px;
+      }
+      html.ym-sm-micro ytmusic-guide-entry-renderer:hover .guide-icon {
+        translate: 0 -2px;
+      }
+      html.ym-sm-micro ytmusic-nav-bar :is(yt-icon-button, tp-yt-paper-icon-button),
+      html.ym-sm-micro ytmusic-chip-cloud-chip-renderer .gradient-box {
+        transition: scale .2s var(--ym-sm-ease);
+      }
+      html.ym-sm-micro ytmusic-nav-bar :is(yt-icon-button, tp-yt-paper-icon-button):hover {
+        scale: 1.07;
+      }
+      html.ym-sm-micro ytmusic-chip-cloud-chip-renderer .gradient-box:active {
+        scale: .96;
+      }
+      html.ym-sm-micro ytmusic-player-bar.ym-sm-track-in .thumbnail-image-wrapper {
+        animation: ym-sm-cover .3s var(--ym-sm-song-ease);
+      }
+      html.ym-sm-micro ytmusic-player-bar.ym-sm-track-in .content-info-wrapper {
+        animation: ym-sm-settle .24s var(--ym-sm-song-ease);
+      }
     }
 
     /* 5. YTM action-menu popup (the ... overflow menu on the player bar). YTM
@@ -396,28 +399,15 @@
       transition: opacity .15s var(--ym-sm-ease) !important;
     }
 
-    /* 6. Watch-page tabs. Up next / Lyrics / Comments / Related swap the
-       #tab-renderer panel by flipping display on its direct children, and both
-       the tabs and the container compute transition-duration: 0s — so the swap
-       hard-cuts. A transition cannot fix a display flip: a display:none element
-       has no computed style to animate FROM. So the entrance is an ANIMATION,
-       and it rides a class on the CONTAINER rather than on a child — at click
-       time we do not know which child will be shown, and an animation only runs
-       on an element once it is actually rendered, so whichever child is
-       displayed while the class is live runs the entrance on its own. The child
-       going to display:none is not rendered, so it never animates.
-       The transform lives on the CHILDREN, never on #tab-renderer itself: that
-       node is a scroller (it carries the scroller class), and promoting it is
-       exactly what drops the LCD sub-pixel AA on the text inside it. */
+    /* The selection, not the click, sets direction. Keep the panel scroller
+       and the live lyrics iframe mounted. */
     html.ym-sm-tabs #tab-renderer.ym-sm-tabswap > * {
-      /* Same blur-lift the Centered-home snippet uses, but armed from the CLICK
-         (capture phase) so it starts the instant the tab flips instead of
-         waiting for the new child to be rendered. */
-      animation: ym-sm-tab-in .4s cubic-bezier(.32,.72,0,1) both;
+      animation: ym-sm-tab-in .26s var(--ym-sm-song-ease);
     }
+    #tab-renderer.ym-sm-backward { --ym-sm-x: -12px; }
     @keyframes ym-sm-tab-in {
-      from { opacity: 0; transform: translateY(10px); filter: blur(6px); }
-      to   { opacity: 1; transform: none; filter: blur(0); }
+      from { opacity: .32; translate: var(--ym-sm-x, 12px) 0; }
+      to { opacity: 1; translate: 0 0; }
     }
     /* Comment replies. YTM loads them on demand, so the reply items are
        INSERTED when "View replies" is hit — and an animation declared on an
@@ -426,7 +416,7 @@
        Scoped to the replies renderer so the top-level comments (same
        ytd-comment-view-model tag) are not swept up. */
     html.ym-sm-tabs ytd-comment-replies-renderer ytd-comment-view-model {
-      animation: ym-sm-tab-in .28s var(--ym-sm-ease) both;
+      animation: ym-sm-settle .22s var(--ym-sm-ease);
     }
     /* The reply connector line was attempted here and REVERTED (r26). What the
        investigation established, so it is not re-chased:
@@ -597,7 +587,7 @@
          left to fade. With the animation switched off above it would just linger
          on screen for the whole window, so hand the display back to YTM. */
       html.ym-sm-guide.ym-sm-guide-opening #mini-guide { display: none !important; }
-      html.ym-sm-micro * { transition: none !important; }
+
       html.ym-sm-tabs #tab-renderer.ym-sm-tabswap > * { animation: none !important; }
       html.ym-sm-tabs ytd-comment-replies-renderer ytd-comment-view-model { animation: none !important; }
       .ym-sm-flourish { animation: none !important; }
@@ -663,13 +653,6 @@
       flipEl = null;
       flipPrev = null;
     }
-    // If the module is switched off mid-transition, don't leave the page hidden.
-    if (!on("pages") && pageHidden) {
-      if (revealTimer) { clearTimeout(revealTimer); revealTimer = 0; }
-      if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = 0; }
-      pageHidden = false;
-      navUntil = 0;
-    }
   }
 
   // ---- 1. guide ------------------------------------------------------------
@@ -699,9 +682,7 @@
   // The CSS transition is 0.3s. Hold the class a little longer so it is still
   // on when the transition ends, then drop it.
   const GUIDE_ANIM_MS = 380;
-  const REDUCED_MOTION =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // Arm the cosmetic guide transitions for ONE interaction, then remove them.
   // The class now only drives the panel slide/fade and the browse-content offset
@@ -715,7 +696,7 @@
   // and OUT on close; the mini rail does the exact reverse). So the direction has
   // to be carried for the length of the window.
   function armGuideWindow(opening) {
-    if (REDUCED_MOTION) return; // never arm; the guide simply snaps
+    if (reducedMotion.matches) return; // never arm; the guide simply snaps
     const root = document.documentElement;
     root.classList.add("ym-sm-guiding");
     root.classList.toggle("ym-sm-guide-opening", !!opening);
@@ -835,7 +816,7 @@
   }
 
   function applyFlip(el, prev, next) {
-    if (REDUCED_MOTION) return;
+    if (reducedMotion.matches) return;
     // While the guide window is armed the video is gliding through its own CSS
     // width/height transition (see the content-motion block). A FLIP on top of
     // that would fight it — it installs an inline transition on the very same
@@ -908,7 +889,7 @@
      to the FLIP, so the transform-poisoning that layoutBox() exists to avoid
      cannot reach it. */
   function refitVideo() {
-    if (REDUCED_MOTION) return; // the guide snaps, so YTM's own re-fit is already right
+    if (reducedMotion.matches) return; // the guide snaps, so YTM's own re-fit is already right
     const ask = () => window.dispatchEvent(new Event("resize"));
     const page = document.querySelector("#player-page");
     if (!page) { requestAnimationFrame(ask); return; }
@@ -986,31 +967,10 @@
   }
 
   // ---- 3. page transitions -------------------------------------------------
-  // YTM does NOT rebuild the page container on navigation. Each page type has its
-  // own container, all siblings under ytmusic-app-layout, and only the active one
-  // is displayed — the rest stay in the DOM at display:none. Inside a container,
-  // the content node is static too; the router only re-stamps what is *inside* it.
-  // Three consequences that shaped this module:
-  //
-  //   * A plain querySelector is not enough to find "the page": on a search
-  //     results page "ytmusic-browse-response" is still in the DOM but
-  //     display:none, so matching it animates an invisible element and the
-  //     visible page never animates. Pick the container that has a layout box.
-  //   * Observing a whole container fires on the <dom-if> toggles that happen at
-  //     click time — long before the page swaps. Acting there animates the page
-  //     you are LEAVING (the "old tab fades in" bug). So a mutation only counts
-  //     if it landed in the content node.
-  //   * "yt-navigate-start" / "yt-navigate-finish" never fire on YTM (verified
-  // live — every markNavigating was preceded by a nav click), so a
-  //     click or an Enter in the search box is the only "leaving" signal.
-  //
-  // We therefore never pre-hide. We wait for the content to actually be
-  // replaced, hide the container in that same microtask (pre-paint, so a
-  // half-rendered page never shows), then reveal once the DOM goes quiet.
-  const PAGE_TYPES = [
-    { container: "ytmusic-search-page", content: "ytmusic-tabbed-search-results-renderer" },
-    { container: "ytmusic-browse-response #content-wrapper", content: "ytmusic-section-list-renderer" },
-  ];
+  // The router reuses containers. Only the visible page should animate.
+  // Coalesce synchronous swaps into one entrance on the next paint.
+  // Never wait for an idle DOM: the player clock and live lyrics keep updating.
+  const PAGE_TYPES = ["ytmusic-search-page", "ytmusic-browse-response #content-wrapper"];
 
   // True while a song view is the real page: either the /watch route, or the
   // expanded player page opened over a browse page. In BOTH cases the browse /
@@ -1018,7 +978,6 @@
   // [hidden] on them, it merely collapses them to a 0x0 box — so they would read
   // as "the current page" below. Animating one there reveals a page the user is
   // not actually on, and it bleeds through the transparent player/watch page
-  // (-confirmed: turning Smooth Motion off stopped the bleed).
   function songViewActive() {
     try {
       if (String(location.pathname || "").indexOf("/watch") === 0) return true;
@@ -1026,185 +985,83 @@
     return !!document.querySelector("ytmusic-app-layout[player-page-open]");
   }
 
-  // The page container that is actually on screen, paired with the node inside it
-  // that holds the real content. YTM marks the inactive containers with the
-  // "hidden" attribute, so the active page is the one without it — an attribute
-  // read, deliberately not offsetHeight, which would force a layout flush inside
-  // a mutation callback. Falls back to any container that exists so we still
-  // behave sensibly mid-transition.
-  function currentPage() {
-    // No page transition to run on a song view: the watch page is not one of
-    // PAGE_TYPES, so anything we animated there would be the wrong element.
-    if (songViewActive()) return null;
-    let fallback = null;
-    for (const type of PAGE_TYPES) {
-      const el = document.querySelector(type.container);
-      if (!el) continue;
-      const page = { el: el, content: type.content };
-      if (!fallback) fallback = page;
-      if (!el.hasAttribute("hidden")) return page;
-    }
-    return fallback;
-  }
-
   function pageEl() {
-    const page = currentPage();
-    return page ? page.el : null;
-  }
-
-  // The node that actually gets re-stamped when the page changes. Null until YTM
-  // has rendered it — and while it is null we cannot tell a page change from
-  // <dom-if> chrome, so we deliberately do nothing rather than guess.
-  function contentHost() {
-    const page = currentPage();
-    if (!page) return null;
-    return page.el.querySelector(page.content);
-  }
-
-  // A mutation only counts if it happened inside the current page's content node.
-  // Everything else is <dom-if> / #footer / #tabs chrome that toggles on click
-  // and would give us a false positive.
-  function isPageMutation(mutation, host) {
-    const t = mutation.target;
-    if (t === host || host.contains(t)) return true;
-    // The content node itself being swapped in or out also counts.
-    const tag = host.tagName;
-    for (const n of mutation.addedNodes) {
-      if (n.nodeType === 1 && n.tagName === tag) return true;
+    if (songViewActive()) return null;
+    for (const selector of PAGE_TYPES) {
+      const el = document.querySelector(selector);
+      if (el && !el.closest("[hidden]")) return el;
     }
-    for (const n of mutation.removedNodes) {
-      if (n.nodeType === 1 && n.tagName === tag) return true;
-    }
-    return false;
+    return null;
   }
 
-  // The swap is "an element was removed from the page content" — an insertion
-  // alone (a spinner, a lazily-added shelf) is not a page change. The host is
-  // resolved once per batch, not once per mutation.
-  function looksLikeSwap(mutations) {
-    const host = contentHost();
-    if (!host) return false;
+  // YTM keeps the same wrapper across Home, Explore and Library. Only
+  // structural changes count: a thumbnail, tooltip or old play overlay can
+  // disappear several frames before the destination actually arrives.
+  const SECTION_HOSTS = [
+    "#contents.ytmusic-section-list-renderer", "#items.ytmusic-grid-renderer",
+    "#contents.ytmusic-playlist-shelf-renderer", "#contents.ytmusic-shelf-renderer",
+    "#items.ytmusic-carousel", "ytmusic-tabbed-search-results-renderer",
+    "ytmusic-two-column-browse-results-renderer", "ytmusic-section-list-renderer",
+  ].join(",");
+  function looksLikeSwap(mutations, el) {
     for (const m of mutations) {
-      if (!isPageMutation(m, host)) continue;
-      for (const n of m.removedNodes) if (n.nodeType === 1) return true;
+      if (m.type !== "childList" || !el.contains(m.target)) continue;
+      if (m.target.matches(SECTION_HOSTS) && (m.removedNodes.length || m.addedNodes.length > 1)) return true;
+      for (const node of m.addedNodes) {
+        if (node.nodeType === 1 && node.matches(
+          "ytmusic-section-list-renderer, ytmusic-tabbed-search-results-renderer, " +
+          "ytmusic-two-column-browse-results-renderer, ytmusic-responsive-header-renderer"
+        )) return true;
+      }
     }
     return false;
   }
 
-  function hidePage() {
-    const el = pageEl();
-    if (!el) return;
-    // Never leave a stale hide on a container we are not animating any more.
-    document.querySelectorAll(".ym-sm-page-out").forEach((n) => {
-      if (n !== el) n.classList.remove("ym-sm-page-out");
-    });
-    el.classList.remove("ym-sm-page-in");
-    el.classList.add("ym-sm-page-out");
-    pageHidden = true;
+  function stopPageWatch() {
+    if (pageObserver) pageObserver.disconnect();
+    pageObserver = null;
+    if (watchTimeout) clearTimeout(watchTimeout);
+    watchTimeout = 0;
   }
 
-  function revealPage() {
-    if (revealTimer) { clearTimeout(revealTimer); revealTimer = 0; }
-    if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = 0; }
-    if (!pageHidden) return;
-    pageHidden = false;
-    navUntil = 0; // this navigation is done
-    const el = pageEl();
-    if (!el) {
-      // Safety net: never leave a container stranded at opacity:0 just because we
-      // could not resolve the current page (e.g. a song view is up and
-      // currentPage() deliberately returned null).
-      document.querySelectorAll(".ym-sm-page-out").forEach((n) => {
-        n.classList.remove("ym-sm-page-out");
-      });
-      return;
-    }
-    shownEl = el;
-    el.classList.remove("ym-sm-page-out");
-    el.classList.remove("ym-sm-page-in");
-    void el.offsetWidth; // restart the animation
-    el.classList.add("ym-sm-page-in");
+  function clearPageMotion() {
     if (pageAnimTimer) clearTimeout(pageAnimTimer);
-    pageAnimTimer = window.setTimeout(() => {
-      el.classList.remove("ym-sm-page-in");
-      pageAnimTimer = 0;
-    }, 480);
-  }
-
-  // Reveal once the DOM stops changing, so we animate the finished page rather
-  // than a partial render.
-  function scheduleReveal() {
-    if (revealTimer) clearTimeout(revealTimer);
-    revealTimer = window.setTimeout(() => revealPage(), REVEAL_QUIET_MS);
+    pageAnimTimer = 0;
+    if (pageAnimating) pageAnimating.classList.remove("ym-sm-page-in");
+    pageAnimating = null;
   }
 
   function onPageMutations(mutations) {
-    if (!pagesOn()) return;
-    if (!navUntil || performance.now() > navUntil) return; // not navigating
-    const page = currentPage();
-    if (!page) return;
-    const el = page.el;
-    // (a) A different page container just became the visible one. YTM does this
-    //     by toggling the "hidden" attribute, which is why the observer watches
-    //     attributes too. Hide it in this same microtask so it never paints
-    //     un-animated — without this, a slow navigation (search by Enter) shows
-    //     the new page first and only then fades it, which reads as a flicker.
-    if (el !== shownEl) {
-      shownEl = el;
-      hidePage();
-      navUntil = performance.now() + NAV_WINDOW_MS;
-      scheduleReveal();
-      return;
-    }
-    // (b) Same container, but its content was re-stamped (search -> search,
-    //     playlist -> playlist).
-    if (pageHidden) { scheduleReveal(); return; }
-    if (!looksLikeSwap(mutations)) return; // dom-if noise / lazy load
-    hidePage();
-    navUntil = performance.now() + NAV_WINDOW_MS; // keep watching while it renders
-    scheduleReveal();
-  }
-
-  function ensurePageObserver() {
-    // Observed at the app root so switching between page containers (browse ->
-    // search) stays inside one observer; the callback filters every batch down to
-    // the current page's content node.
-    const target =
-      document.querySelector("ytmusic-app-layout") ||
-      document.querySelector("ytmusic-app");
-    if (!target) return;
-    if (pageObserver && pageObserver.__target === target) return;
-    if (pageObserver) pageObserver.disconnect();
-    pageObserver = new MutationObserver(onPageMutations);
-    pageObserver.__target = target;
-    // attributes + attributeFilter: the page switch IS a "hidden" toggle, and an
-    // attribute mutation is delivered pre-paint, so hiding there beats the paint.
-    pageObserver.observe(target, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["hidden"],
+    if (pageFrame || !pageObserver || disposed) return;
+    const el = pageEl();
+    if (!el || (el === shownEl && !looksLikeSwap(mutations, el))) return;
+    stopPageWatch();
+    clearPageMotion();
+    pageFrame = requestAnimationFrame(() => {
+      pageFrame = 0;
+      shownEl = pageEl();
+      stopPageWatch();
+      if (!shownEl || disposed || document.hidden || reducedMotion.matches) return;
+      pageAnimating = shownEl;
+      pageAnimating.classList.add("ym-sm-page-in");
+      pageAnimTimer = window.setTimeout(clearPageMotion, 430);
     });
   }
 
+  // Disconnect as soon as a page arrives or the navigation expires.
   function markNavigating() {
-    if (!pagesOn()) return;
-    navUntil = performance.now() + NAV_WINDOW_MS;
-    navStartUrl = location.href;
-    ensurePageObserver();
-    // Last resort: if the swap never tripped the observer (e.g. the section list
-    // was reused wholesale with no removals) reveal once the navigation has
-    // certainly finished, so the page can never be left un-animated. Logged
-    // distinctly — if you see this in the console, detection failed.
-    if (fallbackTimer) clearTimeout(fallbackTimer);
-    fallbackTimer = window.setTimeout(() => {
-      fallbackTimer = 0;
-      if (!navUntil) return;                        // already resolved
-      if (pageHidden) { revealPage(); return; }
-      if (location.href === navStartUrl) return;    // no real navigation
-      hidePage();
-      scheduleReveal();
-    }, FALLBACK_MS);
+    if (!pagesOn() || disposed || reducedMotion.matches || document.hidden) return;
+    const target = document.querySelector("ytmusic-app-layout #content.ytmusic-app") ||
+      document.querySelector("ytmusic-app-layout") || document.querySelector("ytmusic-app");
+    if (!target) return;
+    if (!pageObserver) {
+      pageObserver = new MutationObserver(onPageMutations);
+      pageObserver.observe(target, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"],
+      });
+    }
+    if (watchTimeout) clearTimeout(watchTimeout);
+    watchTimeout = window.setTimeout(stopPageWatch, NAV_WINDOW_MS);
   }
 
   // YTM navigates from several element types, not just anchors — cards and the
@@ -1215,6 +1072,7 @@
   const NAV_TARGET_SEL = [
     "a[href]",
     "ytmusic-guide-entry-renderer",
+    "ytmusic-navigation-button-renderer",
     "ytmusic-nav-bar tp-yt-paper-tab",
     "ytmusic-search-suggestion",
     "ytmusic-carousel-shelf-renderer ytmusic-two-row-item-renderer",
@@ -1225,21 +1083,18 @@
   function onDocClick(event) {
     const target = event.target;
     if (!target || typeof target.closest !== "function") return;
-    // Both ways into the song view: the player bar's chevron, and any
-    // navigation click (a card, a list row, a guide entry). This runs before
-    // the button bail-out below, because the chevron IS a button.
-    if (target.closest(NAV_TARGET_SEL) || target.closest(".toggle-player-page-button")) armSongOpen();
+    // Only the chevron needs an early start. Guide and browse clicks
+    // must not replay the song entrance over a different page.
+    if (target.closest(".toggle-player-page-button")) { armSongOpen(); return; }
     if (!pagesOn()) return;
-    // Skip plain buttons (play, like, overflow menus) — they don't navigate.
-    if (target.closest("button, tp-yt-paper-icon-button, yt-icon-button, ytmusic-play-button-renderer")) return;
+    // Explore uses buttons for navigation. Ignore regular playback actions.
+    if (target.closest("button, tp-yt-paper-icon-button, yt-icon-button, ytmusic-play-button-renderer") &&
+        !target.closest("ytmusic-navigation-button-renderer")) return;
     const hit = target.closest(NAV_TARGET_SEL);
     if (!hit) return;
-    // Anchors only pre-hide for internal YTM navigations (external links leave
-    // the SPA, so there is nothing to animate).
-    if (hit.tagName === "A") {
-      const href = hit.getAttribute("href") || "";
-      if (href.charAt(0) !== "/" && href.indexOf("music.youtube.com") === -1) return;
-    }
+    // DOM anchors resolve relative links such as "playlist?list=..." for us.
+    if (hit.tagName === "A" && (hit.origin !== location.origin ||
+        hit.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
     markNavigating();
   }
 
@@ -1257,22 +1112,20 @@
   function startPageWatch() {
     navHandler = () => { markNavigating(); };
     startHandler = () => { markNavigating(); };
-    // Kept as cheap insurance: these never actually fire on YTM (verified
-    //), but they cost nothing and cover a future nav path.
+    // Some YTM versions omit these events. Clicks and URL changes cover those routes.
     document.addEventListener(NAV_FINISH, navHandler);
     window.addEventListener(NAV_FINISH, navHandler);
     document.addEventListener(NAV_START, startHandler);
     window.addEventListener(NAV_START, startHandler);
-    // A click or a search submit is the ONLY reliable "leaving" signal YTM gives
-    // us, so the whole navigation window is armed from those two.
+    // Capture user navigation before YTM swaps a reused container.
     document.addEventListener("click", onDocClick, true);
     document.addEventListener("keydown", onKeyDown, true);
     // Keep the tracked guide state fresh across navigations. A URL change is
     // also a safety net: if a route's click target is not in NAV_TARGET_SEL, the
-    // observer would stay disarmed and that route would silently never animate
-    // (which is exactly how suggested-search clicks broke). The poll lands well
-    // before the page container swaps, so path (a) still catches it pre-paint.
+    // observer would otherwise miss a late content swap.
     urlPoll = window.setInterval(() => {
+      if (!document.hidden && (!playerInfo?.isConnected ||
+          (!tabStrip?.isConnected && location.pathname === "/watch"))) bindPlayerMotion();
       if (location.href !== lastUrl) {
         lastUrl = location.href;
         syncGuideState();
@@ -1280,10 +1133,10 @@
         // the observer would be watching a detached element and quietly stop
         // arming. This is a no-op while the target is unchanged.
         watchSongOpen();
-        markNavigating();
+        bindPlayerMotion();
+        if (!pageAnimating && !pageFrame && !songViewActive()) markNavigating();
       }
     }, URL_POLL_MS);
-    ensurePageObserver();
   }
 
   // Animate the YTM action-menu popup (ytmusic-menu-popup-renderer) on OPEN
@@ -1410,7 +1263,7 @@
   // it. Everything else is safe: we swallow only the JS listeners, and no
   // preventDefault means the browser's own default action is untouched.
   function onMenuOutsideClickCapture(event) {
-    if (menuReclosing || REDUCED_MOTION) return;
+    if (menuReclosing || reducedMotion.matches) return;
     const popup = document.querySelector("ytmusic-menu-popup-renderer");
     if (!menuPopupVisible(popup)) return;
     const t = event.target;
@@ -1447,7 +1300,7 @@
     // Capture phase fires BEFORE YTM's toggle, so a visible popup means this
     // click is a CLOSE. Fade the real popup first, then let YTM close it.
     if (menuPopupVisible(existing)) {
-      if (REDUCED_MOTION) return; // no fade — let YTM close instantly
+      if (reducedMotion.matches) return; // no fade — let YTM close instantly
       beginMenuCloseFade(existing, event);
       return;
     }
@@ -1461,113 +1314,81 @@
     menuAnimPollRAF = requestAnimationFrame(() => pollMenuPopupOpen(performance.now() + 600));
   }
 
-  // ---- 6. watch-page tabs --------------------------------------------------
-  // Up next / Lyrics / Comments / Related on the watch page swap the
-  // #tab-renderer panel by flipping display on its direct children — measured
-  // live: both the tabs and the container compute transition-duration: 0s, and
-  // a display flip cannot be transitioned at all (a display:none element has no
-  // computed style to animate FROM). So the entrance is an ANIMATION, applied
-  // through a class on the CONTAINER: whichever child is displayed while the
-  // class is live runs it, and the child going to display:none is not rendered
-  // so it never animates. That also means we never have to work out which child
-  // is the new one.
-  //
-  // Armed from the CLICK in the capture phase, so it lands before the tab's own
-  // handler swaps the content and before the next paint — the swap itself is
-  // synchronous, so the class is already live when the new child is displayed.
-  // Arrow keys are paper-tabs' keyboard selection path and move the selection
-  // with no click, so they are covered separately.
-  //
-  // Deliberately NOT a MutationObserver: the lyrics panel lives inside one of
-  // these children and repaints on every word sweep, so a subtree observer here
-  // would fire hundreds of times a second.
-  const TAB_ANIM_MS = 400;
-  let tabSwapTimer = 0;
-  let tabContentObserver = null;
-  let tabContentTimer = 0;
+  // ---- 6. Player motion ---------------------------------------------------
+  // Observe only the selection attributes and the metadata node. No observer
+  // on the lyrics tree, queue, playback clock or per-frame progress bar.
+  let tabStrip, playerInfo, tabObserver, trackObserver;
+  let tabSwapTimer, trackTimer, trackFrame;
+  let tabPanel, trackBar;
 
-  function tabsOn() { return settings.master !== false && settings.tabs !== false; }
-
-  function playTabEntrance() {
-    if (REDUCED_MOTION) return;
-    const host = document.querySelector("#tab-renderer");
-    if (!host) return;
-    // Restart the entrance: drop the class, flush the style so the browser
-    // commits "no animation", then re-add it. Without the flush a second switch
-    // would keep the same class and the animation would not replay.
-    host.classList.remove("ym-sm-tabswap");
-    void host.offsetWidth;
-    host.classList.add("ym-sm-tabswap");
-    if (tabSwapTimer) clearTimeout(tabSwapTimer);
-    tabSwapTimer = window.setTimeout(() => {
-      tabSwapTimer = 0;
-      host.classList.remove("ym-sm-tabswap");
-    }, TAB_ANIM_MS + 60);
+  function clearTabMotion() {
+    clearTimeout(tabSwapTimer);
+    if (tabPanel) tabPanel.classList.remove("ym-sm-tabswap", "ym-sm-backward");
+    tabPanel = null;
   }
 
-  // The Comments tab re-fetches on every visit: the panel is shown first and the
-  // comments land a moment later, so an entrance armed at click time animates an
-  // EMPTY box and the comments then pop in (the animation happens too
-  // early"). So after a switch we watch the newly shown panel and run the
-  // entrance again the moment real content lands.
-  function shownTabChild() {
-    const host = document.querySelector("#tab-renderer");
-    if (!host) return null;
-    for (const child of host.children) {
-      if (getComputedStyle(child).display !== "none") return child;
-    }
-    return null;
+  function clearTrackMotion() {
+    clearTimeout(trackTimer);
+    cancelAnimationFrame(trackFrame);
+    if (trackBar) trackBar.classList.remove("ym-sm-track-in");
+    trackBar = null;
   }
 
-  function stopTabContentWatch() {
-    if (tabContentObserver) { tabContentObserver.disconnect(); tabContentObserver = null; }
-    if (tabContentTimer) { clearTimeout(tabContentTimer); tabContentTimer = 0; }
-  }
-
-  function watchTabContent() {
-    stopTabContentWatch();
-    // The swap happens in YTM's own click handler, so read the shown child on
-    // the next frame rather than now.
-    requestAnimationFrame(() => {
-      const shown = shownTabChild();
-      // Never watch the lyrics panel: it is the extension's own, it is populated
-      // already, and it repaints on every word sweep — a subtree observer on it
-      // would fire hundreds of times a second.
-      if (!shown || shown.id === "ym-sl-panel") return;
-      tabContentObserver = new MutationObserver((mutations) => {
-        for (const m of mutations) {
-          for (const node of m.addedNodes) {
-            if (node.nodeType !== 1) continue;
-            // The panel paints a loading placeholder first; that is not the
-            // content we are waiting for.
-            if (/loading|spinner/i.test(String(node.className || ""))) continue;
-            stopTabContentWatch();
-            playTabEntrance();
-            return;
+  function bindPlayerMotion() {
+    const strip = document.querySelector("#player-page .tab-header-container #tabsContent");
+    if (strip !== tabStrip) {
+      if (tabObserver) tabObserver.disconnect();
+      clearTabMotion();
+      tabStrip = strip;
+      if (strip) {
+        const selected = () => Array.from(strip.querySelectorAll(".tab-header"))
+          .findIndex(tab => tab.getAttribute("aria-selected") === "true");
+        let previous = selected();
+        tabObserver = new MutationObserver(() => {
+          const next = selected();
+          if (next < 0 || next === previous) return;
+          const from = previous;
+          previous = next;
+          const panel = document.querySelector("#player-page #tab-renderer");
+          if (from < 0 || !panel || !songViewActive() || reducedMotion.matches || document.hidden) return;
+          clearTabMotion();
+          tabPanel = panel;
+          panel.classList.toggle("ym-sm-backward", next < from);
+          panel.classList.add("ym-sm-tabswap");
+          // A second selection can happen before the first entrance ends.
+          for (const child of panel.children) {
+            for (const animation of child.getAnimations()) {
+              if (animation.animationName === "ym-sm-tab-in") animation.currentTime = 0;
+            }
           }
-        }
+          tabSwapTimer = setTimeout(clearTabMotion, 320);
+        });
+        tabObserver.observe(strip, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
+      }
+    }
+
+    const info = document.querySelector("ytmusic-player-bar .content-info-wrapper");
+    if (info === playerInfo) return;
+    if (trackObserver) trackObserver.disconnect();
+    clearTrackMotion();
+    playerInfo = info;
+    if (!info) return;
+    const title = () => info.querySelector(".title")?.textContent.trim();
+    let previous = title();
+    trackObserver = new MutationObserver(() => {
+      const next = title();
+      if (!next || next === previous) return;
+      previous = next;
+      clearTrackMotion();
+      if (reducedMotion.matches || document.hidden) return;
+      trackFrame = requestAnimationFrame(() => {
+        trackBar = info.closest("ytmusic-player-bar");
+        if (!trackBar) return;
+        trackBar.classList.add("ym-sm-track-in");
+        trackTimer = setTimeout(clearTrackMotion, 360);
       });
-      tabContentObserver.observe(shown, { childList: true, subtree: true });
-      tabContentTimer = window.setTimeout(stopTabContentWatch, 2500);
     });
-  }
-
-  function onTabSelect(event) {
-    if (!tabsOn()) return;
-    const target = event.target;
-    if (!target || typeof target.closest !== "function") return;
-    if (!target.closest("tp-yt-paper-tab")) return;
-    playTabEntrance();
-    watchTabContent();
-  }
-
-  function onTabKey(event) {
-    if (!tabsOn()) return;
-    // Only the keys that MOVE the tab selection: paper-tabs select on focus
-    // change, so an arrow key switches tabs with no click to hook.
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" &&
-        event.key !== "Home" && event.key !== "End") return;
-    onTabSelect(event);
+    trackObserver.observe(info, { childList: true, characterData: true, subtree: true });
   }
 
   // ---- 7. like / dislike flourish ------------------------------------------
@@ -1590,7 +1411,7 @@
   // shared keyframe sends them in different directions: like bursts upward,
   // dislike drips downward.
   function spawnLikeFlourish(button, sad) {
-    if (REDUCED_MOTION) return;
+    if (reducedMotion.matches) return;
     const rect = button.getBoundingClientRect();
     if (!rect.width) return;
     const cx = rect.left + rect.width / 2;
@@ -1665,8 +1486,10 @@
   // No songViewActive() guard here: the observer runs BECAUSE the view just
   // opened, so by the time it fires that helper reports true by definition.
   function armSongWindow() {
-    if (REDUCED_MOTION) return;
+    if (reducedMotion.matches) return;
     const root = document.documentElement;
+    clearTimeout(songCloseTimer);
+    root.classList.remove("ym-sm-song-closing");
     root.classList.add("ym-sm-song-open");
     if (songTimer) clearTimeout(songTimer);
     songTimer = window.setTimeout(() => {
@@ -1685,8 +1508,10 @@
   // The attribute going away is the close, and it is the only signal that
   // covers every exit (the chevron, Escape, a browser back, a navigation out).
   function armSongClose() {
-    if (REDUCED_MOTION) return;
+    if (reducedMotion.matches) return;
     const root = document.documentElement;
+    clearTimeout(songTimer);
+    root.classList.remove("ym-sm-song-open");
     root.classList.add("ym-sm-song-closing");
     if (songCloseTimer) clearTimeout(songCloseTimer);
     songCloseTimer = window.setTimeout(() => {
@@ -1703,8 +1528,12 @@
     // One observer, both directions: the attribute is set on open and removed on
     // close, so the presence test is the direction.
     songObserver = new MutationObserver(() => {
-      if (app.hasAttribute("player-page-open")) armSongWindow();
-      else armSongClose();
+      if (app.hasAttribute("player-page-open")) {
+        stopPageWatch();
+        clearPageMotion();
+        bindPlayerMotion();
+        armSongWindow();
+      } else armSongClose();
     });
     songObserver.observe(app, { attributes: true, attributeFilter: ["player-page-open"] });
     songObserver.__target = app;
@@ -1716,8 +1545,7 @@
     applySettings(settings);
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("click", onGuideClick, true);
-    document.addEventListener("click", onTabSelect, true);
-    document.addEventListener("keydown", onTabKey, true);
+    bindPlayerMotion();
     document.addEventListener("click", onLikeClick, true);
     startPageWatch();
     watchSongOpen();
@@ -1735,8 +1563,10 @@
     window.removeEventListener("message", onMessage);
     document.removeEventListener("pointerdown", onPointerDown, true);
     document.removeEventListener("click", onGuideClick, true);
-    document.removeEventListener("click", onTabSelect, true);
-    document.removeEventListener("keydown", onTabKey, true);
+    if (tabObserver) tabObserver.disconnect();
+    if (trackObserver) trackObserver.disconnect();
+    clearTabMotion();
+    clearTrackMotion();
     document.removeEventListener("click", onLikeClick, true);
     document.removeEventListener("click", onDocClick, true);
     document.removeEventListener("keydown", onKeyDown, true);
@@ -1751,15 +1581,13 @@
     navHandler = null;
     startHandler = null;
     if (urlPoll) { clearInterval(urlPoll); urlPoll = 0; }
-    if (pageAnimTimer) { clearTimeout(pageAnimTimer); pageAnimTimer = 0; }
-    if (revealTimer) { clearTimeout(revealTimer); revealTimer = 0; }
-    if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = 0; }
+    stopPageWatch();
+    clearPageMotion();
+    cancelAnimationFrame(pageFrame);
     if (guidingTimer) { clearTimeout(guidingTimer); guidingTimer = 0; }
-    if (tabSwapTimer) { clearTimeout(tabSwapTimer); tabSwapTimer = 0; }
     if (songTimer) { clearTimeout(songTimer); songTimer = 0; }
     if (songCloseTimer) { clearTimeout(songCloseTimer); songCloseTimer = 0; }
     if (songObserver) { songObserver.disconnect(); songObserver = null; }
-    stopTabContentWatch();
     // Never leave a half-finished glide on the video: the inline transform is
     // ours, and leaving it behind would offset the player permanently.
     if (flipTimer) { clearTimeout(flipTimer); flipTimer = 0; }
@@ -1771,7 +1599,6 @@
     }
     flipEl = null;
     flipPrev = null;
-    if (pageObserver) { pageObserver.disconnect(); pageObserver = null; }
     document.removeEventListener("click", onActionMenuClickCapture, true);
     document.removeEventListener("click", onMenuOutsideClickCapture, true);
     if (menuAnimPollRAF) { cancelAnimationFrame(menuAnimPollRAF); menuAnimPollRAF = 0; }
@@ -1788,9 +1615,6 @@
         } catch {}
       });
     menuReclosing = false;
-    navUntil = 0;
-    navStartUrl = "";
-    pageHidden = false;
     shownEl = null;
     const root = document.documentElement;
     root.classList.remove(
@@ -1798,10 +1622,6 @@
       "ym-sm-guide-collapsed", "ym-sm-guiding", "ym-sm-guide-opening",
       "ym-sm-song-open", "ym-sm-song-closing"
     );
-    document.querySelectorAll(".ym-sm-page-in, .ym-sm-page-out")
-      .forEach((el) => el.classList.remove("ym-sm-page-in", "ym-sm-page-out"));
-    document.querySelectorAll("#tab-renderer.ym-sm-tabswap")
-      .forEach((el) => el.classList.remove("ym-sm-tabswap"));
     document.querySelectorAll(".ym-sm-flourish").forEach((el) => el.remove());
     const style = document.getElementById(STYLE_ID);
     if (style) style.remove();

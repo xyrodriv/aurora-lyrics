@@ -16,21 +16,19 @@
   </head>
   <body class="market">
     <div id="ambience" aria-hidden="true"><canvas width="512" height="320"></canvas></div>
-    <div id="solstice" aria-hidden="true">
-      <div class="pines"></div>
-      <div class="flurries"></div>
-    </div>
-    <div id="garland" aria-hidden="true"></div>
-    <aside>
-      <a class="brand" href="#market"
-        ><img src="../../icons/icon128.png" width="36" height="36" alt="" />Aurora Lyrics</a
-      >
-      <nav id="nav" aria-label="Add-ons"></nav>
-      <div class="dock">
-        <nav id="tools" aria-label="Aurora"></nav>
-        <div id="player"></div>
+    <div class="topbar" role="banner">
+      <div class="bar-content">
+        <a class="brand" href="#market" aria-label="Aurora Lyrics">
+          <img src="../../icons/icon128.png" width="32" height="32" alt="" />
+          <span>Aurora Lyrics</span>
+        </a>
+        <nav id="nav" aria-label="Add-ons"></nav>
+        <div class="bar-actions">
+          <div id="player"></div>
+          <nav id="tools" aria-label="Tools"></nav>
+        </div>
       </div>
-    </aside>
+    </div>
     <main>
       <header>
         <button id="back" hidden aria-label="Go back"></button>

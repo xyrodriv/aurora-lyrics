@@ -154,7 +154,7 @@ const AVAILABLE = [
       { key: "fullscreenInPage", label: "Fullscreen stays inside the tab", type: "toggle", default: false },
       // Renderer: WHICH renderer draws WHICH kind of track. Each row is a named
       // choice rather than a boolean, so the order is explicit: Spicy Lyrics
-      // first, Apple Music second, Better Lyrics third. Existing installs are
+      // first, then Apple Music, Better Lyrics and Aurora Lyrics. Existing installs are
       // migrated from amllWordTracks/spicyLineTracks by the add-on. This lives
       // in its own card so the two choices read as one decision, not as two
       // unrelated toggles buried among the display settings.
@@ -163,6 +163,7 @@ const AVAILABLE = [
         { value: "spicy", label: "Spicy Lyrics" },
         { value: "amll", label: "Apple Music" },
         { value: "braccato", label: "Better Lyrics" },
+        { value: "aurora", label: "Aurora Lyrics" },
       ] },
       // The wave is a Braccato line-builder switch: only offer it when Better
       // Lyrics actually owns word-by-word tracks. It sits directly under the
@@ -201,10 +202,11 @@ const AVAILABLE = [
         { value: "spicy", label: "Spicy Lyrics" },
         { value: "amll", label: "Apple Music" },
         { value: "braccato", label: "Better Lyrics" },
+        { value: "aurora", label: "Aurora Lyrics" },
       ] },
       { type: "header", label: "Scrolling" },
-      // Spicy and Better Lyrics use this setting for either timing type.
-      { key: "smoothScrolling", label: "Smooth scrolling", note: "Spicy Lyrics + Better Lyrics", type: "toggle", default: true },
+      // Shared by Spicy, Better Lyrics and Aurora Lyrics for either timing type.
+      { key: "smoothScrolling", label: "Smooth scrolling", note: "Spicy Lyrics + Better Lyrics + Aurora Lyrics", type: "toggle", default: true },
       // The early-scroll lead is the Spicy line index only - Better Lyrics
       // runs its own scroll plan from its tick.
       { key: "scrollLeadEnabled", label: "Start scrolling early", note: "Only for the Spicy Lyrics renderer", type: "toggle", default: false },
@@ -232,7 +234,7 @@ const AVAILABLE = [
     category: "Themes",
     stars: 5,
     tags: ["animation", "motion", "transitions", "ui", "smooth"],
-    description: "Smooth, fluid animations throughout the interface.",
+    description: "Browse with subtle artwork zooms and smooth playlist entrances. Song tabs follow the direction you move, and the player eases into each new track.",
     version: "1.0.0",
     lastUpdated: "2026-09-28",
     jsUrl: chrome.runtime.getURL("src/extensions/smooth-motion.js"),

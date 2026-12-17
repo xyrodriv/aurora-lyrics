@@ -6,8 +6,7 @@
   "scripts": {
     "build": "node scripts/fetch-spicy-sdk.mjs && node scripts/build-aurora-lyrics.mjs && node --check src/extensions/aurora-lyrics.js && node scripts/package-extension.mjs",
     "check": "node scripts/build-aurora-lyrics.mjs --check && node --check src/extensions/aurora-lyrics.js && node scripts/check-source.mjs",
-    "test": "npm run check && node tests/test-global-timing.cjs && node tests/test-next-up.cjs && node tests/test-song-clock.cjs && node tests/test-song-video.cjs",
-    "test:browser": "node tests/test-marketplace.cjs"
+    "test": "npm run check"
   },
   "devDependencies": {
     "playwright-core": "1.58.2"

@@ -1,5 +1,8 @@
 :root {
-  --rail: 240px;
+  --page-width: min(92%, 1392px);
+  --bar-height: 64px;
+  --bar-inset: 16px;
+  scroll-padding-top: calc(var(--bar-height) + var(--bar-inset) + 16px);
   --bg: #101114;
   --muted: #b4b5be;
   --pink: #ff6488;
@@ -18,7 +21,7 @@
   width: auto;
   min-height: 100vh;
   margin: 0;
-  padding: 0 0 0 var(--rail);
+  padding: 0;
   font:
     500 15px/1.4 Satoshi,
     system-ui,
@@ -55,8 +58,7 @@ a {
   text-decoration: none;
   transition:
     color 0.2s,
-    background 0.2s,
-    transform 0.24s var(--ease);
+    background 0.16s;
 }
 button {
   border: none;
@@ -66,9 +68,6 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-}
-button:active {
-  transform: scale(0.96);
 }
 button:disabled {
   cursor: default;
@@ -89,97 +88,179 @@ svg {
   stroke-width: 1.8;
   flex: none;
 }
-aside {
-  position: fixed;
-  inset: 0 auto 0 0;
-  background: #15161a;
-  border-right: 1px solid var(--line);
-  width: var(--rail);
-  padding: 32px 18px 24px;
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
+.topbar {
+  position: sticky;
+  top: var(--bar-inset);
   z-index: 3;
+  margin: var(--bar-inset) auto 0;
+  width: var(--page-width);
+}
+.bar-content {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  min-height: var(--bar-height);
+  gap: 12px;
+}
+.bar-content::before {
+  content: "";
+  position: absolute;
+  inset: 0 max(-14px, -2vw);
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: rgb(18 18 22 / 88%);
+  backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow: 0 12px 32px #0003;
+  opacity: 0;
+  transition: opacity .28s var(--ease);
+}
+.is-stuck .bar-content::before {
+  opacity: 1;
+}
+@supports (animation-timeline: scroll()) {
+  html:not(.still) .bar-content::after {
+    content: "";
+    position: absolute;
+    inset: auto 10px 0;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--red), var(--pink));
+    transform-origin: left;
+    animation: header-progress linear both;
+    animation-timeline: scroll(root block);
+  }
+}
+@keyframes header-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.brand,
+.bar-actions,
+.topbar nav,
+.topbar nav a,
+#player,
+.playback {
+  display: flex;
+  align-items: center;
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 11px;
-  font-size: 21px;
-  letter-spacing: -0.055em;
-  margin: 0 0 42px;
-}
-.brand img {
-  border-radius: 11px;
-}
-nav {
-  display: grid;
-  gap: 5px;
-}
-nav a,
-.openMusic {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  height: 45px;
-  padding: 0 14px;
-  color: #c5c4ca;
-  font-weight: 600;
-  border-radius: 8px;
-}
-nav a:hover,
-.openMusic:hover {
-  background: #ffffff08;
+  justify-self: start;
+  gap: 9px;
+  font-size: 19.5px;
+  white-space: nowrap;
   color: white;
 }
-nav a[aria-current] {
-  color: #fff;
-  background: #ffffff0d;
+.brand img {
+  border-radius: 10px;
 }
-nav a[aria-current] svg {
+.topbar nav a,
+.openMusic,
+.playback button {
+  justify-content: center;
+  border-radius: 999px;
+  color: #c4c2c8;
+}
+.topbar nav a {
+  height: 36px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#nav {
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid #ffffff1c;
+  background: rgb(25 24 29 / 76%);
+  border-radius: 999px;
+  transition: background-color .28s, border-color .28s;
+}
+.is-stuck #nav {
+  background: transparent;
+  border-color: transparent;
+}
+#nav a {
+  padding-inline: clamp(12px, 1.25vw, 20px);
+  font-size: 14.25px;
+}
+.nav-wave {
+  color: #ff527f;
+  width: 0;
+  height: 16px;
+  opacity: 0;
+  transition: width .18s var(--ease), opacity .18s, margin .18s var(--ease);
+}
+#nav [aria-current] .nav-wave {
+  width: 16px;
+  margin-right: 8px;
+  opacity: 1;
+}
+.bar-actions {
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 12px;
+}
+#tools span {
+  display: none;
+}
+#tools a {
+  width: 36px;
+}
+.topbar nav a:hover,
+.playback button:hover {
+  background: #ffffff0c;
+  color: white;
+}
+.topbar nav a[aria-current] {
+  background: #ffffff1a;
+  color: white;
+}
+#tools a[aria-current] {
   color: var(--pink);
 }
-.dock {
-  margin-top: auto;
-  padding-top: 38px;
-}
 #player {
-  margin-top: 22px;
-  padding-top: 15px;
-  border-top: 1px solid var(--line);
-  isolation: isolate;
-  position: relative;
+  min-width: 0;
+  gap: 8px;
 }
 .openMusic {
-  width: 100%;
+  height: 38px;
+  gap: 9px;
+  padding-inline: 16px;
   font-size: 14px;
-  justify-content: flex-start;
+  font-weight: 700;
+  background: #f8f7fa;
+  color: #141316;
+  white-space: nowrap;
+}
+.openMusic:hover {
+  background: white;
+}
+.openMusic svg:first-child {
+  display: none;
 }
 .openMusic svg:last-child {
-  margin-left: auto;
-  width: 16px;
+  width: 15px;
 }
 .song {
-  width: 100%;
   min-width: 0;
   text-align: left;
-  justify-content: start;
   gap: 10px;
-  padding: 3px 6px;
 }
 .artwork,
 .artwork img {
-  width: 44px;
-  height: 44px;
-  border-radius: 7px;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
   flex: none;
   display: grid;
   place-items: center;
   background: #ffffff0d;
 }
-.song span {
+.song span:last-child {
   min-width: 0;
+  max-width: 150px;
 }
 .song b,
 .song small {
@@ -188,25 +269,25 @@ nav a[aria-current] svg {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.song b {
+  font-size: 14px;
+}
 .song small {
   color: var(--muted);
 }
-.playback {
-  display: flex;
-  justify-content: center;
-  gap: 14px;
-  margin-top: 9px;
-}
 .playback button {
-  width: 34px;
+  width: 32px;
   height: 34px;
 }
 .playback svg {
-  fill: white;
-  width: 16px;
+  fill: currentColor;
+  width: 15px;
+}
+.playback [data-play="toggle"] {
+  color: white;
 }
 main {
-  width: min(90%, 1230px);
+  width: var(--page-width);
   margin: auto;
   padding: 39px 0 100px;
 }
@@ -214,7 +295,7 @@ header {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 h1 {
   font-size: clamp(30px, 2.6vw, 38px);
@@ -303,7 +384,6 @@ h1 {
   margin-top: 25px;
 }
 .install:hover {
-  transform: translateY(-2px);
   background: #ffe3ec;
 }
 #back {
@@ -372,7 +452,7 @@ h1 {
 .collection {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 35px 23px;
+  gap: 30px 24px;
 }
 article {
   position: relative;
@@ -393,11 +473,10 @@ article a {
   border-radius: 11px;
   overflow: hidden;
   container-type: inline-size;
-  transition: transform 0.45s var(--ease);
 }
 
 article .cover {
-  filter: saturate(0.82);
+  filter: saturate(0.72) brightness(0.92);
 }
 article a:hover h3 {
   color: var(--pink);
@@ -436,11 +515,6 @@ article > .install {
 }
 .install:hover {
   color: #141417;
-}
-.ghost {
-  position: fixed;
-  pointer-events: none;
-  z-index: 4;
 }
 .collection.list-view {
   grid-template-columns: 1fr;
@@ -853,39 +927,12 @@ article > .install {
   translate: -50% 0;
 }
 
-@keyframes appear {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+@media (min-width: 1280px) {
+  .collection.market-view {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-
-#ambience.visible:not(.ready) {
-  animation: drift 8s ease-in-out alternate infinite;
-}
-@keyframes drift {
-  from {
-    transform: scale(1.08) translateX(-4%);
-  }
-  to {
-    transform: scale(1.28) translateX(5%) rotate(8deg);
-  }
-}
-
 @media (max-width: 1180px) {
-  :root {
-    --rail: 204px;
-  }
-  aside {
-    padding-inline: 10px;
-  }
-  .brand {
-    font-size: 19px;
-  }
   .collection {
     column-gap: 16px;
   }
@@ -902,28 +949,63 @@ article > .install {
     margin-right: 14px;
   }
 }
-@media (max-width: 1030px) {
-  :root {
-    --rail: 78px;
+@media (max-width: 1150px) {
+  .song span:last-child {
+    display: none;
   }
-  aside {
-    padding: 26px 12px;
+  #player {
+    gap: 4px;
   }
-  .brand {
-    font-size: 0;
-    padding: 0;
-    justify-content: center;
-    gap: 0;
+  .bar-actions {
+    gap: 6px;
   }
-  aside nav a,
-  .openMusic {
-    justify-content: center;
-  }
-  aside nav span,
+}
+@media (max-width: 1040px) {
   .openMusic span,
-  .openMusic svg:last-child,
-  .song span:last-child,
-  .playback button:not([data-play="toggle"]) {
+  .openMusic svg:last-child {
+    display: none;
+  }
+  .openMusic {
+    padding: 0;
+    width: 38px;
+  }
+  .openMusic svg:first-child {
+    display: block;
+  }
+}
+@media (max-width: 960px) {
+  :root {
+    --bar-height: 108px;
+    --bar-inset: 8px;
+  }
+  .bar-content {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 56px 48px;
+    row-gap: 0;
+    padding-bottom: 4px;
+  }
+  #nav {
+    grid-area: 2 / 1 / 3 / -1;
+    width: min(100%, 460px);
+    justify-self: center;
+  }
+  #nav a {
+    flex: 1;
+    padding: 0;
+    font-size: clamp(12px, 3.3vw, 14px);
+  }
+  .song span:last-child {
+    display: block;
+  }
+}
+@media (max-width: 570px) {
+  .brand span,
+  .song span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  #nav .nav-wave {
     display: none;
   }
 }
@@ -952,32 +1034,6 @@ article > .install {
   }
 }
 @media (max-width: 680px) {
-  :root {
-    --rail: 0px;
-  }
-  aside {
-    width: 100%;
-    inset: auto 0 0;
-    padding: 8px;
-    flex-direction: row;
-    justify-content: space-evenly;
-    border-top: 1px solid var(--line);
-  }
-  .brand,
-  #player {
-    display: none;
-  }
-  aside nav,
-  .dock {
-    display: flex;
-    gap: 0;
-    margin: 0;
-    padding: 0;
-  }
-  aside nav a {
-    width: 18vw;
-    padding: 0;
-  }
   main {
     padding-top: 22px;
     padding-bottom: 120px;
@@ -1055,10 +1111,6 @@ html.still *:before {
   transition: none !important;
 }
 
-.song .artwork {
-  animation: appear 0.38s var(--ease);
-}
-
 #ambience {
   position: fixed;
   inset: -10%;
@@ -1071,7 +1123,7 @@ html.still *:before {
   transition: opacity 0.8s;
 }
 #ambience.visible {
-  opacity: 0.16;
+  opacity: 0.1;
 }
 #ambience canvas {
   display: block;
@@ -1323,7 +1375,7 @@ html.still *:before {
 }
 .editor .spot {
   position: sticky;
-  top: 30px;
+  top: calc(var(--bar-height) + var(--bar-inset) + 24px);
 }
 .detail .spot .cover {
   aspect-ratio: 1.88;
@@ -1489,161 +1541,6 @@ html.still *:before {
   }
   .detail .pref:has(input[type="range"]) {
     flex-wrap: wrap;
-  }
-}
-
-/* Seasonal scenery stays behind the controls and the live album backdrop stays visible. */
-.market:not(.winter-active, .winter-scene) :is(#solstice, #garland) {
-  display: none;
-}
-#solstice,
-#garland {
-  pointer-events: none;
-  position: absolute;
-}
-#garland {
-  top: 0;
-  right: 0;
-  width: min(46vw, 620px);
-  aspect-ratio: 6;
-  background: url(art/garland.svg) center / 100% 100% no-repeat;
-  mask-image: linear-gradient(90deg, transparent, black 9%);
-  z-index: 1;
-}
-#garland i {
-  position: absolute;
-  width: clamp(3px, 0.45vw, 6px);
-  aspect-ratio: 0.83;
-  border-radius: 50%;
-  background: #fff8db;
-  color: #ffbd65;
-  box-shadow:
-    0 0 3px 1px currentColor,
-    0 0 11px 3px currentColor;
-}
-#garland[data-lights="off"] i {
-  display: none;
-}
-#garland[data-lights="warm-twinkle"] i {
-  animation: twinkle 3s ease-in-out infinite alternate;
-}
-#garland[data-lights="frost"] i {
-  color: #70dfff;
-  background: white;
-}
-#garland:is([data-lights="redgreen"], [data-lights="multicolor"]) i:nth-child(odd) {
-  color: #ff3456;
-  background: #ffadb8;
-}
-#garland:is([data-lights="redgreen"], [data-lights="multicolor"]) i:nth-child(even) {
-  color: #2cda99;
-  background: #ccffe7;
-}
-#garland[data-lights="multicolor"] i:nth-child(3n) {
-  color: #ffbd65;
-  background: #fff8db;
-}
-#garland[data-lights="multicolor"] i:nth-child(4n) {
-  color: #8e83ff;
-  background: #dedbff;
-}
-@keyframes twinkle {
-  to {
-    opacity: 0.32;
-  }
-}
-#solstice {
-  position: fixed;
-  inset: 0 0 0 var(--rail);
-  overflow: hidden;
-  z-index: -1;
-  background: linear-gradient(#96cfff10, transparent 40%, #8dafff0c);
-}
-#solstice::before,
-.pines,
-.flurries,
-.flurries::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  transition:
-    opacity 0.55s ease,
-    transform 0.65s var(--ease);
-}
-#solstice::before {
-  background:
-    radial-gradient(ellipse at 84% 42%, #62ffe257, transparent 44%),
-    radial-gradient(ellipse at 20% 72%, #906af85e, transparent 55%),
-    linear-gradient(#05122bea, #143662b8 65%, #609bd5b0);
-  opacity: 0;
-}
-.pines {
-  background: url(art/treeline.svg) center bottom / 100% min(32vh, 25vw) no-repeat;
-  opacity: 0;
-  transform: translateY(30px);
-}
-.flurries {
-  opacity: 0.36;
-}
-.flurries::after {
-  inset: -320px -80px 0 0;
-  background:
-    radial-gradient(circle at 9% 27%, white 1px, transparent 1.7px),
-    radial-gradient(circle at 48% 12%, white 0.7px, transparent 1.5px),
-    radial-gradient(circle at 20% 65%, #defaff 1.4px, transparent 2.7px),
-    radial-gradient(circle at 81% 47%, #cde9ff 1px, transparent 1.8px),
-    radial-gradient(circle at 64% 84%, #ffffff88 2px, transparent 4px),
-    radial-gradient(circle at 96% 95%, white 0.8px, transparent 1.7px);
-  background-size: 320px 320px;
-  animation: snow-drift 24s linear infinite;
-}
-@keyframes snow-drift {
-  50% {
-    transform: translate(-38px, 160px);
-  }
-  to {
-    transform: translate(0, 320px);
-  }
-}
-.winter-scene {
-  --pink: #a1eeff;
-  --red: #388cca;
-}
-.winter-scene #solstice::before,
-.winter-scene .pines {
-  opacity: 1;
-  transform: none;
-}
-.winter-scene .flurries {
-  opacity: 0.88;
-}
-.winter-scene .detail .setting-group {
-  background: linear-gradient(125deg, #142f52ee, #08182ad9);
-  border-color: #b0dbff38;
-  box-shadow: inset 0 1px #dbffff18;
-}
-.winter-scene .info h2 {
-  color: #e3f9ff;
-  text-shadow: 0 0 26px #8ceaff80;
-}
-.winter-scene nav a[aria-current] {
-  background: #8ddcff17;
-}
-.winter-scene .spot .cover {
-  box-shadow:
-    0 0 0 1px #c9edff45,
-    0 8px 48px #489bff33;
-}
-@media (max-width: 680px) {
-  .market:has(.filters) #garland {
-    display: none;
-  }
-  #garland {
-    width: 44vw;
-  }
-  .pines {
-    background-size: 175% 28vh;
-    bottom: 54px;
   }
 }
 
@@ -2030,9 +1927,7 @@ html:not(.still) #discord-gate[open] {
   background: #ffcada;
 }
 @media (max-width: 680px) {
-  aside nav a {
-    width: 16vw;
-  }
+
   .community-links :is(a, button) {
     padding: 18px 14px;
     gap: 12px;

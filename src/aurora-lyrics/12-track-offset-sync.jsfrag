@@ -1257,6 +1257,7 @@
     // iframe (or its hidden stock renderer) on screen.
     spicyLiveHide();
     lyricsSkeletonToken++;
+    auroraUnmount();
     braccatoClearForLoad();
     // New content is on its way: the no-lyrics notice (and the Spicy scroller it
     // borrows from Better Lyrics) must give the panel back to the live renderer.

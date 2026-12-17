@@ -36,9 +36,9 @@
    * whatever the reason. It decides the LOOK too: the AMLL body class, the
    * gentle spline set and every `amllSimpleLookActive()` call follow it. */
   let amllSpicyTrack = false;
-  // Which renderer owns the current content: "spicy", "amll" or "braccato".
+  // Which renderer owns the current content: spicy, amll, braccato or aurora.
   // amllSpicyTrack remains the Spicy/AMLL body-look switch; this is the full
-  // three-way answer used to hand content to the right engine.
+  // ownership decision used to hand content to the right engine.
   let rendererOwner = "spicy";
   function amllSimpleLookActive() {
     return !amllSpicyTrack;
@@ -70,7 +70,8 @@
     const choice = wordTimed
       ? normalizeRendererChoice(currentSettings.wordRenderer, DEFAULT_SETTINGS.wordRenderer)
       : normalizeRendererChoice(currentSettings.lineRenderer, DEFAULT_SETTINGS.lineRenderer);
-    if (choice === "amll" && !amllContentIsTimed(content)) return "spicy";
+    if (choice === "aurora" && staticLyricsActive) return "spicy";
+    if ((choice === "amll" || choice === "aurora") && !amllContentIsTimed(content)) return "spicy";
     return choice;
   }
 
@@ -140,7 +141,8 @@
     const changed = next !== rendererOwner;
     rendererOwner = next;
     try { panelEl && panelEl.classList.toggle("BraccatoRenderer", next === "braccato"); } catch (e) {}
-    if (next === "spicy") {
+    if (next !== "aurora") auroraUnmount();
+    if (next === "spicy" || next === "aurora") {
       braccatoDeactivate();
       amllSetSpicyTrack(true);
       amllHideSkeleton();

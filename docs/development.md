@@ -9,7 +9,6 @@
 | Service worker | `src/background/` |
 | Isolated Spicy renderer | `src/spicy-lyrics-renderer/` |
 | Build and packaging | `scripts/` |
-| Regression tests | `tests/` |
 
 ## Main lyric bundle
 

@@ -1975,7 +1975,7 @@
 
   function normalizeRendererChoice(value, fallback) {
     const name = String(value || "").trim();
-    if (name === "spicy" || name === "amll" || name === "braccato") return name;
+    if (name === "spicy" || name === "amll" || name === "braccato" || name === "aurora") return name;
     return fallback;
   }
 
@@ -2290,6 +2290,7 @@
     // The glow and font flags are classes on the panel, so they have to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
+    auroraSyncSettings();
     if (lineScrollEl) {
       lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));
       lineScrollEl.style.setProperty("--ym-sl-lyrics-offset", `${currentSettings.offset}px`);
@@ -8984,6 +8985,7 @@
       text-align: center;
       padding: 20px 6%;
     }
+    /* @aurora-frame-start */
     #ym-sl-panel.SpicyRenderer .ym-sl-credits {
       display: flex;
       flex-wrap: wrap;
@@ -10173,6 +10175,106 @@
       margin: 2px 0 0;
       text-align: right;
     }
+    /* Aurora Lyrics. Keep scrolling independent of the hidden timing model. */
+    /* The add-ons panel registers Satoshi lazily. Lyrics can open before that. */
+    @font-face {
+      font-family: "AuroraRendererSatoshi";
+      src: url("${SCRIPT_URL ? new URL("fonts/Satoshi-Variable.woff2", SCRIPT_URL).href : ""}") format("woff2");
+      font-weight: 300 900;
+      font-display: swap;
+    }
+    #ym-sl-panel.AuroraRenderer .ym-sl-aurora-host {position:relative}
+    #ym-sl-panel.AuroraRenderer .LyricsContent {display:none!important}
+    @property --rv-unfilled{syntax:"<color>";inherits:false;initial-value:#fff}
+    @property --rv-radius{syntax:"<length>";inherits:false;initial-value:1.65px}
+    @property --rv-blur{syntax:"<number>";inherits:false;initial-value:1}
+    @keyframes ym-aurora-edge{
+      0%,100%{--rv-radius:6px}
+      20%,80%{--rv-radius:3.4px}
+      34%,66%{--rv-radius:2px}
+      50%{--rv-radius:1.65px}
+    }
+    #ym-sl-panel.AuroraRenderer {
+      .rv-lyrics{inset:0;width:100%;z-index:5;container-type:inline-size;font-family:var(--ym-sl-lyric-font,"AuroraRendererSatoshi"),Satoshi,system-ui,sans-serif;color:#fff;scroll-behavior:auto}
+      .rv-lyrics,.rv-lyrics *{box-sizing:border-box}
+      .rv-line{border:0;background:none;color:inherit;font-family:inherit;margin:0}
+      .rv-line.rv-timed-line .rv-ink{background:none;color:#fff}
+      .rv-singer,.rv-translation{display:block;font-size:.62em;font-weight:600;letter-spacing:normal}
+      .rv-translation:empty{display:none}
+      .rv-singer{margin-bottom:.24em;opacity:.72}
+      .rv-translation{margin-top:.24em}
+      .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
+      .rv-line:is(:hover,:active){background:none}
+      .rv-line:active:not(.singing){transform:none}
+      .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(clamp(26px,6.2cqw,62px)*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
+      .rv-line[data-duet]{margin-left:auto;text-align:right;transform-origin:right}
+      .rv-line[data-bg]{font-size:calc(clamp(20px,4.5cqw,42px)*var(--size)/100);margin-top:-.24em}
+      .rv-near{will-change:translate;translate:0 0 0}
+      .rv-gap{display:flex;align-items:center;height:1.3em;font-size:clamp(22px,4cqw,36px);opacity:0;transition:opacity .28s}
+      .rv-gap[data-duet]{justify-content:flex-end}
+      .rv-gap.show-gap{opacity:1}
+      .rv-bar{position:relative;width:3.6em;height:.18em;border-radius:1em;background:#ffffff30}
+      .rv-bar::before,.rv-bar::after{content:"";position:absolute;inset:0;border-radius:inherit;background:white;transform-origin:left;transform:scaleX(var(--progress,0))}
+      .rv-bar::after{background:linear-gradient(90deg,transparent 55%,white);filter:blur(.12em)}
+      .rv-gap[data-duet] .rv-bar{transform:scaleX(-1)}
+      .rv-group{display:inline-block;white-space:nowrap;max-width:100%}
+      .rv-word{display:inline-block;font:inherit;letter-spacing:inherit;white-space:pre-wrap;overflow-wrap:anywhere;padding:0;vertical-align:baseline;border-radius:4px;position:relative;max-width:100%}
+      .rv-word,.rv-translation{opacity:var(--idle);transition:opacity .3s ease,transform .4s cubic-bezier(.25,.1,.25,1)}
+      .rv-line:is(.singing,:hover) .rv-word{opacity:1}
+      .rv-line:is(.singing,:hover) .rv-translation{opacity:.72}
+      .rv-ink{--edge:var(--sweep,-18%);background-image:linear-gradient(90deg,#fff calc(var(--edge) - var(--soft)),color-mix(in srgb,#fff 85%,var(--rv-unfilled)) calc(var(--edge) - var(--soft)*.5),color-mix(in srgb,#fff 15%,var(--rv-unfilled)) calc(var(--edge) + var(--soft)*.5),var(--rv-unfilled) calc(var(--edge) + var(--soft)));background-clip:text;color:transparent;text-shadow:0 0 var(--glow) transparent;transition:text-shadow 320ms ease-out,--rv-unfilled 240ms ease}
+      .rv-line.singing:not(.rv-timed-line) .rv-word .rv-ink{--rv-unfilled:#ffffff83}
+      .rv-line.singing:not(.rv-timed-line) .rv-word:not(.rv-held){transform:translate3d(0,0,0)}
+      .rv-line.singing:not(.rv-timed-line) .rv-word.now:not(.rv-held){transform:translate3d(0,var(--lift),0)}
+      .rv-word.now .rv-ink{text-shadow:0 0 var(--glow) rgb(255 255 255 / var(--light));transition-duration:145ms,240ms}
+
+      @container (max-width:760px){.rv-line{max-width:98%}}
+      @media(prefers-reduced-motion:reduce){.rv-line,.rv-word,.rv-ink,.rv-translation,.rv-gap{transition:none;transform:none!important}}
+
+      /* Scroll padding stays inside the viewport even on short landscape screens. */
+      .rv-lyrics::before,.rv-lyrics::after{content:"";display:block;height:55%}
+      .rv-ink{padding:.14em .14em .24em .09em;margin:-.14em -.14em -.24em -.09em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+      /* Scroll position sets the radius. Vocal timing fades its strength independently. */
+
+      .rv-line{filter:blur(calc(var(--rv-radius) * var(--rv-blur)))}
+      .rv-line.singing{--rv-blur:0}
+      @media(prefers-reduced-motion:no-preference){
+        .rv-line{transition:--rv-blur .38s ease}
+        .rv-line.singing{transition-duration:.18s}
+      }
+      @supports (animation-timeline:view()){
+        .rv-line{
+          animation:ym-aurora-edge linear both;
+          animation-timeline:view(block);
+        }
+      }
+
+      /* A single soft band of light across a sustained word, locked to playback. */
+      .rv-held{position:relative;transform-origin:50% 70%}
+      @media(prefers-reduced-motion:no-preference){
+        /* Move the ink and highlight together, including words split into syllables. */
+        .rv-word.rv-held{transition:opacity .3s ease}
+        /* Keep the same text layer through the last frame instead of re-rasterizing
+           the word on a different pixel grid when its motion ends. */
+        .rv-held{
+          --depth:0;
+          --tilt:0;
+          will-change:transform;
+          transform:perspective(var(--lens))
+            translate3d(0,calc(var(--lift) * 1.2 * var(--depth)),calc(.22em * var(--depth)))
+            rotateY(calc(7.6deg * var(--tilt))) rotateX(calc(-3.8deg * var(--depth)))
+            rotateZ(calc(.85deg * var(--tilt)));
+        }
+      }
+      .rv-light{
+        position:absolute;inset:-.4em -.32em;padding:.4em .32em;
+        pointer-events:none;user-select:none;white-space:pre-wrap;overflow-wrap:anywhere;
+        color:#fff4df;opacity:min(1,calc(var(--depth,0) * var(--light) * 3.2));
+        text-shadow:0 0 .15em #fff9ed,0 0 .38em #ffccbea8;
+        mask-image:linear-gradient(90deg,transparent calc(var(--crest,0%) - 32%),#000 var(--crest,0%),transparent calc(var(--crest,0%) + 32%));
+      }
+      @media(prefers-reduced-motion:reduce){.rv-light{display:none}}
+    }
     .ym-sl-credits > .ym-lr-button {
   order: 4;
   margin-left: auto;
@@ -10341,6 +10443,11 @@
   }
 }
 
+    /* @aurora-frame-end */
+    #ym-sl-panel.AuroraRenderer .ym-sl-aurora-frame {
+      display:block;position:absolute;inset:0;width:100%;height:100%;border:0;
+      background:transparent;color-scheme:normal;z-index:5;
+    }
     tp-yt-paper-tab.ym-sl-tab { position: relative; cursor: pointer; }
     tp-yt-paper-tab.ym-sl-tab .tab-content { pointer-events: none; }
     /* YTM disables the native Lyrics tab (pointer-events:none, disabled, tabindex
@@ -10840,18 +10947,36 @@
     }
 
     /* ===== artwork hover button =========================================
-       Pointing at the cover dims it and fades in ONE round button at its top
-       edge. The button is a toggle, not a menu: its glyph shows the two panes
-       and which side the words are on, and clicking it swaps them. The hover
-       box IS the artwork's own box - same min(100%, 54vh) square, same 4vh
-       downward nudge, same 16px radius as .ym-sl-fs-media > img - so the dim
-       ends exactly at the art's edge instead of tinting the empty column
-       around it. Cover-art side layout only: the button switches a
-       composition nothing else has, and landscape only - the portrait layout
-       turns the art into a corner card the side swap does not apply to, so the
-       button is not rendered there at all. */
-    .ym-sl-fs-art-ui { display: none; gap: 9px; }
-    .ym-sl-fs-art-layout-buttons { display: contents; }
+       The hit area follows the cover. A shared backing sits outside the two
+       hit boxes so the stage transition can still measure their exact union. */
+    .ym-sl-fs-art-ui { display: none; }
+    .ym-sl-fs-art-layout-buttons {
+      display: flex;
+      position: relative;
+      flex: none;
+      align-self: flex-start;
+      gap: 2px;
+      isolation: isolate;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .18s ease;
+    }
+    .ym-sl-fs-art-layout-buttons::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -4px;
+      border-radius: 99px;
+      background: rgb(12 13 18 / 72%);
+      backdrop-filter: blur(18px) saturate(1.2);
+      pointer-events: none;
+    }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-idle) .ym-sl-fs-art-ui:hover .ym-sl-fs-art-layout-buttons,
+    .ym-sl-fs-overlay:not(.ym-sl-fs-idle):is(.ym-sl-fs-stage, .ym-sl-fs-flipping, .ym-sl-fs-stage-anim, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons,
+    .ym-sl-fs-art-layout-buttons:has(:focus-visible) {
+      opacity: 1;
+      pointer-events: auto;
+    }
     @media (min-aspect-ratio: 1 / 1) {
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui {
         display: flex;
@@ -10893,103 +11018,89 @@
            the crossing (below), so this no longer has to carry white text. */
         background-color: rgba(0, 0, 0, .42);
       }
-      .ym-sl-fs-overlay:is(.ym-sl-fs-flipping, .ym-sl-fs-stage-anim):not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
-        opacity: 1;
-        visibility: visible;
-        transform: none;
-        transition-delay: 0s;
-      }
     }
     .ym-sl-fs-art-swap {
-      -webkit-appearance: none;
       appearance: none;
       display: grid;
       place-items: center;
-      width: 42px;
-      height: 42px;
+      width: 44px;
+      height: 38px;
       margin: 0;
       padding: 0;
-      border: 1px solid rgba(255, 255, 255, .16);
-      border-radius: 50%;
-      /* Two layers: a top highlight that dies out by the middle, and the glass
-         body under it. Reads as a lit lens instead of a flat dark dot. */
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .02) 46%, rgba(255, 255, 255, 0) 100%),
-        rgba(14, 14, 18, .6);
-      -webkit-backdrop-filter: blur(18px) saturate(1.5);
-      backdrop-filter: blur(18px) saturate(1.5);
-      box-shadow:
-        0 12px 26px -14px rgba(0, 0, 0, .85),
-        inset 0 1px 0 rgba(255, 255, 255, .16),
-        inset 0 -1px 0 rgba(0, 0, 0, .3);
+      border: none;
+      border-radius: 99px;
+      background: transparent;
       color: #fff;
       cursor: pointer;
-      opacity: 0;
-      visibility: hidden;
-      transform: translateY(-6px) scale(.92);
-      transition:
-        opacity .18s ease,
-        transform .24s cubic-bezier(.22, .61, .36, 1),
-        background .15s ease,
-        border-color .15s ease,
-        box-shadow .15s ease,
-        /* Colour travels with the fill: without it the dark glyph of the on
-           state lands on the still-dark glass for the first frames. */
-        color .15s ease,
-        visibility 0s linear .18s;
+      transition: background-color .18s ease, color .18s ease;
     }
-    .ym-sl-fs-overlay:not(.ym-sl-fs-idle) .ym-sl-fs-media > .ym-sl-fs-art-ui:hover .ym-sl-fs-art-swap {
-      opacity: 1;
-      visibility: visible;
-      transform: none;
-      transition-delay: 0s;
-    }
-    .ym-sl-fs-art-swap:hover {
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .05) 46%, rgba(255, 255, 255, .02) 100%),
-        rgba(26, 26, 33, .68);
-      border-color: rgba(255, 255, 255, .3);
-      box-shadow:
-        0 14px 30px -14px rgba(0, 0, 0, .9),
-        inset 0 1px 0 rgba(255, 255, 255, .24),
-        inset 0 -1px 0 rgba(0, 0, 0, .3);
-    }
+    .ym-sl-fs-art-swap:is(:hover, :focus-visible) { background-color: #ffffff20; }
+    .ym-sl-fs-stage-toggle.is-on { color: #14151a; background-color: #fffffff2; }
+    .ym-sl-fs-stage-toggle.is-on:hover { background-color: white; }
     .ym-sl-fs-art-swap:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, .72);
-      outline-offset: 2px;
+      outline: 2px solid white;
+      outline-offset: 1px;
     }
     .ym-sl-fs-art-swap-icon {
       display: block;
-      width: 22px;
+      width: 25px;
       height: 22px;
-      transform-origin: 50% 50%;
-      transition: transform .18s cubic-bezier(.22, .61, .36, 1);
+      pointer-events: none;
     }
-    /* Hover grows the glyph a touch. :active comes after it on purpose: a mouse
-       press also matches :hover, and the squash is the press. */
-    .ym-sl-fs-art-swap:hover .ym-sl-fs-art-swap-icon { transform: scale(1.08); }
-    .ym-sl-fs-art-swap:active .ym-sl-fs-art-swap-icon { transform: scale(.86); }
-    /* The glyph swap runs on the SAME clock and curve as the layout move (0.6s
-       cubic-bezier(.4,0,.2,1)), so the icon and the cover art travel as one
-       gesture. The two panes cross over each other in the middle - the filled
-       one is always the words - which is what makes the direction readable
-       without a label. */
-    .ym-sl-fs-art-swap-art,
-    .ym-sl-fs-art-swap-words {
-      transition: transform .6s cubic-bezier(.4, 0, .2, 1);
+    .ym-sl-fs-art-swap.is-left .ym-sl-fs-art-swap-words { transform: translateX(-13.5px); }
+    .ym-sl-fs-art-swap.is-left .ym-sl-fs-art-swap-art { transform: translateX(13.5px); }
+    .ym-sl-fs-stage-frame,
+    .ym-sl-fs-stage-wave {
+      transform-box: view-box;
+      transform-origin: center;
     }
-    .ym-sl-fs-art-swap-art {
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.6;
-      opacity: .62;
+    .ym-sl-fs-stage-frame { transform: scale(.86); }
+    .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-frame { transform: scale(1.06); }
+    .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-wave { transform: scaleY(1.32); }
+    @media (prefers-reduced-motion: no-preference) {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim) .ym-sl-fs-art-swap-icon {
+        transition: transform .22s cubic-bezier(.2,.8,.2,1);
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim) .ym-sl-fs-art-swap:active .ym-sl-fs-art-swap-icon {
+        transform: scale(.9);
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim, .ym-sl-fs-side-snap) :is(.ym-sl-fs-art-swap-art, .ym-sl-fs-art-swap-words) {
+        transition: transform .56s cubic-bezier(.4,0,.2,1), translate .24s ease;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim) .ym-sl-fs-art-swap:is(:hover, :focus-visible) .ym-sl-fs-art-swap-art {
+        translate: 0 -1.5px;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim) .ym-sl-fs-art-swap:is(:hover, :focus-visible) .ym-sl-fs-art-swap-words {
+        translate: 0 1.5px;
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim) :is(.ym-sl-fs-stage-frame, .ym-sl-fs-stage-wave) {
+        transition: transform .36s cubic-bezier(.2,.85,.25,1);
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim) .ym-sl-fs-stage-toggle:not(.is-on):is(:hover, :focus-visible) .ym-sl-fs-stage-frame {
+        transform: scale(1);
+      }
+      .ym-sl-fs-overlay:not(.ym-sl-fs-no-anim) .ym-sl-fs-stage-toggle:is(:hover, :focus-visible) .ym-sl-fs-stage-wave {
+        animation: ym-sl-fs-wave-lift .48s ease-in-out var(--wave-delay, 0ms);
+      }
+      .ym-sl-fs-flipping:not(.ym-sl-fs-no-anim) :is(.ym-sl-fs-art-swap-art, .ym-sl-fs-art-swap-words) {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: ym-sl-fs-swap-arc .56s ease-in-out;
+      }
+      .ym-sl-fs-art-swap-art { --arc: -5px; }
+      .ym-sl-fs-art-swap-words { --arc: 5px; }
+      .ym-sl-fs-stage-wave:nth-child(3) { --wave-delay: 55ms; }
+      .ym-sl-fs-stage-wave:nth-child(4) { --wave-delay: 110ms; }
+      .ym-sl-fs-stage-wave:nth-child(5) { --wave-delay: 165ms; }
+      .ym-sl-fs-stage-wave:nth-child(6) { --wave-delay: 220ms; }
     }
-    .ym-sl-fs-art-swap-words {
-      fill: currentColor;
-      stroke: none;
+    @keyframes ym-sl-fs-swap-arc {
+      36%, 48% { translate: 0 var(--arc); scale: .78; }
     }
-    .ym-sl-fs-art-swap.is-left .ym-sl-fs-art-swap-words { transform: translateX(-9.5px); }
-    .ym-sl-fs-art-swap.is-left .ym-sl-fs-art-swap-art { transform: translateX(9.5px); }
+    @keyframes ym-sl-fs-wave-lift {
+      0%, 100% { scale: 1 1; }
+      45% { scale: 1 1.65; }
+    }
     /* The like affordance sits in the middle of the cover. It shares the
        art-ui reveal with the swap button, so both appear from one hover; the
        spring curve on the scale is unchanged, only the glyph is new (a
@@ -11595,6 +11706,7 @@
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui:focus-within {
       opacity: 1;
     }
+    .ym-sl-fs-hits-artwrap .ym-sl-fs-art-layout-buttons::before { inset: -2px; }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
       position: static;
       flex: none;
@@ -13786,25 +13898,6 @@
       object-fit: cover;
       object-position: 50% 50%;
     }
-    /* Stage: the buttons are part of the composition, always on top of the
-       picture. A full-height artwork has no hover margin at its top edge —
-       moving the pointer up to the buttons crossed the boundary, :hover ended
-       and the cluster vanished mid-click. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
-      opacity: 1;
-      visibility: visible;
-      transform: none;
-      transition:
-        opacity .4s ease,
-        background .15s ease,
-        border-color .15s ease;
-    }
-    /* Idle (the existing "pointer stopped" state that already hides the queue and
-       the chrome): the buttons recede, and any movement brings them back on the
-       same .4s curve. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
-      opacity: .28;
-    }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui {
       opacity: 0;
       pointer-events: none;
@@ -13855,10 +13948,6 @@
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
       justify-content: flex-end;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap:hover,
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-idle .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-art-swap:focus-visible {
-      opacity: 1;
     }
     /* The hover cluster follows the picture, anchored to its top-left corner so
        the two layout buttons sit where the eye starts reading the artwork. */
@@ -13942,7 +14031,6 @@
       left: 10px;
       width: max-content;
       display: flex;
-      gap: inherit;
       translate: 0 0;
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
@@ -13951,71 +14039,6 @@
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
       transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1);
-    }
-    .ym-sl-fs-stage-frame {
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.6;
-    }
-    .ym-sl-fs-stage-fade { fill: currentColor; }
-    /* Stage on is a lit state, not only a stored preference: the button flips to
-       the panel's selected-chip treatment (near-white fill, dark glyph), so it
-       cannot be mistaken for the hover glass, and the panorama inside comes
-       alive. The 1px dark rim keeps the edge on white artwork. */
-    .ym-sl-fs-stage-toggle.is-on {
-      color: #14161a;
-      border-color: rgba(255, 255, 255, .92);
-      background: rgba(255, 255, 255, .92);
-      box-shadow:
-        0 0 0 1px rgba(0, 0, 0, .25),
-        0 12px 26px -14px rgba(0, 0, 0, .9),
-        inset 0 1px 0 rgba(255, 255, 255, .7);
-    }
-    .ym-sl-fs-stage-toggle.is-on:hover {
-      color: #0c0d12;
-      border-color: #fff;
-      background: #fff;
-      box-shadow:
-        0 0 0 1px rgba(0, 0, 0, .3),
-        0 14px 30px -14px rgba(0, 0, 0, .95),
-        inset 0 1px 0 rgba(255, 255, 255, .8);
-    }
-    /* Two-tone focus: the white ring reads on dark art, the dark halo outside
-       it reads on bright art. The state's own shadows are repeated because a
-       focus rule replaces the whole box-shadow list. */
-    .ym-sl-fs-stage-toggle.is-on:focus-visible {
-      outline-color: #fff;
-      box-shadow:
-        0 0 0 1px rgba(0, 0, 0, .25),
-        0 12px 26px -14px rgba(0, 0, 0, .9),
-        inset 0 1px 0 rgba(255, 255, 255, .7),
-        /* 2px outline sits at 2-4px, so a 6px halo leaves 2px of dark outside
-           the white ring on bright art. */
-        0 0 0 6px rgba(8, 8, 12, .55);
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade {
-        animation: ym-sl-fs-stage-bar 2.8s cubic-bezier(.4, 0, .2, 1) infinite;
-      }
-      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade:nth-of-type(3) { animation-delay: .22s; }
-      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade:nth-of-type(4) { animation-delay: .44s; }
-      .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-frame {
-        animation: ym-sl-fs-stage-frame 4.2s ease-in-out infinite;
-      }
-      /* The cluster is hidden after two idle seconds; the infinite bars do not
-         need to keep painting behind an invisible button. */
-      .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-fade,
-      .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-stage-toggle.is-on .ym-sl-fs-stage-frame {
-        animation-play-state: paused;
-      }
-    }
-    @keyframes ym-sl-fs-stage-bar {
-      0%, 100% { opacity: .26; }
-      45% { opacity: 1; }
-    }
-    @keyframes ym-sl-fs-stage-frame {
-      0%, 100% { opacity: .68; }
-      50% { opacity: 1; }
     }
     /* Readability veil over the picture, UNDER the hover cluster: a black wash
        at low alpha, not a per-frame brightness filter. Its opacity is a
@@ -14192,12 +14215,13 @@
       display: none;
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle {
-      display: block;
+      width: 38px;
     }
     @media (max-aspect-ratio: 1 / 1) {
       .ym-sl-fs-overlay :is(.ym-sl-fs-media, .ym-sl-fs-hits-artwrap) > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle:disabled {
         display: none;
       }
+      .ym-sl-fs-has-video .ym-sl-fs-art-layout-buttons:has(.ym-sl-fs-stage-toggle:disabled) { display: none; }
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
       left: calc(100% - var(--ym-sl-fs-cover-dock-inset) - var(--ym-sl-fs-cover-dock-width));
@@ -15708,7 +15732,7 @@
     lineScrollEl.addEventListener("pointerover", syncSungRowHover, { passive: true });
     lineScrollEl.addEventListener("pointerleave", clearSungRowHover, { passive: true });
     applySettings(currentSettings);
-    document.body.appendChild(panelEl);
+    moveLyricsPanel(document.body);
     refreshTrack();
     mountTab();
     mountOptionsPill();
@@ -15765,7 +15789,7 @@
     // snippet has docked it into its own rail.
     if (!host || !panelEl || fsActive || externalHostActive) return;
     panelHost = host;
-    if (panelEl.parentElement !== host) host.appendChild(panelEl);
+    if (panelEl.parentElement !== host) moveLyricsPanel(host);
   }
 
   const fsPortraitViewport = window.matchMedia("(max-aspect-ratio: 1 / 1)");
@@ -16815,6 +16839,7 @@
       fsStageBtn.disabled = !available;
       fsStageBtn.setAttribute("aria-pressed", fsStage ? "true" : "false");
       fsStageBtn.classList.toggle("is-on", fsStage);
+      fsStageBtn.title = fsStage ? "Exit Stage Mode" : "Enter Stage Mode";
     }
     if (changed && fsIdleHidden) stackFsChrome();
     if (!animate) return;
@@ -16992,7 +17017,7 @@
       wrapper,
       union,
       media,
-      gap: parseFloat(getComputedStyle(ui).gap) || 0,
+      gap: parseFloat(getComputedStyle(wrapper).gap) || 0,
     };
   }
 
@@ -17009,7 +17034,7 @@
     const endUnion = fsArtButtonUnion();
     const endMedia = fsMediaHost.getBoundingClientRect();
     if (!endUnion || !endMedia.width || !endMedia.height) return;
-    const endGap = parseFloat(getComputedStyle(ui).gap) || 0;
+    const endGap = parseFloat(getComputedStyle(wrapper).gap) || 0;
     const startLeft = start.union.left - start.media.left;
     const startTop = start.union.top - start.media.top;
     const endLeft = endUnion.left - endMedia.left;
@@ -17159,33 +17184,43 @@
     return restore;
   }
 
-  // Frame with a feathered edge: three bars losing strength, so the glyph reads
-  // as "picture dissolving into the backdrop" rather than a generic rectangle.
-  function fsStageIcon() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-fs-art-swap-icon ym-sl-fs-stage-icon");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const frame = document.createElementNS(NS, "rect");
-    frame.setAttribute("x", "2.5");
-    frame.setAttribute("y", "4.5");
-    frame.setAttribute("width", "19");
-    frame.setAttribute("height", "15");
-    frame.setAttribute("rx", "3");
-    frame.setAttribute("class", "ym-sl-fs-stage-frame");
-    svg.appendChild(frame);
-    [[9.5, 1], [13.25, 0.6], [17, 0.28]].forEach((pair) => {
-      const bar = document.createElementNS(NS, "rect");
-      bar.setAttribute("x", String(pair[0]));
-      bar.setAttribute("y", "4.5");
-      bar.setAttribute("width", "3.5");
-      bar.setAttribute("height", "15");
-      bar.setAttribute("opacity", String(pair[1]));
-      bar.setAttribute("class", "ym-sl-fs-stage-fade");
-      svg.appendChild(bar);
+  // Native SVG nodes keep both glyphs compatible with Trusted Types. Each
+  // moving part has its own transform so a second click can reverse mid-move.
+  function fsLayoutGlyph(stage) {
+    const node = (tag, attrs) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+      return el;
+    };
+    const svg = node("svg", {
+      viewBox: "0 0 28 24", class: "ym-sl-fs-art-swap-icon",
+      "aria-hidden": "true", focusable: "false", fill: "none", stroke: "currentColor",
+      "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round",
     });
+    if (stage) {
+      svg.appendChild(node("path", {
+        class: "ym-sl-fs-stage-frame",
+        d: "M8 4H5a2 2 0 0 0-2 2v2.5 M20 4h3a2 2 0 0 1 2 2v2.5 M3 15.5V18a2 2 0 0 0 2 2h3 M25 15.5V18a2 2 0 0 1-2 2h-3",
+      }));
+      [2, 5, 8, 4, 2].forEach((height, i) => {
+        const x = 8 + i * 3;
+        svg.appendChild(node("path", {
+          class: "ym-sl-fs-stage-wave", d: "M" + x + " " + (12 - height / 2) + "v" + height,
+        }));
+      });
+    } else {
+      const art = node("g", { class: "ym-sl-fs-art-swap-art" });
+      art.append(
+        node("rect", { x: 2, y: 6.5, width: 11, height: 11, rx: 2.5 }),
+        node("circle", { cx: 5.6, cy: 10, r: 1, fill: "currentColor", stroke: "none" }),
+        node("path", { d: "M2.8 16l4.5-4a1.4 1.4 0 0 1 1.9 0l3.5 3.2", "stroke-width": 1.5 }),
+      );
+      const words = node("g", { class: "ym-sl-fs-art-swap-words" });
+      for (const d of ["M16 8h10", "M16 12h7", "M16 16h9"]) {
+        words.appendChild(node("path", { d }));
+      }
+      svg.append(art, words);
+    }
     return svg;
   }
 
@@ -17203,33 +17238,11 @@
 
   function buildFsCoverSwitch() {
     if (!fsMediaHost || fsCoverSwitch) return;
-    const NS = "http://www.w3.org/2000/svg";
-    // Two panes, one filled: the filled pane IS the lyrics, so swapping them is
-    // the same gesture as the layout change underneath.
-    const pane = (cls, x) => {
-      const rect = document.createElementNS(NS, "rect");
-      rect.setAttribute("class", cls);
-      rect.setAttribute("x", String(x));
-      rect.setAttribute("y", "5.75");
-      rect.setAttribute("width", "8");
-      rect.setAttribute("height", "12.5");
-      rect.setAttribute("rx", "2");
-      return rect;
-    };
-    const icon = document.createElementNS(NS, "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("class", "ym-sl-fs-art-swap-icon");
-    icon.setAttribute("aria-hidden", "true");
-    icon.setAttribute("focusable", "false");
-    // Source order is the "lyrics right" rest state: outline (art) on the left,
-    // filled (words) on the right.
-    icon.appendChild(pane("ym-sl-fs-art-swap-art", 3.25));
-    icon.appendChild(pane("ym-sl-fs-art-swap-words", 12.75));
     const btn = h("button", {
       type: "button",
       class: "ym-sl-fs-art-swap",
       "aria-pressed": "false",
-    }, icon);
+    }, fsLayoutGlyph(false));
     btn.addEventListener("click", (ev) => {
       // The media pane sits under the overlay's own pointer handling; a button
       // click is a layout choice, never a play/seek.
@@ -17278,9 +17291,9 @@
     const stageBtn = h("button", {
       type: "button",
       class: "ym-sl-fs-art-swap ym-sl-fs-stage-toggle",
-      title: "Stage layout",
-      "aria-label": "Stage layout",
-    }, fsStageIcon());
+      title: "Stage Mode",
+      "aria-label": "Stage Mode",
+    }, fsLayoutGlyph(true));
     stageBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -21132,7 +21145,7 @@
     }
 
     // Right: the live lyrics panel. Same node, so timing/scroll are preserved.
-    fsLyricsHost.appendChild(panelEl);
+    moveLyricsPanel(fsLyricsHost);
     panelEl.classList.remove("hidden");
     if (linesRoot?.querySelector(".ym-sl-empty")) setFsNoLyricsState(true, false);
     amllSyncAlignPosition();
@@ -21295,8 +21308,7 @@
     // Restore the lyrics panel to the exact slot it came from.
     if (fsSavedPanel && fsSavedPanel.parent && panelEl) {
       const { parent, next } = fsSavedPanel;
-      if (next && next.parentNode === parent) parent.insertBefore(panelEl, next);
-      else parent.appendChild(panelEl);
+      moveLyricsPanel(parent, next?.parentNode === parent ? next : null);
     }
     // Same reparenting reset as on the way in: leaving fullscreen would otherwise
     // drop the panel back to the top of the song.
@@ -21835,7 +21847,7 @@
         externalHostSavedVisible = panelVisible;
         externalHostActive = true;
       }
-      if (panelEl.parentElement !== host) host.appendChild(panelEl);
+      if (panelEl.parentElement !== host) moveLyricsPanel(host);
       panelEl.classList.remove("hidden");
       panelVisible = true;
       // The panel left #tab-renderer, so its native children can show again.
@@ -21859,9 +21871,9 @@
     // mountTab() will re-mount it into the tab when the page returns).
     const tabRenderer = document.querySelector("#tab-renderer");
     if (tabRenderer) {
-      if (panelEl.parentElement !== tabRenderer) tabRenderer.appendChild(panelEl);
+      if (panelEl.parentElement !== tabRenderer) moveLyricsPanel(tabRenderer);
     } else if (!panelEl.parentElement || !panelEl.parentElement.isConnected) {
-      document.body.appendChild(panelEl);
+      moveLyricsPanel(document.body);
     }
     panelEl.classList.toggle("hidden", !panelVisible);
     syncNativePanel(panelVisible);
@@ -23925,6 +23937,7 @@
     // iframe (or its hidden stock renderer) on screen.
     spicyLiveHide();
     lyricsSkeletonToken++;
+    auroraUnmount();
     braccatoClearForLoad();
     // New content is on its way: the no-lyrics notice (and the Spicy scroller it
     // borrows from Better Lyrics) must give the panel back to the live renderer.
@@ -24816,6 +24829,7 @@
   }
 
   function onJumpButtonClick() {
+    if (auroraView) return auroraView.resume();
     // Spicy's frame owns the scroll, so the host button is only the presenter.
     // Ask the frame to do its own spring reset, while this pill keeps the
     // fullscreen placement that clears the Next up queue.
@@ -24954,6 +24968,7 @@
   }
 
   function jumpToCurrentLyric() {
+    if (auroraView) return auroraView.resume();
     if (braccatoOwnsTrack()) {
       manualScrollActive = false;
       setJumpButtonVisible(false);
@@ -25263,6 +25278,7 @@
      line" — so they share one mechanism. Instant, because in none of these cases
      did the user move the playhead: the layout moved around it. */
   function recentreActiveLineNow() {
+    if (auroraView) return auroraView.center(true);
     // Never fight a user who is browsing lyrics by hand.
     if (manualScrollActive) return;
     if (!lineScrollEl || staticLyricsActive) return;
@@ -25273,6 +25289,7 @@
   }
 
   function recentreActiveLine() {
+    if (auroraView) return auroraView.center(true);
     recentreUntilMs = performance.now() + RECENTRE_WINDOW_MS;
     // Invalidate the gate so the next frame re-places even if the line index has
     // not changed, then place immediately for the frames where the panel is not
@@ -30451,6 +30468,7 @@
       braccatoSetContent(content);
     }
     spicyLiveMount(content, loadingRows);
+    if (rendererOwner === "aurora" && auroraMount(content)) return;
     if (!spicyLiveFrame && !braccatoOwnsTrack()) recentreActiveLine();
   }
 
@@ -31361,7 +31379,7 @@
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
       !braccatoOwnsTrack() &&
-      !spicyLiveFrame
+      !auroraView && !spicyLiveFrame
     ) {
       restartPlayheadScroll(lyricPositionMs);
     }
@@ -31375,6 +31393,10 @@
     if (activeLineChanged) {
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
+    }
+    if (auroraView) {
+      auroraView.tick(lyricPositionMs / 1000);
+      return;
     }
     // Better Lyrics owns its whole timeline, scroll and word animation. The
     // built-in model above is kept in step only for Aurora's shared surfaces
@@ -31947,6 +31969,7 @@
     pendingAnimationLines.clear();
     syncNativePanel(false);
     cleanupTabBar(tabBar);
+    auroraUnmount();
     braccatoDeactivate();
     // Drop the SDK client/frame and its in-flight lookups before removing the
     // panel the challenge box may be anchored to.
@@ -32075,9 +32098,9 @@
    * whatever the reason. It decides the LOOK too: the AMLL body class, the
    * gentle spline set and every `amllSimpleLookActive()` call follow it. */
   let amllSpicyTrack = false;
-  // Which renderer owns the current content: "spicy", "amll" or "braccato".
+  // Which renderer owns the current content: spicy, amll, braccato or aurora.
   // amllSpicyTrack remains the Spicy/AMLL body-look switch; this is the full
-  // three-way answer used to hand content to the right engine.
+  // ownership decision used to hand content to the right engine.
   let rendererOwner = "spicy";
   function amllSimpleLookActive() {
     return !amllSpicyTrack;
@@ -32109,7 +32132,8 @@
     const choice = wordTimed
       ? normalizeRendererChoice(currentSettings.wordRenderer, DEFAULT_SETTINGS.wordRenderer)
       : normalizeRendererChoice(currentSettings.lineRenderer, DEFAULT_SETTINGS.lineRenderer);
-    if (choice === "amll" && !amllContentIsTimed(content)) return "spicy";
+    if (choice === "aurora" && staticLyricsActive) return "spicy";
+    if ((choice === "amll" || choice === "aurora") && !amllContentIsTimed(content)) return "spicy";
     return choice;
   }
 
@@ -32179,7 +32203,8 @@
     const changed = next !== rendererOwner;
     rendererOwner = next;
     try { panelEl && panelEl.classList.toggle("BraccatoRenderer", next === "braccato"); } catch (e) {}
-    if (next === "spicy") {
+    if (next !== "aurora") auroraUnmount();
+    if (next === "spicy" || next === "aurora") {
       braccatoDeactivate();
       amllSetSpicyTrack(true);
       amllHideSkeleton();
@@ -34472,6 +34497,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       node.classList.add("ready");
     }
     autoTranslateRefreshAmll();
+    if (auroraView) auroraView.translations();
     try { braccatoRefreshTranslations(); } catch (e) {}
     try {
       if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
@@ -35407,6 +35433,451 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
     braccatoRemoveCss();
     if (panelEl) panelEl.classList.remove("BraccatoRenderer");
+  }
+  // Aurora Lyrics uses the host's parsed syllables and offset-adjusted clock.
+  // All rendering stays inside the extension. No preview media or external player.
+  let auroraView=null;
+
+  function auroraRows(content){
+    const rows=[];
+    content.forEach((line,sourceIndex)=>{
+      if(!line?.Lead)return;
+      const add=(part,bgIndex)=>{
+        const syllables=part?.Syllables;
+        if(!Array.isArray(syllables)||!syllables.length)return;
+        const words=[];
+        for(const s of syllables){
+          const text=String(s?.Text||'');
+          if(!text.trim())continue;
+          const start=Number(s.StartTime??part.StartTime);
+          const end=Number(s.EndTime??part.EndTime);
+          if(!Number.isFinite(start)||!Number.isFinite(end))continue;
+          const previous=words.at(-1);
+          const space=!!previous&&(s.HasSpaceBefore||!previous.join||previous.breakAfter||/^\s/.test(text));
+          words.push({text:text.trim(),start,end:Math.max(start+.001,end),space,
+            join:!!s.IsPartOfWord,breakAfter:/\s$/.test(text)});
+        }
+        if(!words.length)return;
+        const bg=bgIndex>=0;
+        const lineTimed=!!line.LineTimed || (words.length>1 && words.every(w=>w.start===words[0].start && w.end===words[0].end));
+        rows.push({sourceIndex,bgIndex,bg,words,lineTimed,duet:!!line.OppositeAligned,
+          singer:bg?'':line.Singer?.name,
+          start:Math.min(...words.map(w=>w.start)),end:Math.max(...words.map(w=>w.end))});
+      };
+      add(line.Lead,-1);
+      (line.Background||[]).forEach(add);
+    });
+    return rows;
+  }
+
+  // Moving an iframe with appendChild destroys its document and the listeners
+  // on every lyric and credit link. Preserve its state across panel moves.
+  function moveLyricsPanel(parent,next=null){
+    if(auroraView && parent.moveBefore && parent.isConnected && panelEl.isConnected){
+      parent.moveBefore(panelEl,next);
+      return;
+    }
+    if(auroraView)document.adoptNode(auroraView.root);
+    parent.insertBefore(panelEl,next);
+    auroraView?.connectDocument();
+  }
+
+  function auroraUnmount(){
+    if(!auroraView)return;
+    auroraView.host.classList.remove('ym-sl-aurora-host');
+    auroraView.destroy();
+    auroraView=null;
+    panelEl?.classList.remove('AuroraRenderer');
+  }
+
+  function auroraSyncSettings(){
+    if(!auroraView)return;
+    // Keep the user's size slider proportional to the native renderer's baseline.
+    const size=100*currentSettings.size/DEFAULT_SETTINGS.size;
+    const smooth=currentSettings.smoothScrolling!==false;
+    auroraView.syncFont();
+    if(auroraView.size===size&&auroraView.smooth===smooth)return;
+    auroraView.size=size;
+    auroraView.smooth=smooth;
+    auroraView.root.style.setProperty('--size',String(size));
+    auroraView.center(true);
+  }
+
+  function auroraMount(content){
+    auroraUnmount();
+    const host=lineScrollEl?.parentElement;
+    if(!host||!panelEl)return false;
+    try{
+      const rows=auroraRows(content);
+      if(!rows.some(row=>!row.bg))return false;
+      const root=document.createElement('div');
+      root.className='rv-lyrics';
+      root.tabIndex=0;
+      root.setAttribute('aria-label','Aurora Lyrics');
+      auroraView=new AuroraLyricsView(root,host);
+      auroraView.load(rows);
+      const credits=linesRoot.querySelector('.ym-sl-credits');
+      if(credits)root.append(credits);
+      host.classList.add('ym-sl-aurora-host');
+      panelEl.classList.add('AuroraRenderer');
+      auroraView.attach();
+      auroraSyncSettings();
+      auroraView.translations();
+      auroraView.tick(Math.max(0,lastLyricPositionMs||0)/1000,true);
+      return true;
+    }catch(error){
+      auroraUnmount();
+      console.warn('[Aurora Lyrics] Native renderer unavailable',error);
+      return false;
+    }
+  }
+
+  // Repair lookalikes in Latin words at display time, even across TTML syllable spans.
+  function auroraFixLatinE(group){
+    const text=group.textContent;
+    if(!/[\u0415\u0435]/.test(text))return;
+    const display=text.replace(/[\p{L}\p{M}\u2019']+/gu,word=>{
+      if(!/\p{Script=Latin}/u.test(word)||/[^\p{Script=Latin}\p{M}\u2019'\u0415\u0435]/u.test(word))return word;
+      return word.replaceAll('\u0435','e').replaceAll('\u0415','E');
+    });
+    if(display===text)return;
+    let offset=0;
+    for(const ink of group.querySelectorAll('.rv-ink')){
+      const end=offset+ink.textContent.length;
+      ink.textContent=display.slice(offset,end);
+      offset=end;
+    }
+  }
+
+  class AuroraLyricsView {
+    constructor(root,host) {
+      this.host=host;
+      this.root=root;
+      this.rows=[];
+      this.soft=15;
+      this.manual=false;
+      this.reduced=matchMedia('(prefers-reduced-motion: reduce)');
+      root.addEventListener('click',event=>{
+        const line=event.target.closest('.rv-line');
+        if(!line)return;
+        const ms=Number(line.dataset.time)*1000;
+        if(editDraftAt(ms,ms,line.hasAttribute('data-bg')))return;
+        this.manual=false;
+        clearTimeout(this.timer);
+        setJumpButtonVisible(false);
+        window.YTMod?.player?.seek?.(Math.max(0,ms+getOffsetForLine(ms)));
+      });
+      const hold=()=>{
+        this.stopScroll();
+        this.manual=true;
+        setJumpButtonVisible(true);
+        clearTimeout(this.timer);
+        this.timer=setTimeout(()=>this.resume(),2600);
+      };
+      root.addEventListener('wheel',hold,{passive:true});
+      root.addEventListener('touchmove',hold,{passive:true});
+      root.addEventListener('keydown',event=>{
+        if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key))hold();
+      });
+      this.observer=new ResizeObserver(()=>this.center(true));
+      this.observer.observe(root);
+    }
+    // A local blank frame isolates the hot DOM from observers on YouTube Music.
+    // Keep one player clock and the existing nodes, including footer listeners.
+    attach(){
+      const frame=this.frame=document.createElement('iframe');
+      frame.title='Aurora Lyrics';
+      frame.className='ym-sl-aurora-frame';
+      frame.addEventListener('load',()=>this.connectDocument());
+      this.host.append(frame);
+      this.connectDocument();
+      if(!this.root.isConnected){
+        // Detached panels can be populated before YouTube Music mounts them.
+        this.host.append(this.root);
+      }
+    }
+    syncFont(){
+      if(!this.fontStyle)return;
+      const css=customFontStyleEl?.textContent||'';
+      if(this.fontStyle.textContent!==css)this.fontStyle.textContent=css;
+      this.root.style.setProperty('--ym-sl-lyric-font',css?'"ym-sl-custom-font"':'');
+    }
+    connectDocument(){
+      // Reparenting the panel on fullscreen entry/exit recreates about:blank.
+      const frame=this.frame, doc=frame?.contentDocument;
+      if(!doc?.body||doc===this.root.ownerDocument)return;
+      doc.body.id='ym-sl-panel';
+      doc.body.className='SpicyRenderer AuroraRenderer';
+      const style=doc.createElement('style');
+      style.textContent=CSS.slice(0,CSS.indexOf('dialog.ym-lr{'))+
+        CSS.slice(CSS.indexOf('/* @aurora-frame-start */'),CSS.indexOf('/* @aurora-frame-end */'))
+          .replaceAll('"Satoshi"','"AuroraRendererSatoshi"')+
+        'body{margin:0;overflow:hidden;background:transparent;color:white;user-select:none}';
+      this.fontStyle=doc.createElement('style');
+      doc.head.append(style,this.fontStyle);
+      this.syncFont();
+      doc.body.append(this.root);
+      doc.addEventListener('mousemove',event=>{
+        if(!fsActive)return;
+        const rect=frame.getBoundingClientRect();
+        handleFsMouseMove({buttons:event.buttons,clientX:rect.left+event.clientX,clientY:rect.top+event.clientY});
+      },{passive:true});
+      doc.addEventListener('keydown',handleFsKeydown,true);
+      // Return pointer focus to the player for YouTube Music's shortcuts.
+      this.root.onpointerdown=event=>{
+        if(event.pointerType==='mouse'&&event.button===0&&event.target.closest('.rv-line')){
+          event.preventDefault();
+          frame.ownerDocument.defaultView.focus();
+        }
+      };
+      clearTimeout(this.timer);
+      this.manual=false;
+      this.center(true);
+      doc.fonts.ready.then(()=>{
+        if(this.root.isConnected&&this.root.ownerDocument===doc)this.center(true);
+      });
+    }
+    destroy(){
+      this.stopScroll();
+      clearTimeout(this.timer);
+      this.observer.disconnect();
+      this.root.remove();
+      this.frame?.remove();
+      this.frame=null;
+      setJumpButtonVisible(false);
+    }
+    translations(){
+      let changed=false;
+      for(const row of this.rows){
+        if(row.gap)continue;
+        const text=autoTranslateAmllText(row.sourceIndex,row.bgIndex)||'';
+        if(row.translation.textContent!==text){
+          row.translation.textContent=text;
+          changed=true;
+        }
+      }
+      if(changed)this.center(true);
+    }
+    // Account for the union of vocal intervals, including overlapping backing parts.
+    withGaps(rows){
+      const before=new Map();
+      let end=0;
+      for(const row of [...rows].sort((a,b)=>a.start-b.start)){
+        if(Math.round((row.start-end)*1000)>4000){
+          before.set(row,{gap:true,start:end,end:row.start,duet:row.duet});
+        }
+        end=Math.max(end,row.end);
+      }
+      return rows.flatMap(row=>before.has(row)?[before.get(row),row]:[row]);
+    }
+    load(rows){
+      rows=this.withGaps(rows);
+      this.stopScroll();
+      this.root.replaceChildren();this.lead=null;this.rows=rows;
+      const make=(name,parent,tag='span')=>{
+        const el=document.createElement(tag);el.className=name;parent.append(el);return el;
+      };
+      for(const [index,r] of rows.entries()){
+        r.index=index;
+        if(r.gap){
+          r.el=make('rv-gap',this.root,'div');
+          r.el.setAttribute('aria-label','Instrumental break');
+          if(r.duet)r.el.dataset.duet='';
+          r.bar=make('rv-bar',r.el);
+          continue;
+        }
+        const line=r.el=make('rv-line',this.root,'button');
+        line.dataset.time=r.start;
+        if(r.duet)line.dataset.duet='';
+        if(r.bg)line.dataset.bg='';
+        // Group for wrapping and glyph repair only. Each timed span owns its effect.
+        const groups=[];
+        if(r.singer)make('rv-singer',line).textContent=r.singer;
+        if(r.lineTimed)line.classList.add('rv-timed-line');
+        if(isRtl(r.words.map(w=>w.text).join(' ')))line.dir='rtl';
+        let group;
+        for(const w of r.words){
+          if(!group||w.space){
+            if(group)line.append(' ');
+            group=make('rv-group',line);
+            groups.push(group);
+          }
+          w.el=make('rv-word',group);
+          make('rv-ink',w.el).textContent=w.text;
+        }
+        for(const part of groups)auroraFixLatinE(part);
+        r.holds=r.lineTimed?[]:r.words
+          .filter(w=>Math.round((w.end-w.start)*1000)>1000&&!/\s/.test(w.text))
+          .map(w=>({group:w.el,start:w.start,end:w.end}));
+        for(const h of r.holds){
+          const text=h.group.textContent;
+          h.group.classList.add('rv-held');
+          // Give wide words more room in perspective so the near edge stays readable.
+          h.group.style.setProperty('--lens',Math.max(8,text.length*1.25)+'em');
+          h.light=make('rv-light',h.group);
+          h.light.setAttribute('aria-hidden','true');
+          h.light.textContent=text;
+        }
+        r.translation=make("rv-translation",line);
+      }
+      this.order=[...rows].sort((a,b)=>a.start-b.start);
+      this.main=this.order.filter(r=>!r.bg&&!r.gap);
+      this.resume(true);
+    }
+    stopScroll(){
+      cancelAnimationFrame(this.scrollFrame);
+      this.motion=null;
+      for(const line of this.trails?.keys()||[]){
+        line.style.removeProperty('translate');
+      }
+      this.trails=new Map();
+    }
+    cascade(top){
+      const root=this.root;
+      const continuing=!!this.motion;
+      if(!continuing){
+        this.stopScroll();
+        root.scrollTo({top:root.scrollTop,behavior:'instant'});
+        if(Math.abs(top-root.scrollTop)<.5)return;
+        this.motion={target:top,x:root.scrollTop,v:0,a:0};
+      }
+      const anchor=this.motion;
+      anchor.target=top;
+      // Keep the position, velocity and acceleration of lines already in flight.
+      const index=this.lead.index;
+      for(const [line,point] of this.trails){
+        if(point.index<index-10||point.index>index+10){
+          line.style.removeProperty('translate');
+          this.trails.delete(line);
+        }
+      }
+      for(const row of this.rows.slice(Math.max(0,index-10),index+11)){
+        if(this.trails.has(row.el))continue;
+        this.trails.set(row.el,{index:row.index,x:anchor.x,v:anchor.v,a:anchor.a});
+      }
+      if(continuing)return;
+      let last=performance.now();
+      // Three damped stages give a soft start and a long, non-bouncing release.
+      // Exact solution for a constant target between frames, independent of refresh rate.
+      function advance(point,rate,dt){
+        const x=point.x-anchor.target;
+        const b=point.v+rate*x;
+        const c=(point.a+rate*(point.v+b))/2;
+        const decay=Math.exp(-rate*dt);
+        const displacement=(x+(b+c*dt)*dt)*decay;
+        const velocity=(b+2*c*dt)*decay-rate*displacement;
+        point.x=anchor.target+displacement;
+        point.v=velocity;
+        point.a=2*c*decay-rate*(2*velocity+rate*displacement);
+        return Math.abs(displacement)<.06&&Math.abs(velocity)<1;
+      }
+      const frame=now=>{
+        const dt=Math.max(0,now-last)/1000;
+        last=now;
+        let done=advance(anchor,18,dt);
+        root.scrollTop=anchor.x;
+        const actual=root.scrollTop;
+        for(const [line,point] of this.trails){
+          const depth=Math.max(0,Math.min(5,point.index-this.lead.index));
+          const settled=advance(point,18/(1+depth*.092),dt);
+          done=done&&settled;
+          // Preserve fractions of a pixel lost by scrollTop, even in the slow tail.
+          const lag=anchor.x-point.x;
+          const shift=actual-anchor.x+38*Math.tanh(lag/38);
+          line.style.translate='0 '+shift.toFixed(4)+'px 0';
+        }
+        if(done){
+          root.scrollTop=anchor.target;
+          this.stopScroll();
+        }else this.scrollFrame=requestAnimationFrame(frame);
+      };
+      this.scrollFrame=requestAnimationFrame(frame);
+    }
+    center(instant=false){
+      if(!this.lead||this.manual)return;
+      const el=this.lead.el, root=this.root;
+      const top=Math.max(0,Math.min(root.scrollHeight-root.clientHeight,
+        el.offsetTop-(root.clientHeight-el.offsetHeight)*.42));
+      const snap=instant||this.reduced.matches||currentSettings.smoothScrolling===false;
+      if(!snap)return this.cascade(Math.round(top));
+      this.stopScroll();
+      root.scrollTo({top,behavior:'instant'});
+    }
+    resume(instant=false){clearTimeout(this.timer);this.manual=false;setJumpButtonVisible(false);this.center(instant)}
+    tick(clock,instant=false){
+      const t=clock;
+      // Snap across seeks or repeat boundaries instead of scrolling through a whole track.
+      if(this.clock!=null && Math.abs(t-this.clock)>1)instant=true;
+      this.clock=t;
+      let lead=this.main[0];
+      for(const r of this.order){
+        if(r.gap){
+          const inside=t>=r.start&&t<r.end;
+          if(inside){
+            lead=r;
+            const progress=(t-r.start)/(r.end-r.start);
+            if(progress!==r.progress){
+              r.progress=progress;
+              r.bar.style.setProperty('--progress',progress.toFixed(4));
+            }
+          }
+          if(inside!==r.active)r.el.classList.toggle('show-gap',inside);
+          r.active=inside;
+          continue;
+        }
+        // Backing vocals highlight independently but never take scroll focus.
+        if(!r.bg&&r.start<=t)lead=r;
+
+        const active=r.start<=t&&t<r.end;
+        if(!active&&!r.active)continue;
+        if(r.active!==active)r.el.classList.toggle('singing',active);
+        r.active=active;
+        if(r.lineTimed)continue;
+        for(const h of r.holds){
+          const phase=(t-h.start)/(h.end-h.start);
+          if(!active||phase<=0||phase>=1){
+            if(h.lit){
+              h.group.classList.remove('rising');
+              h.group.style.removeProperty('--depth');
+              h.group.style.removeProperty('--tilt');
+              h.group.style.removeProperty('--crest');
+            }
+            h.lit=false;
+            continue;
+          }
+          if(h.lit && h.phase===phase)continue;
+          h.phase=phase;
+          if(!h.lit)h.group.classList.add('rising');
+          h.lit=true;
+          // Raise the near side with the light, pass through face-on, then settle flat.
+          // Both position and velocity return to zero at the note boundaries.
+          const depth=Math.sin(Math.PI*phase)**2;
+          const tilt=Math.sin(2*Math.PI*phase)*depth;
+          h.group.style.setProperty('--crest',(phase*120-10).toFixed(2)+'%');
+          h.group.style.setProperty('--depth',depth.toFixed(5));
+          h.group.style.setProperty('--tilt',tilt.toFixed(5));
+        }
+        for(const w of r.words){
+          const f=Math.min(1,Math.max(0,(t-w.start)/(w.end-w.start)));
+          if(active){
+            const amount=(f*(100+2*this.soft)-this.soft).toFixed(2);
+            if(w.amount!==amount){w.el.style.setProperty('--sweep',amount+'%');w.amount=amount}
+          }
+          w.el.classList.toggle('now',active&&f>0&&f<1);
+        }
+      }
+      if(this.lead!==lead||instant){
+        const first=!this.lead;
+        if(this.lead!==lead){
+          // Keep just the nearby layers warm across the end of a Cascade scroll.
+          const nearby=new Set(this.rows.slice(Math.max(0,lead.index-10),lead.index+11));
+          for(const row of this.nearby||[])if(!nearby.has(row))row.el.classList.remove('rv-near');
+          for(const row of nearby)if(!this.nearby?.has(row))row.el.classList.add('rv-near');
+          this.nearby=nearby;
+        }
+        this.lead=lead;this.center(first||instant);
+      }
+    }
   }
   let editorPreviewDraft = null;
 

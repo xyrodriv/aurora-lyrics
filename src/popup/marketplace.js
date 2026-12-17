@@ -123,7 +123,6 @@ let saves = Promise.resolve();
 function mksaveValues(ext, values) {
   const data = structuredClone(values);
   mkState.settings[ext.id] = data;
-  if (ext.id === "ytmod-winter") paintLights();
   saves = saves
     .then(async () => {
       if (!(await broadcast({ type: "ytmod-saveSettings", id: ext.id, values: data }))) {
@@ -317,41 +316,11 @@ function collection() {
 function browse() {
   return (page() === "installed" ? setupSummary() : "") + toolbar() + collection();
 }
-function animateCards() {
-  const old = new Map(
-    [...view.querySelectorAll("article")].map((el) => [el.dataset.card, [el, el.getBoundingClientRect()]]),
-  );
-  const node = $(".collection,.empty");
-  node.outerHTML = collection();
-  if (!motionEnabled()) return;
-  for (const el of view.querySelectorAll("article")) {
-    const id = el.dataset.card,
-      r = el.getBoundingClientRect(),
-      s = old.get(id)?.[1];
-    old.delete(id);
-    el.animate(
-      [
-        {
-          opacity: s ? 0.8 : 0,
-          transform: s
-            ? "translate(" + (s.left - r.left) + "px," + (s.top - r.top) + "px)"
-            : "translateY(18px)",
-        },
-        { opacity: 1, transform: "none" },
-      ],
-      { duration: 420, easing: "cubic-bezier(.19,.8,.24,1)" },
-    );
-  }
-  for (const [el, r] of old.values()) {
-    el.inert = true;
-    el.classList.add("ghost");
-    Object.assign(el.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px" });
-    document.body.append(el);
-    el.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-15px) scale(.97)" }], {
-      duration: 175,
-      fill: "forwards",
-    }).onfinish = () => el.remove();
-  }
+function revealCollection() {
+  const grid = $(".collection,.empty");
+  if (!grid || !motionEnabled()) return;
+  grid.getAnimations().forEach((animation) => animation.cancel());
+  grid.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 145, easing: "ease-out" });
 }
 const applePrefs = {
   "Player bar": {
@@ -505,7 +474,6 @@ const settingsLayout = {
   "ytmod-winter": {
     Snowfall: ["pageSnow", "intensity", "wind"],
     "Cold Lyrics": ["coldLyrics", "coldLyricsAllSongs"],
-    Decorations: ["lights"],
   },
   "ytmod-next-up": { "Queue preview": ["showArt"] },
   "snippet-npv-panel": { "Panel appearance": ["kawarp"] },
@@ -514,6 +482,8 @@ const settingsLayout = {
 };
 function settingsSections(ext) {
   const block = mkBuildSettings(ext, fileControl);
+  // The shared catalog also serves the in-player panel, which owns its own lights.
+  if (ext.id === "ytmod-winter") block.querySelector('[data-setting="lights"]')?.remove();
   const rows = new Map(
     [...block.querySelectorAll(":scope > [data-setting]")].map((row) => [row.dataset.setting, row]),
   );
@@ -564,7 +534,7 @@ function detail(ext) {
     "</h2><p>" +
     escapeHTML(
       ext.id === "ytmod-winter"
-        ? "Bring snowfall to YouTube Music and fullscreen lyrics. Turn on Winter to decorate the Add-ons page, too."
+        ? "Bring snowfall to YouTube Music and fullscreen lyrics. Adjust the snow intensity and wind to suit your setup."
         : ext.description,
     ) +
     "</p>" +
@@ -657,7 +627,7 @@ function diagnostics() {
     },
     Lyrics: {
       "Lyrics renderer":
-        { amll: "Apple Music", braccato: "Better Lyrics", standard: "Spicy Lyrics" }[s?.renderer] ||
+        { amll: "Apple Music", braccato: "Better Lyrics", aurora: "Aurora Lyrics", standard: "Spicy Lyrics" }[s?.renderer] ||
         s?.renderer ||
         "—",
       "Lyrics panel": s ? (s.panel ? "Mounted" : "Inactive") : "—",
@@ -727,7 +697,9 @@ async function poll() {
   const player = $("#player");
   if (t?.title) {
     player.innerHTML =
-      '<button class="song" data-play="open"><span class="artwork">' +
+      '<button class="song" data-play="open" aria-label="Open YouTube Music, ' +
+      escapeHTML([t.title, t.artist].filter(Boolean).join(", ")) +
+      '"><span class="artwork">' +
       icon("music") +
       "</span><span><b>" +
       escapeHTML(t.title) +
@@ -757,11 +729,12 @@ async function poll() {
     }
   } else {
     player.style.removeProperty("--art");
+    const label = trackTab && !snapshot ? "Refresh music tab" : "YouTube Music";
     player.innerHTML =
-      '<button class="openMusic" data-play="open">' +
+      '<button class="openMusic" aria-label="' + label + '" data-play="open">' +
       icon("music") +
       "<span>" +
-      (trackTab && !snapshot ? "Refresh music tab" : "YouTube Music") +
+      label +
       "</span>" +
       icon("external") +
       "</button>";
@@ -1055,13 +1028,10 @@ function render(scroll = true) {
     location.replace("#market");
     return;
   }
-  document.body.classList.toggle("winter-scene", id === "ytmod-winter");
-  document.body.classList.toggle("winter-active", enabled(byId("ytmod-winter")));
-  paintLights();
   $("#back").hidden = !ext;
   $("h1").textContent = ext ? labels[previous] || "Add-ons" : labels[id];
   document.title = (ext?.name || labels[id]) + " · Aurora Lyrics";
-  for (const link of document.querySelectorAll("aside nav a")) {
+  for (const link of document.querySelectorAll(".topbar nav a")) {
     if (link.hash === "#" + (ext ? previous : id)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
@@ -1087,21 +1057,15 @@ let leaving = null;
 // The sidebar stays interactive. Reuse the outgoing animation on rapid clicks
 // and read the latest destination only when the old content has finished moving.
 
-const resting = { transform: "translateY(0px)", filter: "blur(0px)", opacity: 1 };
 function stopMotion() {
-  const style = getComputedStyle(main);
-  const frame = { transform: style.transform, filter: style.filter, opacity: style.opacity };
+  const opacity = getComputedStyle(main).opacity;
   main.getAnimations().forEach((a) => a.cancel());
   leaving = null;
   main.inert = false;
-  return frame;
+  return opacity;
 }
-function arrive(start = { transform: "translateY(20px)", filter: "blur(6px)", opacity: 0 }) {
-  main.animate([start, resting], {
-    duration: 380,
-    easing: "cubic-bezier(.2,.65,.25,1)",
-    fill: "backwards",
-  });
+function arrive(opacity = 0) {
+  main.animate([{ opacity }, { opacity: 1 }], { duration: 155, easing: "ease-out" });
 }
 function navigate() {
   if (gate.open) gate.close();
@@ -1118,21 +1082,14 @@ function navigate() {
   if (!animate) return showPage();
   main.inert = true;
   const exit = (leaving = main.animate(
-    [start, { transform: "translateY(-18px)", filter: "blur(6px)", opacity: 0 }],
-    { duration: 235, easing: "cubic-bezier(.4,0,.65,1)", fill: "both" },
+    [{ opacity: start }, { opacity: 0 }],
+    { duration: 95, easing: "ease-in", fill: "both" },
   ));
   exit.onfinish = () => {
     if (leaving !== exit) return;
     stopMotion();
     showPage();
-    if (motionEnabled() && !document.hidden) {
-      arrive();
-      const cover = view.querySelector(".spot .cover");
-      cover?.animate([{ transform: "scale(.94)" }, { transform: "scale(1)" }], {
-        duration: 480,
-        easing: "cubic-bezier(.2,.75,.25,1)",
-      });
-    }
+    if (motionEnabled() && !document.hidden) arrive();
   };
 }
 
@@ -1160,6 +1117,7 @@ document.addEventListener("click", async (e) => {
   const d = b.dataset;
   if (d.act) return change(byId(d.id), d.act);
   if (d.filter || d.layout) {
+    if (d.filter === category) return;
     if (d.filter) category = d.filter;
     if (d.layout) {
       if (layout === d.layout) return;
@@ -1169,7 +1127,8 @@ document.addEventListener("click", async (e) => {
     for (const btn of document.querySelectorAll(".filters button"))
       btn.setAttribute("aria-pressed", btn.dataset.filter === category || btn.dataset.layout === layout);
     if (d.layout) switchLayout();
-    else animateCards();
+    else $(".collection,.empty").outerHTML = collection();
+    revealCollection();
     return;
   }
   if (d.play) playback(d.play).catch(() => tell("Reopen YouTube Music to reconnect."));
@@ -1226,7 +1185,9 @@ function navigation(items) {
         '" aria-label="' +
         labels[id] +
         '">' +
-        icon(id) +
+        (id === "diagnostics" || id === "settings"
+          ? icon(id)
+          : '<svg class="nav-wave" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg>') +
         "<span>" +
         labels[id] +
         "</span></a>",
@@ -1234,52 +1195,21 @@ function navigation(items) {
     .join("");
 }
 
-function enterView() {
-  if (!motionEnabled()) return;
-  const ease = "cubic-bezier(.18,.78,.2,1)";
-  view.animate([{ transform: "translateY(38px)" }, { transform: "none" }], {
-    duration: 410,
-    easing: ease,
-  });
-  // A short stagger keeps the new page at full brightness while its rows settle.
-  const parts = view.querySelectorAll(
-    ".collection article, .narrow > .section, .report > *, .setting-group, #controls > .section",
-  );
-  let index = 0;
-  for (const item of parts) {
-    const rect = item.getBoundingClientRect();
-    if (rect.top > innerHeight || rect.bottom < 0) continue;
-    item.animate([{ transform: "translateY(24px)" }, { transform: "none" }], {
-      duration: 360,
-      easing: ease,
-      delay: Math.min(index++, 6) * 21,
-      fill: "backwards",
-    });
-  }
+const topbar = $(".topbar");
+function updateTopbar() {
+  topbar.classList.toggle("is-stuck", window.scrollY > 8);
 }
-// Follow Winter's garland preference even when its player effects are off.
-function paintLights() {
-  const garland = $("#garland");
-  garland.dataset.lights = mkValuesFor(byId("ytmod-winter")).lights;
-  if (garland.childElementCount) return;
-  for (let i = 0; i < 23; i++) {
-    const light = document.createElement("i");
-    const t = (i + 0.5) / 23;
-    light.style.left = t * 100 + "%";
-    light.style.top = 7 + 35 * Math.sin(Math.PI * t * 2) ** 2 + "%";
-    light.style.animationDelay = -i * 1.37 + "s";
-    garland.append(light);
-  }
-}
+window.addEventListener("scroll", updateTopbar, { passive: true });
+updateTopbar();
 
 async function start() {
-  $("#nav").innerHTML = navigation(["market", "installed"]);
-  $("#tools").innerHTML = navigation(["community", "updates", "diagnostics", "settings"]);
+  $("#nav").innerHTML = navigation(["market", "installed", "community", "updates"]);
+  $("#tools").innerHTML = navigation(["diagnostics", "settings"]);
   $("#back").innerHTML = icon("back");
+  for (const link of document.querySelectorAll("#tools a")) link.title = link.ariaLabel;
   await window.AURORA_ADDONS.seedDefaults();
   await load();
   render();
-  enterView();
   poll();
 
   addEventListener("hashchange", () => {
@@ -1292,7 +1222,6 @@ async function start() {
     if (area !== "local") return;
     if (changes.ytmod_settings) {
       mkState.settings = changes.ytmod_settings.newValue || {};
-      paintLights();
     }
     if (changes.ytmod_youtube_prefs)
       prefs = { ...DEFAULT_YT_PREFS, ...changes.ytmod_youtube_prefs.newValue };
@@ -1351,7 +1280,7 @@ async function updateBackdrop(art) {
     if (artSource !== src) return;
     warp ??= new Kawarp(backdrop.firstElementChild, {
       transitionDuration: 850,
-      animationSpeed: 0.65,
+      animationSpeed: 0.26,
       blurPasses: 4,
       warpIntensity: 0.95,
       saturation: 1,
@@ -1376,57 +1305,11 @@ motion.addEventListener("change", animateBackdrop);
 window.addEventListener("pagehide", () => warp?.stop());
 window.addEventListener("pageshow", animateBackdrop);
 
-// Animate the actual media bounds so changing aspect and text layout never stretches the type.
 function switchLayout() {
   const grid = $(".collection");
   if (!grid) return;
-  const cards = [...grid.querySelectorAll("article")];
-  const from = cards.map((card) => card.querySelector(".cover").getBoundingClientRect());
   grid.classList.toggle("list-view", layout === "list");
   grid.classList.toggle("market-view", layout === "market");
-  if (!motionEnabled()) return;
-  const covers = cards.map((card) => card.querySelector(".cover"));
-  for (const el of covers) el.getAnimations().forEach((a) => a.cancel());
-  const to = covers.map((el) => el.getBoundingClientRect());
-  cards.forEach((card, i) => {
-    const a = from[i],
-      b = to[i];
-    if (
-      !a.width ||
-      !b.width ||
-      Math.min(a.top, b.top) > innerHeight + 60 ||
-      Math.max(a.bottom, b.bottom) < 0
-    )
-      return;
-    const delay = Math.min(i, 7) * 14;
-    covers[i].animate(
-      [
-        {
-          transformOrigin: "0 0",
-          transform:
-            "translate(" +
-            (a.left - b.left) +
-            "px," +
-            (a.top - b.top) +
-            "px) scale(" +
-            a.width / b.width +
-            ")",
-        },
-        { transformOrigin: "0 0", transform: "none" },
-      ],
-      { duration: 475, delay, easing: "cubic-bezier(.22,.82,.24,1)", fill: "backwards" },
-    );
-    for (const el of card.querySelectorAll(".about, :scope > button")) {
-      el.getAnimations().forEach((a) => a.cancel());
-      el.animate(
-        [
-          { opacity: 0, transform: "translateY(8px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: 240, delay: delay + 155, fill: "backwards", easing: "ease-out" },
-      );
-    }
-  });
 }
 
 function syncVideos() {

@@ -541,7 +541,7 @@
 
   function normalizeRendererChoice(value, fallback) {
     const name = String(value || "").trim();
-    if (name === "spicy" || name === "amll" || name === "braccato") return name;
+    if (name === "spicy" || name === "amll" || name === "braccato" || name === "aurora") return name;
     return fallback;
   }
 
@@ -856,6 +856,7 @@
     // The glow and font flags are classes on the panel, so they have to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
+    auroraSyncSettings();
     if (lineScrollEl) {
       lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));
       lineScrollEl.style.setProperty("--ym-sl-lyrics-offset", `${currentSettings.offset}px`);

@@ -420,6 +420,7 @@
       braccatoSetContent(content);
     }
     spicyLiveMount(content, loadingRows);
+    if (rendererOwner === "aurora" && auroraMount(content)) return;
     if (!spicyLiveFrame && !braccatoOwnsTrack()) recentreActiveLine();
   }
 

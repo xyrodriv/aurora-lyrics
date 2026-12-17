@@ -593,7 +593,7 @@
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
       !braccatoOwnsTrack() &&
-      !spicyLiveFrame
+      !auroraView && !spicyLiveFrame
     ) {
       restartPlayheadScroll(lyricPositionMs);
     }
@@ -607,6 +607,10 @@
     if (activeLineChanged) {
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
+    }
+    if (auroraView) {
+      auroraView.tick(lyricPositionMs / 1000);
+      return;
     }
     // Better Lyrics owns its whole timeline, scroll and word animation. The
     // built-in model above is kept in step only for Aurora's shared surfaces

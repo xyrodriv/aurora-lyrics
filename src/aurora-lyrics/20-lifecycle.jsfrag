@@ -157,6 +157,7 @@
     pendingAnimationLines.clear();
     syncNativePanel(false);
     cleanupTabBar(tabBar);
+    auroraUnmount();
     braccatoDeactivate();
     // Drop the SDK client/frame and its in-flight lookups before removing the
     // panel the challenge box may be anchored to.

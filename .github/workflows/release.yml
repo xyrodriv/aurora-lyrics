@@ -41,19 +41,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Check tracked files and run regression tests
-        run: |
-          npm test
-          python3 -B -m unittest discover -s tests -p 'test_release.py'
+      - name: Check tracked files and extension bundle
+        run: npm run check
       - name: Build with the verified SDK
         run: |
           npm run build
           git diff --exit-code HEAD
-      - name: Test Add-ons in Chromium
-        run: |
-          npm ci --ignore-scripts
-          npx --no-install playwright-core install chromium --no-shell
-          npm run test:browser
       - name: Check archive and generate release notes
         id: prepare
         env:

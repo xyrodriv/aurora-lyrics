@@ -612,6 +612,7 @@
       node.classList.add("ready");
     }
     autoTranslateRefreshAmll();
+    if (auroraView) auroraView.translations();
     try { braccatoRefreshTranslations(); } catch (e) {}
     try {
       if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
