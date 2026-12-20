@@ -62,8 +62,7 @@
         "src/content/maker-identity.js"
       ],
       "css": [
-        "src/content/styles.css",
-        "src/content/panel.css"
+        "src/content/styles.css"
       ],
       "run_at": "document_idle"
     },

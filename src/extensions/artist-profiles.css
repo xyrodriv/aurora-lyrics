@@ -1,0 +1,150 @@
+/* The banner mask stays fixed while only the photograph moves. */
+[data-aurora-artist] ytmusic-immersive-header-renderer {
+  --ap-height: clamp(360px, 67vh, 810px);
+  --ap-gap: clamp(42px, 6vw, 116px);
+  background: transparent !important;
+
+  & ytmusic-fullbleed-thumbnail-renderer {
+    /* YouTube Music offsets the artwork when the guide expands. Keep it full bleed. */
+    margin-inline: 0 !important;
+    height: var(--ap-height) !important;
+    overflow: hidden !important;
+    mask-image: linear-gradient(#000 0 67%, #000e 75%, #0008 85%, #0002 95%, transparent) !important;
+  }
+  & .gradient-container { padding: 0 !important; background: none !important }
+  & .content-container-wrapper {
+    padding-top: 0 !important;
+    background: linear-gradient(#120e183d, #120e1844 65%, transparent) top center / 100% var(--ap-height) no-repeat !important;
+  }
+  & .content-container {
+    display: grid !important;
+    width: min(92%, calc(479px + var(--ap-gap)/2 + min(47vw, 665px))) !important;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: var(--ap-height) auto auto;
+    column-gap: var(--ap-gap);
+    margin: 0 auto !important;
+    padding: 0 0 18px !important;
+  }
+  & .content-container, & .content-container * { text-shadow: none !important }
+  & .content-container h1 {
+    grid-column: 1 / -1;
+    align-self: end;
+    width: 100% !important;
+    margin: 0 !important;
+    padding-bottom: 16px;
+    text-align: center;
+  }
+  & .content-container .title {
+    max-width: 100% !important;
+    width: auto !important;
+    text-align: center !important;
+    font-size: clamp(44px, 4.9vw, 100px) !important;
+    line-height: 1.12 !important;
+    letter-spacing: -.05em;
+    font-weight: 800 !important;
+    margin: 0 !important;
+  }
+  & .subtitle-container {
+    grid-area: 2 / 1;
+    justify-content: start !important;
+    align-self: end;
+    margin: 14px 0 12px !important;
+  }
+  & .monthly-listener { font-size: 16px !important; font-weight: 500 !important; letter-spacing: .015em; color: #ffffffe0 !important }
+  & .actions { grid-area: 3 / 1; justify-content: start !important; align-self: start; margin: 0 !important }
+  & .description-container {
+    grid-area: 2 / 2 / 4;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 14px 0 0 !important;
+  }
+  & .content-container #description {
+    display: block !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    -webkit-line-clamp: unset !important;
+    line-height: 1.55 !important;
+    font-size: 15px !important;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+    color: #ffffffe0 !important;
+    white-space: normal !important;
+  }
+  & #description span, & #description a { line-height: inherit !important; font-size: inherit !important }
+  & #more-button { display: none !important }
+  & .content-container:not(:has(#description)) {
+    grid-template-columns: 1fr;
+    & .actions, & .subtitle-container { justify-content: center !important }
+  }
+  & #description[data-ap-bio] {
+    &::before { content: attr(data-ap-bio); display: block; margin-bottom: 8px }
+    & > span { display: none !important }
+    & > a { font-size: 0 !important; color: #ffffffbe !important; display: inline-block; margin-right: 12px; vertical-align: middle }
+    & > a::after { font-size: 13px; content: 'Wikipedia'; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff55 }
+    & > a:last-of-type::after { content: 'CC BY-SA 3.0' }
+    & > a:hover { color: white !important }
+  }
+  @media (max-width: 1120px) {
+    & .content-container { display: flex !important; flex-direction: column; align-items: center; text-align: center }
+    & .content-container h1 { height: var(--ap-height); box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center }
+    & .subtitle-container, & .actions { align-self: center }
+    & .description-container { order: 5; max-width: 720px !important }
+  }
+}
+@keyframes ap-photo-drift { from { transform: translateY(0) } to { transform: translateY(23%) } }
+@keyframes ap-photo-dim { from { opacity: 0 } 65% { opacity: .48 } to { opacity: .64 } }
+@supports (animation-timeline: scroll(root block)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .ym-theme-artistParallax [data-aurora-artist] ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer img {
+      animation: ap-photo-drift auto linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px var(--ap-height);
+    }
+    .ym-theme-artistDim [data-aurora-artist] ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: #100f14;
+      animation: ap-photo-dim auto linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px var(--ap-height);
+    }
+  }
+}
+
+/* Preserve native scrollers and their controls. Measure the header against the
+   actual shelf parent so expanded and collapsed sidebars use the same edges. */
+[data-aurora-artist] {
+  & ytmusic-shelf-renderer ytmusic-responsive-list-item-renderer { padding-inline: 0 !important }
+  & ytmusic-carousel-shelf-renderer {
+    --ap-card: calc((100% - 96px)/5);
+    &:has([aspect-ratio$="RECTANGLE_16_9"]) { --ap-card: calc((100% - 48px)/3) }
+    &:has([has-circle-cropped-thumbnail]) {
+      --ap-card: calc((100% - 120px)/6);
+      & ytmusic-two-row-item-renderer .subtitle, & .subtitle * { font-size: 13px !important; line-height: 18px !important; text-wrap: balance }
+    }
+    & ytmusic-two-row-item-renderer:not([has-circle-cropped-thumbnail]) ytmusic-thumbnail-renderer {
+      border-radius: 15px !important;
+      overflow: hidden;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      & ytmusic-two-row-item-renderer img { transition: transform .42s cubic-bezier(.2,.72,.24,1) }
+      & ytmusic-two-row-item-renderer:hover img { transform: scale(1.035) }
+    }
+  }
+  @media (min-width: 1250px) {
+    & ytmusic-shelf-renderer, & ytmusic-carousel-shelf-renderer :is(#header-group, ul#items) {
+      width: var(--ap-width, 90%) !important;
+      max-width: none !important;
+      margin-left: var(--ap-inset, auto) !important;
+      margin-right: auto !important;
+    }
+    & ytmusic-carousel-shelf-renderer ul#items {
+      grid-template-columns: repeat(var(--ytmusic-carousel-num-items-per-row), var(--ap-card)) !important;
+      column-gap: 24px !important;
+    }
+    & ytmusic-carousel-shelf-renderer ytmusic-two-row-item-renderer { width: 100% !important; min-width: 0 !important }
+  }
+}

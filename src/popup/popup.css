@@ -1,7 +1,4 @@
-/* Aurora Lyrics — toolbar popup, in the add-ons panel's language.
-   Same tokens, same face (Satoshi), same hairlines and radii as panel.css, so the
-   popup reads as the same product instead of a second, older surface. The markup
-   and every class name are unchanged: popup.js owns the behaviour. */
+/* Aurora Lyrics toolbar popup */
 
 @font-face {
   font-family: "Satoshi";
@@ -494,6 +491,13 @@ a.btn, a.name { text-decoration: none; }
 }
 .mk-row:hover { background: rgba(255, 255, 255, .04); }
 .mk-row.on { background: rgba(255, 255, 255, .06); }
+.mk-row[data-id="ytmod-winter"] {
+  background-image:
+    radial-gradient(ellipse 42% 135% at 68% 120%, #73e4ff55, transparent),
+    radial-gradient(ellipse 38% 150% at 92% -45%, #aba5ff66, transparent),
+    linear-gradient(112deg, #25334bbd, #174273b0 60%, #362f63aa);
+}
+.mk-row[data-id="ytmod-winter"] .mk-line { color: #d1e5ff; }
 .mk-row-main {
   flex: 1;
   min-width: 0;

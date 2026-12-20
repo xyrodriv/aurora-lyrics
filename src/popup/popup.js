@@ -1,6 +1,6 @@
 // Aurora Lyrics — toolbar popup.
 //
-// The Add-ons tab is a compact version of the YouTube Music marketplace: same
+// The Add-ons tab is a compact version of the extension's Add-ons page: same
 // catalogue, categories, install/toggle flow and settings, sized for the popup.
 // The other two tabs answer the two
 // questions that make someone click the icon: "is it working on this song?" and
@@ -29,7 +29,6 @@ const ui = {
   pagesTrack: $("pagesTrack"),
   mk: $("mk"),
   mkOff: $("mkOff"),
-  mkOffOpen: $("mkOffOpen"),
   embedSwitch: $("embedSwitch"),
   mkDetailView: $("mkDetailView"),
   mkTabs: $("mkTabs"),
@@ -47,8 +46,7 @@ let snapshot = null; // last reply from the page, also the copy payload
 let tabId = null;
 
 function setActionsEnabled(on) {
-  // The marketplace now lives in this popup, so its button must still work when
-  // no YouTube Music tab is open; it simply falls back to the Add-ons tab.
+  // The Add-ons page works even without a YouTube Music tab.
   ui.openBtn.disabled = false;
   ui.copyBtn.disabled = !on;
 }
@@ -201,18 +199,7 @@ ui.copyBtn.addEventListener("click", async () => {
 });
 
 ui.openBtn.addEventListener("click", () => {
-  // On YouTube Music this opens the full in-page panel. Everywhere else it
-  // switches to the compact marketplace that lives in this popup.
-  if (tabId != null && chrome.tabs) {
-    try {
-      chrome.tabs.sendMessage(tabId, { type: "ytmod-open" }, () => {
-        void chrome.runtime.lastError;
-      });
-    } catch (_) {}
-    window.setTimeout(() => window.close(), 90);
-    return;
-  }
-  selectTab("addons");
+  chrome.tabs.create({ url: chrome.runtime.getURL("src/popup/marketplace.html") });
 });
 
 const extensionContext = typeof chrome !== "undefined" && chrome.tabs && chrome.runtime;
@@ -521,10 +508,6 @@ function loadWhatsNew() {
 }
 
 /* ---- compact marketplace ------------------------------------------------ */
-// Same catalogue and settings schema as the YouTube Music panel, laid out for
-// 400px. The full offering is still the page panel; this is the quick version:
-// category tabs, names, install/enable, and the settings most people
-// touch.
 const MK_GROUPS = ["Extensions", "Themes", "Snippets"];
 // The embedded marketplace's category switch: both lists ride one 380ms reel,
 // the outgoing one leaving in the direction of travel and the incoming one
@@ -534,10 +517,9 @@ const MK_REEL_EASE = "cubic-bezier(.32,.72,0,1)";
 const MK_REGISTRY_KEY = "ytmod_registry";
 const MK_SETTINGS_KEY = "ytmod_settings";
 const MK_EMBED_KEY = "ytmod_popup_embedded";
-const MK_PANEL_SURFACE_KEY = "ytmod_panel_surface";
 let mkEmbedOn = true;
 const MK_APPLE_ID = window.AURORA_ADDONS ? window.AURORA_ADDONS.APPLE_THEME_ID : "apple-music";
-const MK_AVAILABLE = window.AURORA_ADDONS ? window.AURORA_ADDONS.AVAILABLE : [];
+const MK_AVAILABLE = window.AURORA_ADDONS ? window.AURORA_ADDONS.AVAILABLE.filter(ext => !ext.parentTheme) : [];
 const mkState = { group: "Extensions", selected: "", registry: {}, settings: {} };
 
 function mkById(id) {
@@ -809,6 +791,7 @@ function mkRenderRows() {
     const installed = mkInstalled(ext);
     const row = document.createElement("div");
     row.className = "mk-row" + (ext.id === mkState.selected ? " on" : "");
+    row.dataset.id = ext.id;
 
     // The row's own click target is the main column, NOT the whole row: the tail
     // holds real buttons (switch / Install), and a button-role row containing
@@ -938,36 +921,6 @@ function mkRemove(ext) {
   });
 }
 
-function mkOpenPanel() {
-  mkWithTab((tab) => {
-    if (tab) {
-      chrome.tabs.update(tab.id, { active: true });
-      if (tab.windowId != null && chrome.windows?.update) {
-        chrome.windows.update(tab.windowId, { focused: true });
-      }
-      mkSend(tab, { type: "ytmod-open" });
-      window.setTimeout(() => window.close(), 110);
-      return;
-    }
-    // No page is open yet. Ask the content script to open the full panel as
-    // soon as the new YouTube Music tab boots (see ytmod_open_panel_once).
-    // Write the one-shot flag first, then create the tab. The popup stays open
-    // for the storage callback, so the tab can never boot before the flag.
-    const open = () => {
-      chrome.tabs.create({ url: "https://music.youtube.com/" });
-      window.setTimeout(() => window.close(), 110);
-    };
-    if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.set({ ytmod_open_panel_once: true }, () => {
-        void chrome.runtime.lastError;
-        open();
-      });
-    } else {
-      open();
-    }
-  });
-}
-
 function mkRenderDetail() {
   if (!ui.mkDetail) return;
   const ext = mkById(mkState.selected);
@@ -998,13 +951,9 @@ function mkRenderDetail() {
     const built = document.createElement("span");
     built.className = "mk-action-note";
     built.textContent = "Built in";
-    actions.append(built, mkButton("Open full panel", mkOpenPanel));
+    actions.append(built, mkButton("Customize", () => chrome.tabs.create({url:chrome.runtime.getURL("src/popup/marketplace.html#aurora")})));
   } else if (!installed) {
     actions.append(mkButton("Add", () => mkInstall(ext), true));
-    const note = document.createElement("span");
-    note.className = "mk-action-note";
-    note.textContent = "Free · stored locally";
-    actions.append(note);
   } else {
     actions.append(mkSwitch(ext));
     const remove = mkButton("Remove", () => mkRemove(ext));
@@ -1041,7 +990,7 @@ function mkRenderDetail() {
   if (builtin) {
     const note = document.createElement("p");
     note.className = "mk-note";
-    note.textContent = "Its page controls live in YouTube Music, under YouTube modifications in the full panel.";
+    note.textContent = "Open Aurora to adjust the interface, player and Kawarp background.";
     ui.mkDetail.append(note);
     return;
   }
@@ -1072,12 +1021,7 @@ function mkApplyEmbedded(on) {
 
 function mkPersistEmbedded(on) {
   if (!chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({
-    [MK_EMBED_KEY]: on,
-    // The content script watches this key to mount or remove the top-bar
-    // launcher. Keeping both keys in one write avoids a half-switched state.
-    [MK_PANEL_SURFACE_KEY]: on ? "popup" : "page",
-  }, () => { void chrome.runtime.lastError; });
+  chrome.storage.local.set({ [MK_EMBED_KEY]: on }, () => { void chrome.runtime.lastError; });
 }
 
 function mkLoadEmbedded() {
@@ -1086,18 +1030,9 @@ function mkLoadEmbedded() {
     mkApplyEmbedded(false);
     return;
   }
-  chrome.storage.local.get([MK_EMBED_KEY, MK_PANEL_SURFACE_KEY], (data) => {
+  chrome.storage.local.get(MK_EMBED_KEY, (data) => {
     void chrome.runtime.lastError;
-    const saved = data && data[MK_EMBED_KEY];
-    const surface = data && data[MK_PANEL_SURFACE_KEY];
-    // No switch value yet: OFF. Only an explicit "popup" surface (the user
-    // turned this on in an earlier build) shows the switch as on.
-    const on = saved == null ? surface === "popup" : saved !== false;
-    mkApplyEmbedded(on);
-    const desired = on ? "popup" : "page";
-    if (surface !== desired) {
-      chrome.storage.local.set({ [MK_PANEL_SURFACE_KEY]: desired }, () => { void chrome.runtime.lastError; });
-    }
+    mkApplyEmbedded(data?.[MK_EMBED_KEY] === true);
   });
 }
 
@@ -1141,9 +1076,6 @@ if (ui.mkTabs) {
   }
 }
 
-// The switch chooses the panel surface. On keeps the compact marketplace in
-// the popup; off mounts the waffle in YouTube Music's top bar, next to Cast,
-// and lets the full page marketplace open from there.
 if (ui.embedSwitch) {
   ui.embedSwitch.addEventListener("click", () => {
     const next = !mkEmbedOn;
@@ -1151,7 +1083,6 @@ if (ui.embedSwitch) {
     mkPersistEmbedded(next);
   });
 }
-if (ui.mkOffOpen) ui.mkOffOpen.addEventListener("click", mkOpenPanel);
 mkLoadEmbedded();
 
 /* ---- first paint -------------------------------------------------------- */

@@ -2,8 +2,7 @@
    ---------------------------------------------------------------------------
    A seasonal layer for YouTube Music. The snow lives on a page-wide background
    layer underneath the app (and inside the fullscreen lyrics overlay), like the
-   Kawarp backdrop, so it is present whether or not the add-ons panel is open.
-   The add-ons panel owns the garland. Winter manages the page snow.
+   Kawarp backdrop.
 
    winter.js is page-world: content.js loads it from the catalog and sends the
    usual ytmod-settings / ytmod-ext messages. All DOM is built with createElement
@@ -27,7 +26,7 @@
     coldLyricsAllSongs: false,
     performanceMode: "balanced",
   };
-  // Match the regular panel's 14px blur and 56px feather in panel.css.
+  // Match the lyric pane blur and feather in styles.css.
   const LYRICS_FROST_BLUR = 14;
   const LYRICS_FROST_EDGE = 56;
   const LYRICS_FROST_RADIUS = LYRICS_FROST_BLUR * 3;
@@ -320,10 +319,7 @@
     if (node && node.classList.contains(name)) node.classList.remove(name);
   }
 
-  /* The page snow is deliberately NOT a child of #ym-market. It is a fixed
-     background layer under the whole app, like Kawarp, so closing the add-ons
-     panel cannot switch it off. The host sits at z-index:-1 and the matching
-     html/body classes make the page shell transparent above it. */
+  // The fixed snow layer sits below the transparent page shell.
   // Kawarp mounts its page background as the first child of ytmusic-app and
   // paints at z-index:-1. Keep the snow in that same stacking context, after
   // the Kawarp host, so both backgrounds are behind the page but snow is not
@@ -333,7 +329,7 @@
   // Fullscreen is different: the lyrics add-on moves out to a fixed
   // .ym-sl-fs-overlay above ytmusic-app, whose own opaque background hid the
   // page host. Reparent the same host and canvas into that overlay while it is
-  // open (panel.css then makes it transparent and paints it above its Kawarp but
+  // open (styles.css paints it above Kawarp but
   // below its lyrics). On exit the overlay disappears and the observer puts the
   // host back into ytmusic-app, with the same falling canvas still running.
   function fullscreenOverlay() {

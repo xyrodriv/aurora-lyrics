@@ -8,20 +8,39 @@
 "use strict";
 
 const APPLE_THEME_ID = "apple-music";
-const APPLE_THEME_NAME = "Apple Music Style";
+const APPLE_THEME_NAME = "Aurora";
 
 const AVAILABLE = [
   {
     id: APPLE_THEME_ID,
     name: APPLE_THEME_NAME,
+    builtin: true,
     author: "Aurora Lyrics",
     category: "Themes",
     stars: 5,
     tags: ["theme", "apple", "player bar", "glass", "type", "lyrics column"],
-    description: "A look inspired by Apple Music, gathered on one card: a dark frosted player bar with the song info on the left and the transport centred, the wider lyrics column with its quiet tab strip, the Spicy Lyrics typeface and glass chrome. Nothing to install — every switch changes YouTube Music the moment you touch it.",
+    description: "Choose how YouTube Music looks, from the player controls and lyrics column to the colors and movement of your Kawarp background.",
     version: "1.0.0",
     lastUpdated: "2026-10-23",
     settings: [],
+  },
+  {
+    id: "ytmod-artist-profiles",
+    name: "Artist Profiles",
+    author: "Aurora Lyrics",
+    category: "Themes",
+    stars: 5,
+    tags: ["theme", "artist", "profiles", "banner", "parallax", "kawarp"],
+    description: "Give artist banners more room. The artist’s name sits above the bio and playback controls, with songs, albums and videos lined up below.",
+    version: "1.0.0",
+    lastUpdated: "2026-12-19",
+    cssUrl: chrome.runtime.getURL("src/extensions/artist-profiles.css"),
+    jsUrl: chrome.runtime.getURL("src/extensions/artist-profiles.js"),
+    settings: [
+      { key: "artistParallax", label: "Banner parallax", note: "Move the photo more slowly as you scroll.", type: "toggle", default: true },
+      { key: "artistDim", label: "Dim on scroll", type: "toggle", default: true },
+      { key: "artistColors", label: "Use banner colors in Kawarp", note: "Requires Kawarp. A custom background still takes priority.", type: "toggle", default: true },
+    ],
   },
   {
     id: "ytmod-winter",
@@ -29,8 +48,8 @@ const AVAILABLE = [
     author: "Aurora Lyrics",
     category: "Themes",
     stars: 5,
-    tags: ["theme", "winter", "snow", "garland", "lights", "seasonal"],
-    description: "Adjustable snow and wind behind YouTube Music and fullscreen. The add-ons panel keeps its evergreen garland when Winter is off.",
+    tags: ["effect", "winter", "snow", "seasonal"],
+    description: "Add snowfall to YouTube Music and fullscreen lyrics. Adjust the wind and intensity independently of your theme.",
     version: "0.2.5",
     lastUpdated: "2026-12-02",
     jsUrl: chrome.runtime.getURL("src/extensions/winter.js"),
@@ -42,15 +61,6 @@ const AVAILABLE = [
       { type: "header", label: "Lyrics" },
       { key: "coldLyrics", label: "Cold Lyrics", note: "Gives the Spicy Lyrics renderer an icy blue glow. Applies to Christmas songs by default.", type: "toggle", default: true },
       { key: "coldLyricsAllSongs", label: "Show Cold Lyrics for all songs", type: "toggle", default: false, childOf: "coldLyrics" },
-      { type: "header", label: "Garland" },
-      { key: "lights", label: "Garland lights", type: "select", default: "redgreen", options: [
-        { value: "warm", label: "Warm" },
-        { value: "warm-twinkle", label: "Warm twinkle" },
-        { value: "multicolor", label: "Multicolour" },
-        { value: "redgreen", label: "Red & green" },
-        { value: "frost", label: "Frost" },
-        { value: "off", label: "Off" },
-      ] },
     ],
   },
   // The Aurora CSS theme lived here. Its four player/chrome levers were
@@ -60,6 +70,7 @@ const AVAILABLE = [
   {
     id: "ytmod-dynamic",
     name: "Kawarp",
+    parentTheme: APPLE_THEME_ID,
     author: "Aurora Lyrics",
     category: "Themes",
     stars: 5,
@@ -231,9 +242,9 @@ const AVAILABLE = [
     id: "ytmod-smooth-motion",
     name: "Aurora Flow",
     author: "Aurora Lyrics",
-    category: "Themes",
+    category: "Snippets",
     stars: 5,
-    tags: ["animation", "motion", "transitions", "ui", "smooth"],
+    tags: ["snippet", "animation", "motion", "transitions", "ui", "smooth"],
     description: "Browse with subtle artwork zooms and smooth playlist entrances. Song tabs follow the direction you move, and the player eases into each new track.",
     version: "1.0.0",
     lastUpdated: "2026-09-28",

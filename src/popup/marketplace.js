@@ -16,7 +16,11 @@ const labels = {
 const byId = (id) => AVAILABLE.find((ext) => ext.id === id);
 const installed = (ext) => ext.id === APPLE_THEME_ID || !!mkState.registry[ext.id];
 const enabled = (ext) => ext.id === APPLE_THEME_ID || !!mkState.registry[ext.id]?.enabled;
-const page = () => location.hash.slice(1) || "market";
+const page = () => {
+  const id = location.hash.slice(1);
+  return id === "aurora" || id === "ytmod-dynamic" ? APPLE_THEME_ID : id || "market";
+};
+let themeSection = "Interface";
 const motion = matchMedia("(prefers-reduced-motion:no-preference)");
 let motionPreference = localStorage.getItem("marketMotion") || "system";
 const motionEnabled = () =>
@@ -201,27 +205,16 @@ function action(ext) {
     '"></button>'
   );
 }
-// Group by the part of YouTube Music people want to change. The catalog
-// keeps its extension/theme/snippet types for the embedded panel.
-const groupsByUse = {
-  Lyrics: ["ytmod-spicy-lyrics", "ytmod-pip-lyrics"],
-  Appearance: [
-    APPLE_THEME_ID,
-    "ytmod-dynamic",
-    "ytmod-winter",
-    "ytmod-animated-art",
-    "ytmod-smooth-motion",
-    "snippet-centered-home",
-    "snippet-npv-panel",
-  ],
-  Playback: ["ytmod-sleep-timer", "ytmod-next-up", "snippet-arrow-seek", "snippet-gapless-playback"],
-  Tools: ["ytmod-song-notes", "snippet-track-toast"],
-};
+const catalogCards = AVAILABLE.filter(ext => !ext.parentTheme);
 function groupFor(ext) {
-  return Object.keys(groupsByUse).find((group) => groupsByUse[group].includes(ext.id)) || "Tools";
+  return ext.category;
+}
+function cardMeta(ext) {
+  if (ext.builtin) return "Default theme";
+  return { Extensions: "Extension", Snippets: "Snippet", Themes: "Theme" }[ext.category] || ext.category;
 }
 function setupSummary() {
-  const added = AVAILABLE.filter((ext) => installed(ext) && ext.id !== APPLE_THEME_ID);
+  const added = catalogCards.filter((ext) => installed(ext) && ext.id !== APPLE_THEME_ID);
   const active = added.filter(enabled).length;
   return (
     '<div class="setup-summary"><span>' +
@@ -234,7 +227,7 @@ function setupSummary() {
 function toolbar() {
   return (
     '<div class="filters">' +
-    ["All", ...Object.keys(groupsByUse)]
+    ["All", "Themes", "Extensions", "Snippets"]
       .map(
         (name) =>
           '<button data-filter="' +
@@ -265,15 +258,15 @@ function toolbar() {
   );
 }
 function collection() {
-  const selected = AVAILABLE.filter(
+  const selected = catalogCards.filter(
     (ext) =>
       (page() !== "installed" || installed(ext)) && (category === "All" || category === groupFor(ext)),
   );
   const order = [
     "ytmod-spicy-lyrics",
-    "ytmod-dynamic",
+    APPLE_THEME_ID,
     "ytmod-winter",
-    "apple-music",
+    "ytmod-artist-profiles",
     "ytmod-animated-art",
     "ytmod-smooth-motion",
   ];
@@ -291,15 +284,15 @@ function collection() {
           '<article data-card="' +
           ext.id +
           '"><a href="#' +
-          ext.id +
+          (ext.builtin ? "aurora" : ext.id) +
           '">' +
           cover(ext) +
           '<div class="about"><h3>' +
           ext.name +
           "</h3><span>" +
-          groupFor(ext) +
+          cardMeta(ext) +
           (ext.id === APPLE_THEME_ID
-            ? " · Built in"
+            ? ""
             : installed(ext)
               ? " · " + (enabled(ext) ? "Enabled" : "Off")
               : "") +
@@ -476,14 +469,13 @@ const settingsLayout = {
     "Cold Lyrics": ["coldLyrics", "coldLyricsAllSongs"],
   },
   "ytmod-next-up": { "Queue preview": ["showArt"] },
+  "ytmod-artist-profiles": { Banner: ["artistParallax", "artistDim", "artistColors"] },
   "snippet-npv-panel": { "Panel appearance": ["kawarp"] },
   "snippet-arrow-seek": { "Keyboard seeking": ["step"] },
   "snippet-gapless-playback": { "Silence trimming": ["trimSilence", "trimEndSilence"] },
 };
 function settingsSections(ext) {
   const block = mkBuildSettings(ext, fileControl);
-  // The shared catalog also serves the in-player panel, which owns its own lights.
-  if (ext.id === "ytmod-winter") block.querySelector('[data-setting="lights"]')?.remove();
   const rows = new Map(
     [...block.querySelectorAll(":scope > [data-setting]")].map((row) => [row.dataset.setting, row]),
   );
@@ -507,6 +499,43 @@ function settingsSections(ext) {
   block.prepend(...sections);
   return block;
 }
+function renderTheme(controls) {
+  const bg = byId("ytmod-dynamic");
+  const sections = ["Interface", "Player", "Background"];
+  const nav = document.createElement("div");
+  nav.className = "theme-sections";
+  nav.setAttribute("role", "group");
+  nav.setAttribute("aria-label", "Theme settings");
+  const body = document.createElement("div");
+  body.className = "theme-body";
+  controls.append(nav, body);
+  function paint() {
+    for (const button of nav.children)
+      button.setAttribute("aria-pressed", button.textContent === themeSection);
+    if (themeSection === "Background") {
+      body.innerHTML = '<section class="section theme-bg"><div><h2>Kawarp</h2><span>Animate the background with colors from the current track.</span></div>' +
+        action(bg) + '</section>';
+      if (installed(bg)) body.append(settingsSections(bg));
+    } else {
+      body.innerHTML = groups(themeSection === "Player"
+        ? { "Player bar": applePrefs["Player bar"], "Song view": applePrefs["Song view"] }
+        : { Appearance: applePrefs.Appearance });
+    }
+  }
+  for (const name of sections) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name;
+    button.onclick = () => {
+      if (themeSection === name) return;
+      themeSection = name;
+      paint();
+      if (motionEnabled()) body.animate([{opacity:0,transform:"translateY(5px)"},{opacity:1,transform:"none"}],{duration:200,easing:"ease-out"});
+    };
+    nav.append(button);
+  }
+  paint();
+}
 function detail(ext) {
   const builtin = ext.id === APPLE_THEME_ID,
     added = installed(ext);
@@ -526,8 +555,7 @@ function detail(ext) {
       "</div>";
   const info =
     '<div class="info"><small>' +
-    groupFor(ext) +
-    (builtin ? " · Built in" : "") +
+    cardMeta(ext) +
     (ext.author && ext.author !== "Aurora Lyrics" ? " · " + escapeHTML(ext.author) : "") +
     "</small><h2>" +
     escapeHTML(ext.name) +
@@ -551,7 +579,7 @@ function detail(ext) {
     (adjustable ? "" : info) +
     '<div id="controls"></div></div></div>';
   const controls = $("#controls");
-  if (builtin) controls.innerHTML = groups(applePrefs);
+  if (builtin) renderTheme(controls);
   else if (hasControls) controls.append(settingsSections(ext));
 }
 
@@ -618,7 +646,7 @@ async function releases() {
 function diagnostics() {
   const s = snapshot;
   const connection = s ? "Connected" : trackTab ? "Refresh YouTube Music" : "YouTube Music is closed";
-  const installedIds = Object.keys(mkState.registry);
+  const installedIds = Object.keys(mkState.registry).filter(id => !byId(id)?.parentTheme);
   const groups = {
     Playback: {
       Track: s?.track?.title || "Nothing playing",
@@ -1207,12 +1235,17 @@ async function start() {
   $("#tools").innerHTML = navigation(["diagnostics", "settings"]);
   $("#back").innerHTML = icon("back");
   for (const link of document.querySelectorAll("#tools a")) link.title = link.ariaLabel;
+  if (location.hash === "#ytmod-dynamic") themeSection = "Background";
   await window.AURORA_ADDONS.seedDefaults();
   await load();
   render();
   poll();
 
   addEventListener("hashchange", () => {
+    if (location.hash === "#ytmod-dynamic") {
+      themeSection = "Background";
+      if (lastPage === APPLE_THEME_ID) return render();
+    }
     if (byId(page()) && labels[lastPage]) history.replaceState({ fromMarket: true }, "");
     navigate();
   });

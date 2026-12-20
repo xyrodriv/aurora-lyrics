@@ -1165,8 +1165,7 @@
       [600, "LyricsSemibold.woff2"],
       [700, "LyricsBold.woff2"],
     ];
-    // The credits use the add-ons face, which the page gets from panel.css. The
-    // PiP is a separate document with no panel.css, so declare it here too.
+    // PiP is a separate document and needs its own Satoshi declaration.
     const satoshi =
       "@font-face{font-family:'Satoshi';font-style:normal;font-weight:300 900;" +
       "font-display:swap;src:url('" + FONT_BASE + "Satoshi-Variable.woff2') format('woff2');}";

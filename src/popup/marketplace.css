@@ -1934,3 +1934,34 @@ html:not(.still) #discord-gate[open] {
     font-size: 17px;
   }
 }
+
+/* Built-in Aurora theme */
+.theme-sections {
+  display:flex;
+  gap:4px;
+  padding:4px;
+  margin-bottom:18px;
+  background:#0f0f156e;
+  border:1px solid #ffffff12;
+  border-radius:16px;
+}
+.theme-sections button {
+  flex:1;
+  padding:10px 4px;
+  font-size:clamp(13px,1.1vw,15px);
+  font-weight:700;
+  color:#ffffffad;
+  border-radius:12px;
+  transition:background-color 160ms,color 160ms;
+}
+.theme-sections button:hover { color:white; background:#ffffff0a }
+.theme-sections button[aria-pressed=true] { color:white; background:#ffffff1c }
+.detail .section.theme-bg {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding-block:20px;
+}
+.theme-bg span {color:#ffffffad;font-size:14px;line-height:1.4}
+.theme-bg button {flex-shrink:0}

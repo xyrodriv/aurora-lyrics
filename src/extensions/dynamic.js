@@ -942,6 +942,16 @@
     return true;
   }
 
+  function artistBackdrop() {
+    if (!document.documentElement.classList.contains("ym-theme-artistColors")) return "";
+    const page = document.querySelector("ytmusic-browse-response[data-aurora-artist]");
+    if (!page || page.dataset.auroraArtist !== location.pathname ||
+        page.closest("ytmusic-app-layout[player-page-open]")) return "";
+    const image = page.querySelector("ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer img");
+    const url = image?.currentSrc || image?.src || "";
+    return /^https:\/\/[\w.-]+\.(?:googleusercontent\.com|ggpht\.com|ytimg\.com)\//i.test(url) ? url : "";
+  }
+
   function getCurrentTrack() {
     return window.YTMod && window.YTMod.player &&
       typeof window.YTMod.player.getTrack === "function"
@@ -1352,7 +1362,7 @@
     // an MV it quietly replaced the uploaded image with the video. updateKawarp
     // Background() already refused the video, but this second path did not.
     const usingCustom = customBgState === "ready" && !!customBgUrl;
-    const v = (usingCustom || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
+    const v = (usingCustom || artistBackdrop() || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
       ? null
       : findPlayingVideo();
     if (v) {
@@ -1498,7 +1508,8 @@
     } else {
       removeCustomImg();
     }
-    const artworkUrl = track && track.artworkUrl ? track.artworkUrl : "";
+    const banner = artistBackdrop();
+    const artworkUrl = banner || track?.artworkUrl || "";
     requestedKawarpArtworkUrl = artworkUrl;
     const requestId = ++kawarpRequestSeq;
     if (pageBgHost && !pageBgHost.isConnected) mountPageBackground();
@@ -1534,7 +1545,7 @@
       // Artwork add-on has a loop running, that IS what is on screen behind the
       // cover card, so the backdrop should follow it. Falls through to the live
       // video, then to the still cover.
-      const mayFollowVideo = !usingCustom && !currentSettings.kawarpCoverArtOnly &&
+      const mayFollowVideo = !banner && !usingCustom && !currentSettings.kawarpCoverArtOnly &&
         !editorOwnsBackdrop() && videoSamplingAllowed();
       const playingVideo = mayFollowVideo ? findAnimatedArtworkVideo() || findPlayingVideo() : null;
       if (playingVideo) {
@@ -1684,7 +1695,7 @@
       }
       const track = getCurrentTrack();
       updateArtworkAccent(track);
-      const artworkUrl = track && track.artworkUrl ? track.artworkUrl : "";
+      const artworkUrl = artistBackdrop() || track?.artworkUrl || "";
       // Skip artwork swaps while suspended: the hidden page Kawarp should do no
       // work at all while the fullscreen one is on screen.
       if (!kawarpSuspended && (returningFromEditor || artworkUrl !== requestedKawarpArtworkUrl)) {

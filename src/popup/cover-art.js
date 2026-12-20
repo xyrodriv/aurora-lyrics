@@ -7,7 +7,7 @@ const visuals = {
   ],
   "ytmod-winter": ["winter", "", "Let snow drift across YouTube Music."],
   "ytmod-dynamic": ["kawarp", "waves", "Turn album art into a moving backdrop that responds to the music."],
-  "apple-music": ["flow", "record", "Give the player a frosted finish and your lyrics more room."],
+  "apple-music": ["kawarp", "waves", "Customize your player, lyrics layout and Kawarp background."],
   "ytmod-smooth-motion": ["flow", "motion", "Smooth out page changes and player transitions."],
   "ytmod-animated-art": ["art", "albums", "Bring supported album covers to life."],
   "ytmod-sleep-timer": ["timer-preview", "timer", "Fade out your music as you fall asleep."],
@@ -53,11 +53,12 @@ function icon(key) {
 const clips = {
   "ytmod-animated-art": "after-hours",
   "ytmod-spicy-lyrics": "synced",
-  "ytmod-dynamic": "swirl",
+  "apple-music": "swirl",
   "ytmod-winter": "snowfall",
   "ytmod-smooth-motion": "drawer",
 };
 const shots = {
+  "ytmod-artist-profiles": "artist-profiles",
   "snippet-centered-home": "home",
 };
 function cover(ext) {

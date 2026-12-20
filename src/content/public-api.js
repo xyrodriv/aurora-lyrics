@@ -1350,8 +1350,6 @@
     // a key an add-on persists this way must still exist there (it can be marked
     // dev:true to keep it out of the visible settings list).
     saveExtensionSettings: (id, values) => cmd("saveExtensionSettings", [id, values]),
-    openMarketplace: () => cmd("openMarketplace"),
-    closeMarketplace: () => cmd("closeMarketplace"),
     install: (id) => cmd("install", [id]),
     setExtensionEnabled: (id, on) => cmd("setExtensionEnabled", [id, on]),
     getRegistry: () => cmd("getRegistry"),
