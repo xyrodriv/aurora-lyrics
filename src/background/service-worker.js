@@ -18,10 +18,7 @@
 
 // Both hosts while old content scripts drain: the new API domain and the
 // workers.dev address that installed builds still call.
-const REPORT_HOSTS = new Set([
-  "api.aurora-lyrics.com",
-  "aurora-community-api.mitsyonsp.workers.dev",
-]);
+const REPORT_HOSTS = new Set(["api.aurora-lyrics.com", "aurora-community-api.mitsyonsp.workers.dev"]);
 const REPORT_PATH = "/v1/reports";
 const REPORT_BODY_MAX = 8 * 1024;
 
@@ -69,5 +66,140 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     .catch(() => sendResponse({ ok: false, status: 0 }));
 
   // Keep the message channel open for the async response.
+  return true;
+});
+
+// Only Chrome can mark a package as ready. Remote release notes have no
+// authority over installation. Keep the ready state across worker suspension.
+const READY = "aurora_store_update";
+const REFRESH = "aurora_update_refresh";
+const INSTALLED = "aurora_update_installed";
+const currentVersion = chrome.runtime.getManifest().version;
+const musicOrigin = "https://music.youtube.com";
+const local = chrome.storage.local;
+
+function updateBadge(ready) {
+  if (!chrome.action?.setBadgeText) return;
+  chrome.action.setBadgeBackgroundColor({ color: "#e01040" });
+  chrome.action.setBadgeText({ text: ready ? "•" : "" });
+}
+chrome.runtime.onUpdateAvailable?.addListener(async ({ version }) => {
+  if (!version || version === currentVersion) return;
+  const previous = (await local.get(READY))[READY];
+  if (previous?.version !== version || previous.from !== currentVersion) {
+    await local.set({ [READY]: { from: currentVersion, version } });
+  }
+  updateBadge(true);
+});
+
+// runtime.reload tears down the old worker. Only the newly installed build
+// can consume this short-lived, user-initiated refresh request.
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+  const ticket = (await local.get(REFRESH))[REFRESH];
+  await local.remove([READY, REFRESH, "ytmod_update_state", INSTALLED]);
+  updateBadge(false);
+  if (reason !== "update" || !previousVersion || previousVersion === currentVersion) return;
+  await local.set({ [INSTALLED]: currentVersion });
+  if (
+    !ticket ||
+    ticket.version !== currentVersion ||
+    ticket.from !== previousVersion ||
+    Date.now() - ticket.created > 30000 ||
+    !Number.isInteger(ticket.tabId)
+  )
+    return;
+  try {
+    const tab = await chrome.tabs.get(ticket.tabId);
+    if (!tab.url || new URL(tab.url).origin !== musicOrigin || tab.url !== ticket.url || tab.pendingUrl)
+      return;
+    if (ticket.playback && chrome.storage.session) {
+      await chrome.storage.session.set({
+        auroraResume: { ...ticket.playback, tabId: tab.id, created: Date.now() },
+      });
+    }
+    await chrome.tabs.reload(tab.id);
+  } catch {
+    /* The listener may have closed the tab. */
+  }
+});
+
+// A manual check is only initiated from extension UI. Both pages share one
+// in-flight request. onUpdateAvailable alone marks a package as installable.
+let checking;
+async function checkStore() {
+  if (!chrome.runtime.requestUpdateCheck) return { status: "unsupported" };
+  if ((await chrome.management?.getSelf?.())?.installType === "development") return { status: "development" };
+  const ready = (await local.get(READY))[READY];
+  if (ready?.from === currentVersion) return { status: "update_available" };
+  return chrome.runtime.requestUpdateCheck();
+}
+
+let applying = false;
+async function handleUpdate(message, sender) {
+  const music = sender.frameId === 0 && sender.tab && new URL(sender.url).origin === musicOrigin;
+  const popup =
+    sender.url?.split("#")[0] === chrome.runtime.getURL("src/popup/popup.html") ||
+    sender.url?.split("#")[0] === chrome.runtime.getURL("src/popup/marketplace.html");
+  if (sender.id !== chrome.runtime.id || (!music && !popup)) return false;
+  if (message.action === "check" && popup) {
+    if (!checking)
+      checking = checkStore().finally(() => {
+        checking = null;
+      });
+    return checking;
+  }
+  if (message.action === "resume") {
+    if (!music || !chrome.storage.session) return null;
+    const { auroraResume } = await chrome.storage.session.get("auroraResume");
+    if (auroraResume?.tabId !== sender.tab.id) return null;
+    await chrome.storage.session.remove("auroraResume");
+    return Date.now() - auroraResume.created < 30000 ? auroraResume : null;
+  }
+  const ready = (await local.get(READY))[READY];
+  if (!ready || ready.from !== currentVersion || ready.version !== message.version || applying) return false;
+  if (message.action === "later") {
+    await local.set({ [READY]: { ...ready, dismissed: true } });
+    return true;
+  }
+  if (message.action !== "apply") return false;
+  applying = true;
+  try {
+    if (music) {
+      const tab = await chrome.tabs.get(sender.tab.id);
+      if (!tab.url || new URL(tab.url).origin !== musicOrigin || tab.pendingUrl) return false;
+      const url = new URL(tab.url);
+      const videoId = url.searchParams.get("v");
+      const playback =
+        url.pathname === "/watch" &&
+        videoId &&
+        videoId === message.videoId &&
+        Number.isFinite(message.time) &&
+        message.time >= 0
+          ? { videoId, time: message.time, paused: !!message.paused }
+          : null;
+      await local.set({
+        [REFRESH]: {
+          from: currentVersion,
+          version: ready.version,
+          tabId: tab.id,
+          url: tab.url,
+          created: Date.now(),
+          playback,
+        },
+      });
+    } else await local.remove(REFRESH);
+    return true;
+  } finally {
+    applying = false;
+  }
+}
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type !== "aurora-store-update") return false;
+  handleUpdate(message, sender)
+    .then((result) => {
+      reply(result);
+      if (message.action === "apply" && result === true) chrome.runtime.reload();
+    })
+    .catch(() => reply(false));
   return true;
 });

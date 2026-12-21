@@ -1061,6 +1061,7 @@ function render(scroll = true) {
     return;
   }
   $("#back").hidden = !ext;
+  $(".update-check").hidden = id !== "updates";
   $("h1").textContent = ext ? labels[previous] || "Add-ons" : labels[id];
   document.title = (ext?.name || labels[id]) + " · Aurora Lyrics";
   for (const link of document.querySelectorAll(".topbar nav a")) {

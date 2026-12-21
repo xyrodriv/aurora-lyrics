@@ -59,6 +59,7 @@
       "js": [
         "src/content/addons-catalog.js",
         "src/content/content.js",
+        "src/content/update-notice.js",
         "src/content/maker-identity.js"
       ],
       "css": [

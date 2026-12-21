@@ -911,7 +911,7 @@ a.btn, a.name { text-decoration: none; }
 .toolbar .embed-toggle {border-top:1px solid var(--line-strong);padding:13px 5px 2px 2px;gap:8px;font-size:13px;letter-spacing:0;color:var(--muted)}
 .embed-toggle span {margin-right:auto}
 .toolbar .mk {height:392px}
-.toolbar .wn-scroll {max-height:402px}
+.toolbar .wn-scroll {max-height:374px}
 .toolbar :focus-visible {outline:2px solid #ffa7bf;outline-offset:-2px}
 @media(prefers-reduced-motion:no-preference){
   .sleeve,.sleeve i,.launch svg,.quick-link svg {transition:transform .45s var(--ease)}
@@ -1391,3 +1391,38 @@ body:not(.market) button.choice{font-size:12px;padding:6px 9px}
 .release-intro {flex:none}
 .toolbar .wn-date {margin-left:0}
 .toolbar .fact dt {color:#bbb9c5}
+
+.toolbar .ver:has(+ .store-update) {display:none}
+.toolbar .store-update {margin-right:auto;background:#ff346421;color:#ff93ad;cursor:pointer;font:750 12px Satoshi,sans-serif;border:0;padding:6px 10px;border-radius:16px}
+.toolbar .store-update:hover {background:#ff34643d}
+.toolbar:has(#aurora-update-notice) {min-height:390px}
+
+/* Manual update control shared with the full Add-ons page. */
+.update-check {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font:600 12px/1.3 Satoshi,sans-serif;color:var(--muted);
+}
+.update-check[hidden] {display:none}
+.update-check button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font:750 12px/1.2 Satoshi,sans-serif;white-space:nowrap;cursor:pointer;
+  border:0;border-radius:22px;background:#ffffff10;color:white;padding:9px 13px;
+  transition:background-color .2s,color .2s;
+}
+.update-check button:hover {background:#ffffff20}
+.update-check.ready button {background:#ff507629;color:#ffadc1}
+.update-check.ready button:hover {background:#ff507649}
+.update-check button:disabled {cursor:wait}
+.update-check svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.update-check.ready button:not(:disabled) svg {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .update-check button:disabled svg {animation:aurora-check-spin .8s linear infinite}
+}
+@keyframes aurora-check-spin {to {transform:rotate(360deg)}}
+.toolbar .update-check {min-height:48px;border-top:1px solid var(--line-strong);padding:9px 1px 0}
+.market .update-check {margin-left:auto;gap:16px;font-size:14px}
+.market .update-check button {font-size:14px;padding:11px 17px}
+@media(max-width:680px) {
+  .market .update-check {width:100%;font-size:12px}
+  .market .update-check button {font-size:12px;padding:10px 12px}
+}
