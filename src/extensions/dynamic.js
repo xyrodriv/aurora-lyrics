@@ -942,12 +942,25 @@
     return true;
   }
 
-  function artistBackdrop() {
-    if (!document.documentElement.classList.contains("ym-theme-artistColors")) return "";
-    const page = document.querySelector("ytmusic-browse-response[data-aurora-artist]");
-    if (!page || page.dataset.auroraArtist !== location.pathname ||
-        page.closest("ytmusic-app-layout[player-page-open]")) return "";
-    const image = page.querySelector("ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer img");
+  function browseBackdrop() {
+    let image;
+    const route = location.pathname + location.search;
+    const album = document.querySelector("ytmusic-browse-response[data-aurora-album]");
+    const playlist = document.documentElement.classList.contains("ym-theme-playlistColors")
+      ? document.querySelector("ytmusic-browse-response[data-aurora-playlist]")
+      : null;
+    const collection = album?.dataset.auroraAlbum === route ? album
+      : playlist?.dataset.auroraPlaylist === route ? playlist : null;
+    if (collection) {
+      if (collection.closest("ytmusic-app-layout[player-page-open]")) return "";
+      image = collection.querySelector("#primary ytmusic-responsive-header-renderer > .thumbnail img");
+    } else {
+      if (!document.documentElement.classList.contains("ym-theme-artistColors")) return "";
+      const page = document.querySelector("ytmusic-browse-response[data-aurora-artist]");
+      if (!page || page.dataset.auroraArtist !== location.pathname ||
+          page.closest("ytmusic-app-layout[player-page-open]")) return "";
+      image = page.querySelector("ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer img");
+    }
     const url = image?.currentSrc || image?.src || "";
     return /^https:\/\/[\w.-]+\.(?:googleusercontent\.com|ggpht\.com|ytimg\.com)\//i.test(url) ? url : "";
   }
@@ -1362,7 +1375,7 @@
     // an MV it quietly replaced the uploaded image with the video. updateKawarp
     // Background() already refused the video, but this second path did not.
     const usingCustom = customBgState === "ready" && !!customBgUrl;
-    const v = (usingCustom || artistBackdrop() || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
+    const v = (usingCustom || browseBackdrop() || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
       ? null
       : findPlayingVideo();
     if (v) {
@@ -1508,8 +1521,8 @@
     } else {
       removeCustomImg();
     }
-    const banner = artistBackdrop();
-    const artworkUrl = banner || track?.artworkUrl || "";
+    const browseArt = browseBackdrop();
+    const artworkUrl = browseArt || track?.artworkUrl || "";
     requestedKawarpArtworkUrl = artworkUrl;
     const requestId = ++kawarpRequestSeq;
     if (pageBgHost && !pageBgHost.isConnected) mountPageBackground();
@@ -1545,7 +1558,7 @@
       // Artwork add-on has a loop running, that IS what is on screen behind the
       // cover card, so the backdrop should follow it. Falls through to the live
       // video, then to the still cover.
-      const mayFollowVideo = !banner && !usingCustom && !currentSettings.kawarpCoverArtOnly &&
+      const mayFollowVideo = !browseArt && !usingCustom && !currentSettings.kawarpCoverArtOnly &&
         !editorOwnsBackdrop() && videoSamplingAllowed();
       const playingVideo = mayFollowVideo ? findAnimatedArtworkVideo() || findPlayingVideo() : null;
       if (playingVideo) {
@@ -1695,7 +1708,7 @@
       }
       const track = getCurrentTrack();
       updateArtworkAccent(track);
-      const artworkUrl = artistBackdrop() || track?.artworkUrl || "";
+      const artworkUrl = browseBackdrop() || track?.artworkUrl || "";
       // Skip artwork swaps while suspended: the hidden page Kawarp should do no
       // work at all while the fullscreen one is on screen.
       if (!kawarpSuspended && (returningFromEditor || artworkUrl !== requestedKawarpArtworkUrl)) {

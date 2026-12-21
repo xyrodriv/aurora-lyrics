@@ -211,7 +211,7 @@ function groupFor(ext) {
 }
 function cardMeta(ext) {
   if (ext.builtin) return "Default theme";
-  return { Extensions: "Extension", Snippets: "Snippet", Themes: "Theme" }[ext.category] || ext.category;
+  return { Extensions: "Extension", Snippets: "Snippet", Themes: "Theme", "Theme Snippets": "Theme Snippet" }[ext.category] || ext.category;
 }
 function setupSummary() {
   const added = catalogCards.filter((ext) => installed(ext) && ext.id !== APPLE_THEME_ID);
@@ -227,7 +227,7 @@ function setupSummary() {
 function toolbar() {
   return (
     '<div class="filters">' +
-    ["All", "Themes", "Extensions", "Snippets"]
+    ["All", "Themes", "Theme Snippets", "Extensions", "Snippets"]
       .map(
         (name) =>
           '<button data-filter="' +
@@ -267,6 +267,8 @@ function collection() {
     APPLE_THEME_ID,
     "ytmod-winter",
     "ytmod-artist-profiles",
+    "ytmod-playlists",
+    "ytmod-albums",
     "ytmod-animated-art",
     "ytmod-smooth-motion",
   ];
@@ -469,6 +471,7 @@ const settingsLayout = {
     "Cold Lyrics": ["coldLyrics", "coldLyricsAllSongs"],
   },
   "ytmod-next-up": { "Queue preview": ["showArt"] },
+  "ytmod-playlists": { Background: ["playlistColors"] },
   "ytmod-artist-profiles": { Banner: ["artistParallax", "artistDim", "artistColors"] },
   "snippet-npv-panel": { "Panel appearance": ["kawarp"] },
   "snippet-arrow-seek": { "Keyboard seeking": ["step"] },
@@ -681,6 +684,7 @@ function diagnostics() {
       .map(
         ([title, rows]) =>
           "<section><h3>" +
+          icon(({ Playback: "play", Lyrics: "music", Extension: "settings" })[title]) +
           title +
           "</h3><dl>" +
           Object.entries(rows)

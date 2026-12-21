@@ -725,19 +725,20 @@
       .catch((err) => console.warn("[YTMod] theme stylesheet failed to load:", url, err));
     return style;
   }
-  /* Only ONE CSS theme may be live at a time: two stylesheets fighting over the
-     same player chrome is not a look, it is a bug. Enabling a theme switches off
-     any other enabled theme, and the REGISTRY is written before anything is
-     applied — otherwise the boot loop would re-apply both after a reload. */
+  // Only full CSS themes compete for the player chrome. Page-specific
+  // snippets can coexist with each other and the selected theme.
+  function exclusiveTheme(ext) {
+    return ext?.cssUrl && ext.category !== "Theme Snippets";
+  }
   async function makeThemeExclusive(id) {
     const ext = findAvail(id);
-    if (!ext || !ext.cssUrl) return;
+    if (!exclusiveTheme(ext)) return;
     const reg = await getReg();
     let changed = false;
     for (const otherId of Object.keys(reg)) {
       if (otherId === id) continue;
       const other = findAvail(otherId);
-      if (!other || !other.cssUrl || !reg[otherId].enabled) continue;
+      if (!exclusiveTheme(other) || !reg[otherId].enabled) continue;
       reg[otherId].enabled = false;
       applyExtension(otherId, false);
       changed = true;
@@ -750,17 +751,17 @@
      ship its own options without touching this code. */
   const THEME_CLASS_PREFIX = "ym-theme-";
   function applyThemeOptions(ext, values) {
-    if (!ext || !ext.cssUrl) return;
+    if (!ext?.cssUrl || !applied[ext.id + "_css"]) return;
     const root = document.documentElement;
     for (const setting of ext.settings || []) {
       if (setting.type !== "toggle" || !setting.key) continue;
       root.classList.toggle(THEME_CLASS_PREFIX + setting.key, !!(values && values[setting.key]));
     }
   }
-  function clearThemeOptions() {
-    const root = document.documentElement;
-    for (const name of Array.from(root.classList)) {
-      if (name.indexOf(THEME_CLASS_PREFIX) === 0) root.classList.remove(name);
+  function clearThemeOptions(ext) {
+    for (const setting of ext.settings || []) {
+      if (setting.type === "toggle" && setting.key)
+        document.documentElement.classList.remove(THEME_CLASS_PREFIX + setting.key);
     }
   }
   /* ---- add-on asset trust boundary ------------------------------------------
@@ -822,7 +823,7 @@
         window.postMessage({ type: "ytmod-ext", id, action: "enable" }, "*");
       }
     } else {
-      if (ext.cssUrl) clearThemeOptions();
+      if (ext.cssUrl) clearThemeOptions(ext);
       if (applied[id + "_css"]) { try { applied[id + "_css"].remove(); } catch (e) {} delete applied[id + "_css"]; }
       // Post even if this content-script lifecycle did not create the node: an
       // old page-world instance can survive a reload and still owns its listener.

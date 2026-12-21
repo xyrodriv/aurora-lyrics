@@ -64,6 +64,7 @@ try {
 /* ---- rendering ---------------------------------------------------------- */
 function paintTrack(track) {
   const hasTrack = !!(track && track.title);
+  $("diagnosticHint").hidden = true;
   ui.now.hidden = false;
   ui.title.textContent = hasTrack ? track.title : "Nothing playing";
   ui.artist.textContent = hasTrack ? (track.artist || "Unknown artist") : "Start a song to inspect its lyrics";
@@ -87,7 +88,7 @@ function rendererLabel(renderer) {
   if (renderer === "aurora") return "Aurora Lyrics";
   if (renderer === "amll") return "Apple Music style";
   if (renderer === "braccato") return "Better Lyrics";
-  return "Standard";
+  return renderer === "standard" ? "Spicy Lyrics" : renderer || "Standard";
 }
 
 function paintFacts(snap) {
@@ -218,6 +219,7 @@ if (!extensionContext) {
     }
 
     tabId = tab.id;
+    $("diagnosticHelp").textContent = "If the player details don’t appear, refresh YouTube Music and reopen this popup.";
     // The first page is What's new, but a reload can land on Add-ons; that list
     // only exists once the tab id does.
     if (activeTab === "addons") loadMarketplace();
@@ -273,6 +275,7 @@ function selectTab(name, focus) {
     const on = key === name;
     TABS[key].setAttribute("aria-selected", on ? "true" : "false");
     TABS[key].tabIndex = on ? 0 : -1;
+    PAGES[key].inert = !on;
     PAGES[key].classList.toggle("current", on);
     PAGES[key].setAttribute("aria-hidden", on ? "false" : "true");
   });
@@ -429,7 +432,10 @@ function paintWhatsNew(data) {
   const title = document.createElement("h2");
   title.className = "wn-title";
   title.textContent = release.title || "What's new";
-  ui.whatsNew.append(head, title);
+  const intro = document.createElement("div");
+  intro.className = "release-intro";
+  intro.append(head, title);
+  ui.whatsNew.append(intro);
 
   bulletList("New", release.features).forEach((n) => ui.whatsNew.appendChild(n));
   bulletList("Improvements", release.improvements).forEach((n) => ui.whatsNew.appendChild(n));
@@ -508,7 +514,7 @@ function loadWhatsNew() {
 }
 
 /* ---- compact marketplace ------------------------------------------------ */
-const MK_GROUPS = ["Extensions", "Themes", "Snippets"];
+const MK_GROUPS = ["Extensions", "Themes", "Theme Snippets", "Snippets"];
 // The embedded marketplace's category switch: both lists ride one 380ms reel,
 // the outgoing one leaving in the direction of travel and the incoming one
 // following it in from the opposite edge.
@@ -755,6 +761,7 @@ function mkCloseDetail() {
     head.setAttribute("aria-expanded", "false");
     head.classList.remove("is-open");
   });
+  ui.mkDetail.querySelector(".mini-loop video")?.pause();
   ui.mkDetailView.classList.remove("open");
   ui.mkDetailView.setAttribute("aria-hidden", "true");
   document.body.classList.remove("mk-detail-open");
@@ -775,7 +782,73 @@ if (ui.mkDetailView) {
   });
 }
 
+const quickIcons = {
+  "apple-music": "M3 7q4-5 9 0t9 0M3 12q4-5 9 0t9 0M3 17q4-5 9 0t9 0",
+  "ytmod-smooth-motion": "M2 16C12 16 10 8 20 8M15 3l5 5-5 5",
+  "ytmod-pip-lyrics": "M3 4h18v16H3ZM11 11h7v6h-7Z",
+  "ytmod-next-up": "M3 5h18M3 11h9M3 17h6M15 10l7 5-7 5Z",
+  "ytmod-song-notes": "M5 3h14v13l-5 5H5ZM14 21v-5h5M9 8h6M9 12h4",
+  "snippet-track-toast": "M3 5h18v14H3ZM7 10h10M7 14h6",
+  "snippet-centered-home": "M3 11l9-8 9 8M5 10v11h5v-7h4v7h5V10",
+  "snippet-npv-panel": "M3 4h18v16H3ZM14 4v16M17 8h1M17 12h1",
+  "snippet-lyric-preview": "M3 17h8m4 0h6M15 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0M5 6h14M8 10h8",
+  "snippet-arrow-seek": "M9 6l-6 6 6 6M15 6l6 6-6 6",
+  "snippet-gapless-playback": "M3 10v4M7 6v12M11 3v18M15 8v8M19 5v14M22 11v2",
+  "ytmod-spicy-lyrics": "M9 4a3 3 0 0 1 6 0v8a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v4M8 23h8",
+  "ytmod-animated-art": "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM10 8l6 4-6 4Z",
+  "ytmod-winter": "M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3",
+  "ytmod-playlists": "M3 5h17M3 10h10M3 15h6M17 19v-8l5-1M17 19a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0",
+  "ytmod-albums": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  "ytmod-artist-profiles": "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+  "ytmod-sleep-timer": "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z",
+};
+
+// Use clean backdrops behind the miniature controls, never a second copy of the UI.
+const demoBackdrops = {
+  "apple-music": "swirl", "ytmod-artist-profiles": "art", "ytmod-playlists": "kawarp",
+  "ytmod-albums": "flow", "ytmod-winter": "winter", "ytmod-spicy-lyrics": "kw-waveform",
+  "ytmod-smooth-motion": "kw-npv", "ytmod-animated-art": "matchlight", "ytmod-sleep-timer": "kw-timer",
+  "ytmod-pip-lyrics": "kw-pip", "ytmod-next-up": "kw-queue", "ytmod-song-notes": "kw-paper",
+  "snippet-track-toast": "kw-toast", "snippet-centered-home": "kawarp", "snippet-npv-panel": "kw-npv",
+  "snippet-lyric-preview": "dawn", "snippet-arrow-seek": "kw-keys", "snippet-gapless-playback": "kw-waveform",
+};
+
+function addonIcon(ext) {
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(icon.namespaceURI, "path");
+  path.setAttribute("d", quickIcons[ext.id] || "M3 8h7m4 0h7M3 16h3m4 0h11M14 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 16a2 2 0 1 1-4 0 2 2 0 1 1 4 0");
+  icon.append(path);
+  return icon;
+}
+
+function renderQuickControls() {
+  const list = $("quick");
+  const items = MK_AVAILABLE.filter(ext => !mkBuiltin(ext) && mkInstalled(ext));
+  const scroll = list.scrollTop;
+  const focused = document.activeElement;
+  const activeId = focused.closest("#quick [data-id]")?.dataset.id;
+  $("summary").textContent = items.length + " installed · " + items.filter(mkEnabled).length + " enabled";
+  list.replaceChildren();
+  if (!items.length) list.textContent = "Add controls from the add-ons page.";
+  for (const ext of items) {
+    const row = document.createElement("div");
+    row.dataset.id = ext.id;
+    const main = mkButton(ext.name, () => mkOpenDetail(ext.id));
+    main.className = "quick-link";
+    main.prepend(addonIcon(ext));
+    const toggle = mkSwitch(ext);
+    row.append(main, toggle);
+    list.append(row);
+    if (activeId === ext.id) (focused.matches(".switch") ? toggle : main).focus({ preventScroll: true });
+  }
+  list.scrollTop = scroll;
+  requestAnimationFrame(resizePages);
+}
+
 function mkRenderRows() {
+  renderQuickControls();
   if (!ui.mkRows) return;
   ui.mkRows.replaceChildren();
   const items = mkVisibleItems();
@@ -814,7 +887,7 @@ function mkRenderRows() {
     const line = document.createElement("div");
     line.className = "mk-line";
     line.textContent = mkShortLine(ext);
-    main.append(name, line);
+    main.append(addonIcon(ext), name, line);
 
     const tail = document.createElement("div");
     tail.className = "mk-tail";
@@ -938,12 +1011,27 @@ function mkRenderDetail() {
   const title = document.createElement("h2");
   title.className = "mk-dt-title";
   title.textContent = ext.name;
-  ui.mkDetail.append(title);
+  const intro = document.createElement("div");
+  intro.className = "detail-intro";
+  intro.style.setProperty("--banner", "url(art/" + (demoBackdrops[ext.id] || "art") + ".webp)");
+  ui.mkDetail.append(intro);
 
   const meta = document.createElement("p");
   meta.className = "mk-dt-meta";
-  meta.textContent = [ext.author !== "Aurora Lyrics" && ext.author, ext.category].filter(Boolean).join(" · ");
-  ui.mkDetail.append(meta);
+  meta.textContent = [ext.author !== "Aurora Lyrics" && ext.author, ext.category.replace(/s$/, "")].filter(Boolean).join(" · ");
+  meta.prepend(addonIcon(ext));
+  intro.append(meta, title);
+  const demo = $("bannerDemos").content.querySelector('[data-demo="' + CSS.escape(ext.id) + '"]');
+  if (demo) {
+    const preview = demo.cloneNode(true);
+    preview.setAttribute("aria-hidden", "true");
+    intro.append(preview);
+    const loop = preview.querySelector("video");
+    if (loop && !mkPrefersReducedMotion()) {
+      loop.muted = true;
+      loop.autoplay = true;
+    }
+  }
 
   const actions = document.createElement("div");
   actions.className = "mk-actions";

@@ -5,6 +5,8 @@ const visuals = {
     "lyrics",
     "Follow every word as it’s sung, in the lyrics tab or full screen.",
   ],
+  "ytmod-albums": ["sun", "disc", "See the full track list under artwork from the album."],
+  "ytmod-playlists": ["kawarp", "playlist", "Bring playlist artwork and tracks together."],
   "ytmod-winter": ["winter", "", "Let snow drift across YouTube Music."],
   "ytmod-dynamic": ["kawarp", "waves", "Turn album art into a moving backdrop that responds to the music."],
   "apple-music": ["kawarp", "waves", "Customize your player, lyrics layout and Kawarp background."],
@@ -17,6 +19,7 @@ const visuals = {
   "snippet-track-toast": ["art", "toast", "See a notification when the track changes."],
   "snippet-centered-home": ["winter", "center", "Center your YouTube Music home feed."],
   "snippet-npv-panel": ["kawarp", "npv", "Keep the current track beside your library."],
+  "snippet-lyric-preview": ["dawn", "seek", "Find a lyric on the progress bar."],
   "snippet-arrow-seek": ["flow", "keys", "Seek with the left and right arrow keys."],
   "snippet-gapless-playback": ["art", "waveform", "Keep the music going between tracks."],
 };
@@ -81,6 +84,9 @@ function cover(ext) {
   const art = {
     record: '<i class="vinyl"></i><i class="sleeve"></i>',
     albums: '<i class="album"></i><i class="album"></i><i class="album"></i>',
+    disc: '<div class="playlist-demo album-demo"><b></b><span><small>Album</small>Daylight</span><i></i><i></i></div>',
+    playlist: '<div class="playlist-demo"><b></b><span><small>Playlist</small>After hours</span><i></i><i></i></div>',
+    seek: '<div class="seek-demo"><b>We come alive <small>1:24</small></b><i></i></div>',
     keys: "<kbd>←</kbd><kbd>→</kbd>",
     paper: '<div class="paper"><b>Song notes</b><i></i><i></i><i></i>' + icon("music") + "</div>",
     timer: '<img alt="" src="art/timer.webp">',

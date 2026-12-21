@@ -1947,3 +1947,49 @@ html.ym-winter-page-bg-active ytmusic-player-page #side-panel:has(> ytmusic-tab-
   .ym-sl-fs-overlay > .ym-winter-frame,
   .ym-winter-bank, .ym-winter-corners { animation: none; transition: none; }
 }
+
+/* Seek preview floats outside the clipped player bar and never captures a seek. */
+.ym-seek-preview {
+  position: fixed;
+  z-index: 2147483647;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: max-content;
+  max-width: min(390px, calc(100vw - 40px));
+  box-sizing: border-box;
+  padding: 11px 15px;
+  border-radius: 14px;
+  background: rgba(18, 18, 23, .96);
+  box-shadow: 0 6px 24px #0004, inset 0 0 0 1px #ffffff14;
+  color: white;
+  font: 700 15px/1.32 Satoshi, sans-serif;
+  text-align: left;
+  opacity: 0;
+  transform: translate(-50%, -100%) translateY(5px) scale(.97);
+  transform-origin: bottom;
+  transition: opacity .14s, transform .18s ease-out;
+}
+.ym-seek-preview.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -100%);
+}
+.ym-seek-preview span:first-child {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ym-seek-preview span:last-child {
+  font: 650 13px Satoshi, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #ff99af;
+}
+body:has(.ym-seek-preview.is-visible) :is(ytmusic-player-bar #hover-time-info, .ym-sl-fs-scrub-tip:not(.ym-sl-fs-volume-tip)) {
+  visibility: hidden !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ym-seek-preview { transition: none; }
+}
