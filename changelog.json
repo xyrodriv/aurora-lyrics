@@ -1,6 +1,33 @@
 {
   "releases": [
     {
+      "version": "1.13.0",
+      "date": "2026-12-21",
+      "title": "A new look for YouTube Music",
+      "features": [
+        "**Theme Snippets**\nCustomize individual parts of YouTube Music without changing your entire theme. Mix and match different layouts to make YouTube Music your own.",
+        "**Artist Profiles**\nRedesigned artist pages with larger banners, smooth parallax scrolling, dynamic backgrounds and a cleaner layout.",
+        "**Playlist & Album Pages**\nA fresh layout featuring larger artwork, full-width track lists and Kawarp backgrounds that match the playlist or album you're browsing.",
+        "**Seek Bar Lyrics**\nHover over the progress bar to preview lyrics at any point in a song. Available in both YouTube Music and fullscreen.",
+        "**Update notifications**\nGet notified when a new update is ready, preview the changelog and update directly from YouTube Music. You can also manually check for updates from the extension popup and Add-ons page."
+      ],
+      "improvements": [
+        "Redesigned the extension popup with quick controls, individual add-on previews and smoother animations.",
+        "Refreshed the Add-ons page, What's New and Diagnostics.",
+        "Combined Apple Music Style and Kawarp into a single customizable theme called **Aurora**.",
+        "Moved Aurora Flow into Snippets.",
+        "Improved Winter with more natural snowfall, realistic wind, frost around artwork and snow accumulation.",
+        "Added smooth transitions when adjusting snowfall intensity or switching Winter on and off.",
+        "Removed the old in-page Add-ons panel in favor of the extension popup and dedicated Add-ons page."
+      ],
+      "fixes": [
+        "Fixed Winter effects extending beyond cover artwork in fullscreen.",
+        "Fixed snow accumulation appearing during Stage Mode music videos.",
+        "Fixed artist banners shifting when opening the YouTube Music sidebar.",
+        "Fixed several layout and animation issues throughout the extension."
+      ]
+    },
+    {
       "version": "1.12.0",
       "date": "2026-12-17",
       "title": "New renderer & a fresh look",
