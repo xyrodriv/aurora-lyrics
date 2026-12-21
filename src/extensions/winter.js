@@ -54,6 +54,7 @@
   let pageHostFrame = 0;
   let pageCanvas = null;
   let pageSnow = null;
+  let snowFade = null;
   let fullscreenLyrics = null;
   let lyricsFrostFrame = 0;
   let lyricsFrostResize = null;
@@ -100,17 +101,62 @@
     return sprite;
   }
 
+  // Bake the soft edges and ice crystals once, never blur the whole canvas.
+  function snowSprite(core, crystal = 0) {
+    const sprite = document.createElement("canvas");
+    const size = crystal ? 48 : 24;
+    sprite.width = sprite.height = size;
+    const ctx = sprite.getContext("2d");
+    ctx.translate(size / 2, size / 2);
+    ctx.scale(size / 48, size / 48);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 24);
+    glow.addColorStop(0, "#fff");
+    glow.addColorStop(core, "rgba(250,253,255,.96)");
+    glow.addColorStop(core + .14, crystal ? "rgba(211,235,255,.16)" : "rgba(229,244,255,.52)");
+    glow.addColorStop(.8, "rgba(193,224,255,.08)");
+    glow.addColorStop(1, "rgba(193,224,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(-24, -24, 48, 48);
+    if (crystal) {
+      // Keep clear space between the arms even at small display sizes.
+      ctx.lineWidth = crystal === 1 ? 2.9 : 2.5;
+      ctx.lineCap = ctx.lineJoin = "round";
+      ctx.strokeStyle = "#f6fcff";
+      ctx.beginPath();
+      for (let arm = 0; arm < 6; arm++) {
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -21);
+        ctx.moveTo(-5, -17);
+        ctx.lineTo(0, -12);
+        ctx.lineTo(5, -17);
+        if (crystal === 2) {
+          ctx.moveTo(0, -9);
+          ctx.lineTo(4.5, -7.8);
+          ctx.lineTo(7.8, -4.5);
+        }
+        ctx.rotate(Math.PI / 3);
+      }
+      ctx.stroke();
+    }
+    return sprite;
+  }
+
   class Snowfall {
     constructor(canvas, baseCount) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       this.baseCount = baseCount;
-      this.densityScale = 1;
+      this.mode = settings.performanceMode;
+      this.sprites = [snowSprite(0.42), snowSprite(0.29), snowSprite(0.05), snowSprite(0.08, 1), snowSprite(0.08, 2)];
+      this.time = 0;
+      this.air = settings.wind;
+      this.nextDraw = 0;
       this.intensity = settings.intensity;
       this.wind = settings.wind;
       this.enabled = false;
       this.still = reduceMotion;
       this.flakes = [];
+      this.targetCount = 0;
       this.frame = 0;
       this.last = 0;
       this.w = 0;
@@ -119,6 +165,8 @@
       this.frostSprite = null;
       this.resize = this.resize.bind(this);
       this.tick = this.tick.bind(this);
+      this.visibility = () => document.hidden ? this.stop() : this.start();
+      document.addEventListener("visibilitychange", this.visibility);
       this.observer = null;
       window.addEventListener("resize", this.resize, { passive: true });
       if ("ResizeObserver" in window) {
@@ -132,39 +180,76 @@
       if (!this.ctx) return;
       const rect = this.canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cap = this.mode === "low" ? 1 : this.mode === "ultra" ? 2 : 1.5;
+      const dpr = Math.min(window.devicePixelRatio || 1, cap);
+      const width = Math.round(rect.width * dpr);
+      const height = Math.round(rect.height * dpr);
+      if (this.w === rect.width && this.h === rect.height &&
+          this.canvas.width === width && this.canvas.height === height) return;
+      // Preserve the field as the player switches between page and fullscreen.
+      for (const f of this.flakes) {
+        f.x *= rect.width / this.w;
+        f.y *= rect.height / this.h;
+      }
       this.w = rect.width;
       this.h = rect.height;
-      this.canvas.width = Math.round(rect.width * dpr);
-      this.canvas.height = Math.round(rect.height * dpr);
+      this.canvas.width = width;
+      this.canvas.height = height;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this.build();
       if (this.enabled) this.draw();
     }
 
-    flake(anywhere) {
-      const width = this.w || 1;
-      const height = this.h || 1;
+    flake() {
+      const depth = Math.random();
+      const near = depth > 0.91;
+      const crystal = !near && depth > 0.56 && Math.random() < 0.17;
+      const radius = 1.35 + depth * 2.9 + Math.random() * 1.1;
       return {
-        x: Math.random() * width,
-        y: anywhere ? Math.random() * height : -8,
-        r: 1.0 + Math.random() * 2.45,
-        speed: 10 + Math.random() * 30,
-        drift: (Math.random() - 0.5) * 14,
-        alpha: 0.28 + Math.random() * 0.58,
+        x: Math.random() * this.w,
+        y: Math.random() * this.h,
+        r: near ? radius * 2.25 : crystal ? radius * 2.05 : radius,
+        spin: crystal ? (Math.random() - 0.5) * 0.84 : 0,
+        sprite: this.sprites[near ? 2 : crystal ? (Math.random() < 0.5 ? 3 : 4) : depth < 0.68 ? 0 : 1],
+        speed: (17 + 50 * depth * depth) * (0.8 + Math.random() * 0.4),
+        parallax: 0.5 + depth * 0.95,
+        response: 1.8 + (1 - depth) * 2.2,
+        vx: this.air * 72,
+        vy: 0,
+        sway: 4 + Math.random() * 13,
+        flutter: 0.66 + Math.random() * 1.2,
+        alpha: near ? 0.22 + Math.random() * 0.2 : 0.35 + depth * 0.42 + Math.random() * 0.2,
+        fade: 1,
+        fadeRate: 1.55 + Math.random() * 0.65,
         phase: Math.random() * Math.PI * 2,
-        kind: Math.random() < 0.16 ? "flake" : "dot",
       };
     }
 
     build() {
-      const count = Math.round(this.baseCount * this.densityScale * (this.intensity * 1.5));
-      this.flakes = Array.from({ length: Math.max(0, count) }, () => this.flake(true));
+      if (!this.w || !this.h) return;
+      const scale = this.mode === "low" ? 0.55 : 1;
+      const count = Math.round(this.baseCount * scale * this.intensity * 1.5);
+      this.targetCount = count;
+      const immediate = !this.enabled || this.still || document.hidden;
+      // Keep departing flakes available for a reversal while dragging.
+      while (this.flakes.length < count) {
+        const flake = this.flake();
+        if (!immediate) flake.fade = 0;
+        this.flakes.push(flake);
+      }
+      if (immediate) {
+        this.flakes.length = count;
+        for (const flake of this.flakes) flake.fade = 1;
+      }
+      if (!this.flakes.length) this.stop();
+      else if (this.enabled) this.start();
     }
 
-    setDensityScale(value) {
-      if (this.densityScale === value) return;
-      this.densityScale = value;
+    setMode(mode) {
+      if (this.mode === mode) return;
+      this.mode = mode;
+      this.nextDraw = 0;
+      this.resize();
       this.build();
       if (this.enabled) this.draw();
     }
@@ -191,6 +276,7 @@
       this.still = still;
       if (still) {
         this.stop();
+        this.build();
         if (this.enabled) this.draw();
       } else if (this.enabled) {
         this.draw();
@@ -216,7 +302,8 @@
     }
 
     start() {
-      if (this.still || !this.enabled || this.frame) return;
+      if (this.still || !this.enabled || this.frame || document.hidden || !this.flakes.length) return;
+      this.nextDraw = 0;
       this.last = performance.now();
       this.frame = requestAnimationFrame(this.tick);
     }
@@ -231,26 +318,57 @@
         this.frame = 0;
         return;
       }
-      const delta = Math.min((now - this.last) / 1000, 0.1);
-      this.last = now;
-      // this.wind is already 0…1; dividing it by 100 again made the old
-      // wind slider almost inert. Keep the fall speed and sideways push in
-      // real pixels per second so the slider has a visible range.
-      const gust = 0.72 + this.wind * 1.55;
-      const cross = this.wind * 120;
-      for (const flake of this.flakes) {
-        flake.y += flake.speed * gust * delta;
-        flake.x += (flake.drift + cross) * delta;
-        flake.phase += delta * 0.8;
-        if (flake.y > this.h + 5) {
-          flake.y = -5;
-          flake.x = Math.random() * this.w;
-        }
-        if (flake.x > this.w + 5) flake.x = -5;
-        if (flake.x < -5) flake.x = this.w + 5;
+      // Use elapsed time for physics. Carry the deadline forward so a 144 Hz
+      // display still averages 60 draws per second in Normal mode.
+      const interval = this.mode === "ultra" ? 0 : 1000 / (this.mode === "low" ? 30 : 60);
+      if (now + 0.5 < this.nextDraw) {
+        this.frame = requestAnimationFrame(this.tick);
+        return;
       }
+      this.nextDraw = (now >= this.nextDraw + interval ? now : this.nextDraw) + interval;
+      const dt = Math.min(Math.max(0, now - this.last) / 1000, 0.075);
+      this.last = now;
+      this.time += dt;
+      this.air += (this.wind - this.air) * (1 - Math.exp(-dt * 2.4));
+      const t = this.time;
+      const longitudeScale = 2 * Math.PI / this.w;
+      const breeze = 72 + 37 * Math.sin(t * 0.61) + 24 * Math.sin(t * 1.13 + 1.8);
+      const gust = 0.5 + 0.5 * Math.sin(t * 0.83 - 1.4);
+      let retained = this.targetCount;
+      for (let i = 0; i < this.flakes.length; i++) {
+        const f = this.flakes[i];
+        if (i >= this.targetCount) {
+          f.fade = Math.max(0, f.fade - dt * f.fadeRate);
+          if (!f.fade) continue;
+          retained = i + 1;
+        } else if (f.fade < 1) {
+          f.fade = Math.min(1, f.fade + dt * f.fadeRate);
+        }
+        // Periodic spatial waves carry gusts across the screen without a
+        // direction jump when a particle wraps around the horizontal edge.
+        const longitude = f.x * longitudeScale;
+        const front = Math.sin(longitude - t * 1.21 + f.y * 0.002);
+        const eddy = Math.cos(longitude * 2 - t * 1.85 - f.y * 0.007);
+        const wind = this.air * (breeze + (28 + 72 * gust) * front + 24 * eddy);
+        f.phase += dt * f.flutter;
+        const side = wind + f.sway * Math.sin(f.phase);
+        const lift = this.air * (17 * eddy - 26 * gust * front);
+        // Larger flakes lag behind the air, then coast as the gust subsides.
+        const drag = f.response * dt;
+        f.vx += (side - f.vx) * drag;
+        f.vy += (lift - f.vy) * drag;
+        f.x += f.vx * f.parallax * dt;
+        f.y += (f.speed + f.vy * f.parallax) * dt;
+        if (f.y > this.h + f.r) {
+          f.y = -f.r;
+          f.x = Math.random() * this.w;
+        }
+        if (f.x > this.w + f.r) f.x -= this.w + f.r * 2;
+        if (f.x < -f.r) f.x += this.w + f.r * 2;
+      }
+      if (retained < this.flakes.length) this.flakes.length = retained;
       this.draw();
-      this.frame = requestAnimationFrame(this.tick);
+      this.frame = retained ? requestAnimationFrame(this.tick) : 0;
     }
 
     draw() {
@@ -262,7 +380,11 @@
       const top = frost ? frost.top * this.h : 0;
       const bottom = frost ? frost.bottom * this.h : 0;
       for (const flake of this.flakes) {
-        let alpha = flake.alpha * (0.8 + Math.sin(flake.phase) * 0.2);
+        const turn = Math.cos(flake.phase * 1.3);
+        const fade = flake.fade;
+        if (!fade) continue;
+        const opacity = fade * fade * (3 - 2 * fade);
+        let alpha = flake.alpha * opacity * (0.87 + turn * 0.13);
         if (frost && flake.x > left && flake.x < right && flake.y > top && flake.y < bottom) {
           const x = Math.min(1, (flake.x - left) / LYRICS_FROST_EDGE, (right - flake.x) / LYRICS_FROST_EDGE);
           const y = Math.min(1, (flake.y - top) / LYRICS_FROST_EDGE, (bottom - flake.y) / LYRICS_FROST_EDGE);
@@ -274,29 +396,19 @@
           alpha *= 1 - softness;
           if (!alpha) continue;
         }
-        if (flake.kind === "flake") {
-          const radius = Math.max(2.1, flake.r * 1.65);
+        const rx = flake.r * (0.9 + turn * 0.1);
+        this.ctx.globalAlpha = alpha;
+        if (flake.spin) {
           this.ctx.save();
           this.ctx.translate(flake.x, flake.y);
-          this.ctx.rotate(flake.phase * 0.18);
-          this.ctx.strokeStyle = "rgba(236, 248, 255, " + (alpha * 0.8) + ")";
-          this.ctx.lineWidth = 0.7;
-          this.ctx.lineCap = "round";
-          for (let arm = 0; arm < 3; arm += 1) {
-            const angle = (arm * Math.PI) / 3;
-            this.ctx.beginPath();
-            this.ctx.moveTo(-Math.cos(angle) * radius, -Math.sin(angle) * radius);
-            this.ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
-            this.ctx.stroke();
-          }
+          this.ctx.rotate(flake.phase * flake.spin + turn * 0.22);
+          this.ctx.drawImage(flake.sprite, -rx, -flake.r, rx * 2, flake.r * 2);
           this.ctx.restore();
-          continue;
+        } else {
+          this.ctx.drawImage(flake.sprite, flake.x - rx, flake.y - flake.r, rx * 2, flake.r * 2);
         }
-        this.ctx.beginPath();
-        this.ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
-        this.ctx.fillStyle = "rgba(236, 248, 255, " + alpha + ")";
-        this.ctx.fill();
       }
+      this.ctx.globalAlpha = 1;
     }
 
     destroy() {
@@ -306,6 +418,7 @@
         this.observer.disconnect();
         this.observer = null;
       }
+      document.removeEventListener("visibilitychange", this.visibility);
       window.removeEventListener("resize", this.resize);
       this.enabled = false;
       this.flakes = [];
@@ -449,6 +562,7 @@
     if (!document.body) return null;
     if (!pageHost) {
       pageHost = document.createElement("div");
+      pageHost.style.opacity = "0";
       pageHost.className = "ym-winter-page-bg-host";
       pageHost.setAttribute("aria-hidden", "true");
       pageCanvas = document.createElement("canvas");
@@ -468,8 +582,35 @@
     addClass(document.body, "ym-winter-page-bg-active");
     pageSnow.setIntensity(settings.intensity);
     pageSnow.setWind(settings.wind);
-    pageSnow.setDensityScale(settings.performanceMode === "low" ? 0.55 : 1);
+    pageSnow.setMode(settings.performanceMode);
     pageSnow.setEnabled(true);
+    fadeSnow(true);
+  }
+
+  // Keep one moving field through either toggle. The inline opacity records
+  // the destination, while the animation supplies the live value on reversal.
+  function fadeSnow(show) {
+    const target = show ? "1" : "0";
+    if (pageHost && pageHost.style.opacity === target && (show || snowFade)) return;
+    const finish = () => {
+      snowFade = null;
+      if (show) return;
+      if (enabled) removePageSnow();
+      else teardown();
+    };
+    if (!pageHost) return finish();
+    const from = snowFade ? getComputedStyle(pageHost).opacity : pageHost.style.opacity;
+    if (snowFade) {
+      snowFade.onfinish = null;
+      snowFade.cancel();
+    }
+    pageHost.style.opacity = target;
+    if (document.hidden || reduceMotion || from === target) return finish();
+    snowFade = pageHost.animate([{ opacity: from }, { opacity: target }], {
+      duration: (show ? 680 : 480) * Math.sqrt(Math.abs(Number(target) - Number(from))),
+      easing: "cubic-bezier(.35, 0, .25, 1)",
+    });
+    snowFade.onfinish = finish;
   }
 
   function removePageSnow() {
@@ -498,7 +639,7 @@
   function syncPageSnow() {
     if (!enabled || !settingsReady) return;
     if (!settings.pageSnow) {
-      removePageSnow();
+      fadeSnow(false);
       return;
     }
     ensurePageSnow();
@@ -578,12 +719,19 @@
     }
     if (data.type !== "ytmod-ext") return;
     if (data.action === "disable") {
-      teardown();
+      enabled = false;
+      clearSettingsTimer();
+      syncColdLyrics();
+      fadeSnow(false);
       return;
     }
     if (data.action === "enable") {
+      if (!enabled) window.postMessage({ type: "ytmod-settings-request", id: EXT_ID }, "*");
       enabled = true;
-      if (settingsReady) syncPageSnow();
+      if (settingsReady) {
+        syncColdLyrics();
+        syncPageSnow();
+      }
       else waitForSettings();
     }
   }
