@@ -58,6 +58,8 @@ const AVAILABLE = [
       { key: "pageSnow", label: "Snow on the page", note: "Falls behind YouTube Music and in fullscreen, with a soft blur behind the lyrics so they stay readable.", type: "toggle", default: true },
       { key: "intensity", label: "Snowfall intensity", min: 0, max: 1, step: 0.01, default: 0.5, display: "percent" },
       { key: "wind", label: "Wind", min: 0, max: 1, step: 0.01, default: 0.2, display: "percent" },
+      { key: "accumulation", label: "Snow accumulation", note: "Let snow settle on the cover or video and blow loose in gusts.", type: "toggle", default: true, childOf: "pageSnow" },
+      { key: "frostCorners", label: "Frosted artwork", note: "Add delicate ice crystals to the corners of album covers.", type: "toggle", default: true, childOf: "pageSnow" },
       { type: "header", label: "Lyrics" },
       { key: "coldLyrics", label: "Cold Lyrics", note: "Gives the Spicy Lyrics renderer an icy blue glow. Applies to Christmas songs by default.", type: "toggle", default: true },
       { key: "coldLyricsAllSongs", label: "Show Cold Lyrics for all songs", type: "toggle", default: false, childOf: "coldLyrics" },

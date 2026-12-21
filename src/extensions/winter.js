@@ -20,6 +20,8 @@
   const EXT_ID = "ytmod-winter";
   const DEFAULTS = {
     pageSnow: true,
+    accumulation: true,
+    frostCorners: true,
     intensity: 0.5,
     wind: 0.2,
     coldLyrics: true,
@@ -27,7 +29,7 @@
     performanceMode: "balanced",
   };
   // Match the lyric pane blur and feather in styles.css.
-  const LYRICS_FROST_BLUR = 14;
+  const LYRICS_FROST_BLUR = 8;
   const LYRICS_FROST_EDGE = 56;
   const LYRICS_FROST_RADIUS = LYRICS_FROST_BLUR * 3;
   // content.js may spend up to two storage reads (loadPerformanceMode, then
@@ -74,6 +76,8 @@
   const normalize = (raw) => {
     const source = raw && typeof raw === "object" ? raw : {};
     return {
+      accumulation: boolValue(source.accumulation, DEFAULTS.accumulation),
+      frostCorners: boolValue(source.frostCorners, DEFAULTS.frostCorners),
       pageSnow: boolValue(source.pageSnow, DEFAULTS.pageSnow),
       intensity: unit(source.intensity, DEFAULTS.intensity),
       wind: unit(source.wind, DEFAULTS.wind),
@@ -335,6 +339,7 @@
       const breeze = 72 + 37 * Math.sin(t * 0.61) + 24 * Math.sin(t * 1.13 + 1.8);
       const gust = 0.5 + 0.5 * Math.sin(t * 0.83 - 1.4);
       let retained = this.targetCount;
+      loosenSnow(t, gust, this.air);
       for (let i = 0; i < this.flakes.length; i++) {
         const f = this.flakes[i];
         if (i >= this.targetCount) {
@@ -422,6 +427,181 @@
       window.removeEventListener("resize", this.resize);
       this.enabled = false;
       this.flakes = [];
+    }
+  }
+
+  // Render ice once at mount. The four corners sit inside the artwork, with the
+  // denser crystals along the edges and only fine needles toward the center.
+  function cornerIce(index) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "ym-winter-ice";
+    canvas.width = 600;
+    canvas.height = 440;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+    const fog = ctx.createRadialGradient(0, 0, 0, 0, 0, 218);
+    fog.addColorStop(0, "rgba(198,230,255,.38)");
+    fog.addColorStop(.36, "rgba(170,218,255,.11)");
+    fog.addColorStop(1, "rgba(182,213,255,0)");
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, 0, 300, 220);
+    ctx.fillStyle = "#edfbff";
+    const needles = [new Path2D(), new Path2D(), new Path2D()];
+    function fern(x, y, angle, length, depth) {
+      const dx = Math.cos(angle) * length;
+      const dy = Math.sin(angle) * length;
+      const path = needles[depth];
+      path.moveTo(x, y);
+      path.lineTo(x + dx, y + dy);
+      if (!depth) return;
+      for (let i = 1; i < 9; i++) {
+        const t = i / 10;
+        for (const side of [-1, 1]) {
+          const size = length * (.13 + Math.random() * .3) * (1 - t * .75);
+          fern(x + dx * t, y + dy * t, angle + side * (.69 + Math.random() * .22),
+            size, depth - 1);
+        }
+      }
+    }
+    for (let i = 0; i < 17; i++) {
+      const t = i / 17;
+      fern(185 * t, 0, .32 + Math.random() * .95, (1 - t) * (48 + Math.random() * 74), 2);
+      fern(0, 147 * t, .16 + Math.random() * .84, (1 - t) * (42 + Math.random() * 68), 2);
+    }
+    // Batch the tiny branches by thickness instead of issuing thousands of strokes.
+    const edge = ctx.createRadialGradient(0, 0, 0, 0, 0, 208);
+    edge.addColorStop(0, "#d9f4ff");
+    edge.addColorStop(1, "rgba(217,244,255,0)");
+    ctx.strokeStyle = edge;
+    needles.forEach((path, depth) => {
+      ctx.globalAlpha = .19 + depth * .1;
+      ctx.lineWidth = depth * .36 + .34;
+      ctx.stroke(path);
+    });
+    for (let i = 0; i < 1800; i++) {
+      const x = Math.random() * 258, y = Math.random() ** 3 * 153;
+      ctx.globalAlpha = Math.random() * .7 * (1 - x / 258) * (1 - y / 153);
+      const r = .3 + Math.random() * 1.3;
+      if (i % 2) ctx.fillRect(x, y, r, r);
+      else ctx.fillRect(y, x * .72, r, r);
+    }
+    canvas.style.cssText = (index & 1 ? "right:0;" : "left:0;") +
+      (index & 2 ? "bottom:0;" : "top:0;") +
+      "transform:scale(" + (index & 1 ? -1 : 1) + "," + (index & 2 ? -1 : 1) + ")";
+    return canvas;
+  }
+
+  function drift() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = 32;
+    const ctx = canvas.getContext("2d");
+    const snow = ctx.createLinearGradient(0, 0, 0, 32);
+    snow.addColorStop(0, "#fff");
+    snow.addColorStop(.73, "#eef9ff");
+    snow.addColorStop(1, "#a4c7e4");
+    ctx.fillStyle = snow;
+    const phase = Math.random() * 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 32);
+    for (let x = 0; x <= 480; x++) {
+      const curve = Math.sin(Math.PI * x / 480);
+      const h = 19 + Math.sin(x / 48 + phase) * 5 + Math.cos(x / 15) * 2 + Math.random() * 3;
+      ctx.lineTo(x, 32 - curve * h);
+    }
+    ctx.lineTo(480, 32);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    for (let i = 0; i < 380; i++) {
+      const x = Math.random() * 480;
+      ctx.globalAlpha = Math.random() * .8;
+      ctx.fillRect(x, 31 - Math.random() * 26 * Math.sin(Math.PI * x / 480), 2, 2);
+    }
+    return canvas;
+  }
+
+  function snowBank() {
+    const bank = document.createElement("div");
+    bank.className = "ym-winter-bank ym-winter-cap";
+    bank.setAttribute("aria-hidden", "true");
+    const count = 6;
+    let start = 0;
+    for (let i = 0; i < count; i++) {
+      const mound = drift();
+      const end = i === count - 1 ? 100 : (i + .72 + Math.random() * .56) * 100 / count;
+      const left = Math.max(0, start - Math.random() * 32 / count);
+      mound.style.left = left + "%";
+      mound.style.width = (end - left) + "%";
+      mound.style.height = (45 + Math.random() * 55) + "%";
+      bank.appendChild(mound);
+      start = end;
+    }
+    return bank;
+  }
+
+  let corners = null;
+  let coverBank = null;
+  let mediaFrame = null;
+  let nextGust = 12;
+
+  function mountFrame() {
+    const panel = fullscreenOverlay() || document.querySelector("ytmusic-player-page #main-panel");
+    if (panel && mediaFrame.parentNode !== panel) panel.appendChild(mediaFrame);
+  }
+
+  function syncIce(show) {
+    if (show && !mediaFrame && (settings.frostCorners || settings.accumulation)) {
+      mediaFrame = document.createElement("div");
+      mediaFrame.className = "ym-winter-frame";
+      mediaFrame.setAttribute("aria-hidden", "true");
+      mountFrame();
+    }
+    if (!mediaFrame) return;
+    if (show && settings.frostCorners && !corners) {
+      corners = document.createElement("div");
+      corners.className = "ym-winter-corners";
+      for (let i = 0; i < 4; i++) corners.appendChild(cornerIce(i));
+      mediaFrame.appendChild(corners);
+    }
+    if (corners) corners.style.opacity = show && settings.frostCorners ? "1" : "0";
+    if (show && settings.accumulation && !coverBank) {
+      coverBank = snowBank();
+      mediaFrame.appendChild(coverBank);
+    }
+    if (!coverBank) return;
+    const visible = show && settings.accumulation && settings.intensity > 0;
+    coverBank.style.opacity = visible ? "1" : "0";
+    coverBank.style.setProperty("--snow-depth", String(.46 + .54 * settings.intensity));
+  }
+
+  // Use the existing wind clock. A single patch loosens in a gust, sheds
+  // a handful of grains and gradually fills again.
+  function loosenSnow(time, gust, wind) {
+    if (!coverBank || !settings.accumulation || !settings.pageSnow || !enabled ||
+        time < nextGust || gust < .88 || wind < .12 || reduceMotion) return;
+    nextGust = time + 22 - wind * 14 + Math.random() * 7;
+    const bank = coverBank;
+    if (!bank.offsetWidth || !settings.intensity) return;
+    const patches = bank.getElementsByTagName("canvas");
+    const patch = patches[Math.floor(Math.random() * patches.length)];
+    patch.animate([
+      { transform: "scaleY(1)" },
+      { transform: "scaleY(.38)", offset: .025 },
+      { transform: "scaleY(.38)", offset: .11 },
+      { transform: "scaleY(1)" },
+    ], { duration: 13600 });
+    for (let i = 0; i < 7; i++) {
+      const grain = document.createElement("i");
+      const x = 12 + Math.random() * 48 * wind;
+      bank.appendChild(grain);
+      grain.style.left = (parseFloat(patch.style.left) +
+        parseFloat(patch.style.width) * (.2 + Math.random() * .6)) + "%";
+      const fall = grain.animate([
+        { transform: "translate(0,-4px)", opacity: 0 },
+        { transform: "translate(" + x * .3 + "px,-8px)", opacity: .95, offset: .24 },
+        { transform: "translate(" + x + "px,42px)", opacity: 0 },
+      ], { duration: 740 + Math.random() * 530, delay: Math.random() * 175 });
+      fall.onfinish = fall.oncancel = () => grain.remove();
     }
   }
 
@@ -513,6 +693,7 @@
   function placePageHost() {
     if (!pageHost) return;
     const fullscreen = fullscreenOverlay();
+    if (mediaFrame && (!mediaFrame.isConnected || mediaFrame.closest(".ym-sl-fs-overlay") !== fullscreen)) mountFrame();
     if (fullscreen) {
       // Sit between the overlay's cover and its lyric column. The host keeps
       // its own canvas, so this move does not restart or clear the snowfall.
@@ -590,6 +771,7 @@
   // Keep one moving field through either toggle. The inline opacity records
   // the destination, while the animation supplies the live value on reversal.
   function fadeSnow(show) {
+    syncIce(show);
     const target = show ? "1" : "0";
     if (pageHost && pageHost.style.opacity === target && (show || snowFade)) return;
     const finish = () => {
@@ -614,6 +796,9 @@
   }
 
   function removePageSnow() {
+    mediaFrame?.remove();
+    mediaFrame = coverBank = corners = null;
+    nextGust = 12;
     watchFullscreenLyrics(null);
     if (pageHostFrame) {
       cancelAnimationFrame(pageHostFrame);

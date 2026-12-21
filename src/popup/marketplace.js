@@ -465,7 +465,7 @@ const settingsLayout = {
     "Audio reaction": ["audioReactive", "audioReactiveThreshold"],
   },
   "ytmod-winter": {
-    Snowfall: ["pageSnow", "intensity", "wind"],
+    Snowfall: ["pageSnow", "intensity", "wind", "accumulation", "frostCorners"],
     "Cold Lyrics": ["coldLyrics", "coldLyricsAllSongs"],
   },
   "ytmod-next-up": { "Queue preview": ["showArt"] },

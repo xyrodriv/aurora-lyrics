@@ -1804,8 +1804,8 @@ html.ym-winter-page-bg-active ytmusic-player-page #side-panel:has(> ytmusic-tab-
   z-index: -1;
   pointer-events: none;
   background: transparent;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   -webkit-mask-image:
     linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%),
     linear-gradient(to bottom, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
@@ -1814,4 +1814,136 @@ html.ym-winter-page-bg-active ytmusic-player-page #side-panel:has(> ytmusic-tab-
     linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%),
     linear-gradient(to bottom, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
   mask-composite: intersect;
+}
+
+/* Winter deposits are decorative siblings. Anchor to the player box so
+   switching between square covers and wide videos needs no layout polling. */
+.ym-winter-corners {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--ym-ice-radius);
+  pointer-events: none;
+  transition: opacity .46s ease;
+}
+.ym-winter-ice {
+  position: absolute;
+  width: min(30%, 184px);
+  opacity: .72;
+  height: auto;
+}
+.ym-winter-bank {
+  position: absolute !important;
+  z-index: 5;
+  pointer-events: none !important;
+  user-select: none;
+  transition: opacity .46s ease, transform 1s ease;
+  transform-origin: bottom;
+  transform: scaleY(var(--snow-depth, 1));
+  animation: ym-winter-settle 28s ease-out;
+}
+.ym-winter-bank * { pointer-events: none !important; }
+.ym-winter-bank canvas {
+  position: absolute;
+  bottom: 0;
+  transform-origin: bottom;
+}
+.ym-winter-bank i {
+  position: absolute;
+  bottom: 0;
+  opacity: 0;
+  border-radius: 50%;
+  background: #f4fbff;
+  width: 3px;
+  height: 3px;
+}
+.ym-winter-frame {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  container-type: size;
+  --ym-ice-radius: 8px;
+}
+.ym-sl-fs-overlay > .ym-winter-frame { --ym-ice-radius: 14px; }
+.ym-winter-frame > .ym-winter-cap {
+  display: block;
+  left: 0;
+  width: 100%;
+  height: 18px;
+  bottom: calc(100% - 1px);
+}
+/* A thin continuous lip follows the rounded shoulders of the frame where
+   the individual drifts taper off. */
+.ym-winter-cap::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--ym-ice-radius);
+  transform: translateY(calc(100% - 2px));
+  border-radius: var(--ym-ice-radius) var(--ym-ice-radius) 0 0;
+  border-top: 2px solid #e3f3ff;
+  box-sizing: border-box;
+}
+/* Keep frost off the picture when a video replaces the square cover. */
+@container (aspect-ratio > 1.1) or (aspect-ratio < 0.9) {
+  .ym-winter-corners { display: none; }
+}
+#main-panel:has(> ytmusic-player[playback-mode="OMV_PREFERRED"]) .ym-winter-corners,
+.ym-sl-fs-has-video > .ym-winter-frame .ym-winter-corners { display: none; }
+@supports (position-anchor: --ym-winter-media) {
+  html.ym-winter-page-bg-active #main-panel > ytmusic-player[player-page-open],
+  .ym-sl-fs-overlay:has(> .ym-winter-frame) > .ym-sl-fs-media {
+    anchor-name: --ym-winter-media;
+  }
+  #main-panel:has(> ytmusic-player[player-page-open]) > .ym-winter-frame,
+  .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) > .ym-winter-frame {
+    display: block;
+    position-anchor: --ym-winter-media;
+    left: anchor(left);
+    top: anchor(top);
+    width: anchor-size(width);
+    height: anchor-size(height);
+    position-visibility: anchors-visible;
+  }
+}
+/* Fullscreen artwork has a rounded top, so only its flat span holds snow.
+   The stage backdrop has no physical edge to decorate. */
+@media (min-aspect-ratio: 1 / 1) {
+  .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) > .ym-winter-frame {
+    --ym-ice-radius: 18px;
+  }
+}
+.ym-sl-fs-overlay:not(.ym-sl-fs-has-video) > .ym-winter-frame > .ym-winter-cap {
+  left: var(--ym-ice-radius);
+  width: calc(100% - 2 * var(--ym-ice-radius));
+}
+.ym-sl-fs-overlay:not(.ym-sl-fs-has-video) > .ym-winter-frame > .ym-winter-cap::before {
+  content: none;
+}
+/* Fade the entire decoration layer so its snow, frost and loose grains
+   follow the same transition without touching the background snowfall. */
+.ym-sl-fs-overlay > .ym-winter-frame {
+  transition: opacity .48s ease-in-out;
+}
+.ym-sl-fs-overlay.ym-sl-fs-stage > .ym-winter-frame {
+  opacity: 0;
+  transition-duration: .32s;
+}
+.ym-sl-fs-overlay:not(.ym-sl-fs-has-video):has(> .ym-winter-frame) .ym-sl-fs-media > .ym-sl-fs-art {
+  anchor-name: --ym-winter-art;
+}
+.ym-sl-fs-overlay:not(.ym-sl-fs-has-video):has(.ym-sl-fs-media > .ym-sl-fs-art) > .ym-winter-frame {
+  position-anchor: --ym-winter-art;
+}
+@keyframes ym-winter-settle {
+  from { scale: 1 .25; }
+  to { scale: 1 1; }
+}
+@starting-style {
+  .ym-winter-bank, .ym-winter-corners { opacity: 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ym-sl-fs-overlay > .ym-winter-frame,
+  .ym-winter-bank, .ym-winter-corners { animation: none; transition: none; }
 }
