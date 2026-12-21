@@ -1,50 +1,52 @@
 <p align="center">
-  <img src="./icons/icon128.png" width="72" height="72" alt="">
+  <img src="./previews/aurora.webp" width="100%" alt="Aurora Lyrics • Word-by-word lyrics for YouTube Music">
 </p>
-<h1 align="center">Aurora Lyrics</h1>
-<p align="center">
-  Word-by-word lyrics for YouTube Music.<br>
-  Read along in the Lyrics tab, in fullscreen or in a floating window.
-</p>
-<p align="center">
-  <a href="https://chromewebstore.google.com/detail/ojpjfkckobooccdoajbkojnlojggmebi?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=readme_top"><strong>Add to Chrome</strong></a> &nbsp;·&nbsp;
-  <a href="https://aurora-lyrics.com/#renderers"><strong>Live demo</strong></a> &nbsp;·&nbsp;
-  <a href="https://discord.gg/aPMnHWmP4K">Discord</a>
-</p>
-
-[![Stage Mode following the words of SNAKE EYES by Aries in fullscreen](./previews/snake-eyes.webp)](https://aurora-lyrics.com/#renderers)
-
-## One song, three lyric styles
-
-[Play the same track in all three renderers](https://aurora-lyrics.com/#renderers) directly in your browser. Switch between **Spicy Lyrics**, **Apple Music (AMLL)** and **Better Lyrics (Braccato)** as the song plays to compare how the words light up and the lines scroll.
-
-Open the extension, then go to **Add-ons → Aurora Lyrics → Renderer**. You can use Spicy Lyrics for **Word-by-word** tracks and Apple Music for **Line-by-line** tracks, or choose any other pairing.
-
-## Start listening
-
-1. [Install Aurora Lyrics](https://chromewebstore.google.com/detail/ojpjfkckobooccdoajbkojnlojggmebi?utm_source=github&utm_medium=referral&utm_campaign=readme_install) and refresh any open [YouTube Music](https://music.youtube.com/) tabs.
-2. Play a song and open the **Youtube Music Lyrics** tab. If the sync includes word timings, each word lights up as it's sung. Otherwise, you may see whole lines highlighted together.
-3. Open fullscreen for **Stage Mode**, or enable **PiP Lyrics** in Add-ons to follow along in another window.
-
-YouTube Music Premium listeners can also switch between **Song** and **Video** in fullscreen when both are available. Aurora Lyrics itself is free. [Installation help](https://aurora-lyrics.com/install/)
-
-## Make the player yours
 
 <p align="center">
-  <img src="./previews/kawarp.png" width="49%" alt="Kawarp backgrounds change color with the album cover">
-  <img src="./previews/add-ons.png" width="49%" alt="The Add-ons page with individual controls for artwork, lyrics and playback">
+  <a href="https://chromewebstore.google.com/detail/ojpjfkckobooccdoajbkojnlojggmebi?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=readme_top"><strong>Add to Chrome</strong></a> &nbsp; · &nbsp;
+  <a href="https://aurora-lyrics.com/#renderers"><strong>Try the live demo</strong></a> &nbsp; · &nbsp;
+  <a href="https://discord.gg/aPMnHWmP4K">Discord</a> &nbsp; · &nbsp;
+  <a href="https://aurora-lyrics.com/changelog/">Changelog</a>
 </p>
 
-- **Fullscreen** · Try Stage or Hits for an artwork layout, or watch a music video with Video + Lyrics or Video Background.
-- **Artwork** · Let Kawarp pull colors from the current cover, or turn on animated artwork for supported albums.
-- **Playback** · See what's queued with Next Up, save a note on a song or let Sleep Timer fade the music out.
-- **Timing** · Open **Options → Sync & timing** to adjust one track. If every song feels late on your headphones, use **Global timing** instead. You can share offsets for eligible music videos when global timing is set to zero.
+[![Stage Mode following the words of how to be content : (feat. halide) by Intentions in fullscreen](./previews/how-to-be-content.webp)](https://aurora-lyrics.com/#renderers)
 
-## Missing a sync?
+<p align="center"><sub><strong>how to be content : (feat. halide)</strong> by Intentions &nbsp; · &nbsp; Stage Mode in YouTube Music</sub></p>
 
-Use **Request lyrics** on eligible tracks to ask the community for a word-by-word sync. If you've already timed the song yourself, you can load a local TTML or ALRC file. TTML export is limited to files you imported yourself.
+## Play a song you know by heart
 
-[Meet the contributors](https://aurora-lyrics.com/stats/) · [Join the Discord](https://discord.gg/aPMnHWmP4K) · [Changelog](https://aurora-lyrics.com/changelog/) · [Report a bug](https://github.com/xyrodriv/aurora-lyrics/issues/new/choose)
+[Add Aurora Lyrics to Chrome](https://chromewebstore.google.com/detail/ojpjfkckobooccdoajbkojnlojggmebi?utm_source=github&utm_medium=referral&utm_campaign=readme_install), refresh [YouTube Music](https://music.youtube.com/) and open the **Lyrics** tab. On songs with word timings, each word lights up as you hear it. For the view above, go fullscreen and turn on **Stage Mode**.
+
+Aurora Lyrics is free and open source. YouTube Music Premium listeners can also switch between **Song** and **Video** in fullscreen when both are available. [Installation help](https://aurora-lyrics.com/install/)
+
+## Four ways to follow the lyrics
+
+Try **Aurora Lyrics** for a gentle ripple on held notes and a cascading scroll between lines. Prefer a different feel? [Compare Spicy Lyrics, Apple Music (AMLL) and Better Lyrics (Braccato)](https://aurora-lyrics.com/#renderers) on the same song in your browser.
+
+In **Add-ons → Aurora Lyrics → Renderer**, pick a style for **Word-by-word** and another for **Line-by-line**. You can mix any of the four.
+
+## Make YouTube Music yours
+
+![Aurora add-ons showing a seek bar lyric preview, a Julia Wolf artist banner, Winter snowfall and a floating lyrics player](./previews/features.webp)
+
+- **Find a verse.** Turn on Seek bar lyrics and hover over the timeline to read ahead without interrupting playback.
+- **Match the artwork.** Kawarp builds a moving background from the cover. Theme Snippets let you style artist, album and playlist pages individually.
+- **Keep reading.** Open PiP Lyrics to float the words over another window while you work.
+
+<details>
+<summary><strong>More playback and timing controls</strong></summary>
+
+Try **Hits** for a different fullscreen layout, or **Video + Lyrics** and **Video Background** for music videos. Enable animated artwork for supported albums, check **Next Up** or let **Sleep Timer** fade the music out.
+
+If a song feels late, adjust its offset in **Options → Sync & timing**. Use **Global timing** for a delay you hear on every track. You can share offsets for eligible music videos when global timing is set to zero.
+
+</details>
+
+## Help sync a song
+
+Missing your favorite track? Choose **Request lyrics** when available to ask the community for a word-by-word sync. You can also load your own TTML or ALRC file. TTML export is limited to files you imported yourself.
+
+[Meet the contributors](https://aurora-lyrics.com/stats/) · [Join the Discord](https://discord.gg/aPMnHWmP4K) · [Report a bug](https://github.com/xyrodriv/aurora-lyrics/issues/new/choose)
 
 ## Development
 
