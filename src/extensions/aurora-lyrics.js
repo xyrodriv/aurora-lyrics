@@ -35904,7 +35904,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   let spicyLiveActive = false;
   let spicyLiveLoaded = false;
   let spicyLivePositionMs = 0;
-  let spicyLiveLastPostAt = 0;
+  let spicyLiveLastPostMs = -1;
+  let spicyLiveSentSettings = "";
   let spicyLiveTimer = 0;
   let spicyLiveToken = 0;
   let spicyLiveStyleAdded = false;
@@ -36215,7 +36216,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     spicyLiveFrame = null;
     spicyLiveLoaded = false;
     spicyLiveActive = false;
-    spicyLiveLastPostAt = 0;
+    spicyLiveLastPostMs = -1;
+    spicyLiveSentSettings = "";
     if (spicyLiveTranslationTimer) {
       clearTimeout(spicyLiveTranslationTimer);
       spicyLiveTranslationTimer = 0;
@@ -36265,14 +36267,20 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     const ms = Number(positionMs);
     if (Number.isFinite(ms)) spicyLivePositionMs = Math.max(0, ms);
     if (!spicyLiveLoaded || !spicyLiveFrame) return;
-    const now = performance.now();
-    if (!force && now - spicyLiveLastPostAt < 16) return;
-    spicyLiveLastPostAt = now;
+    // The frame draws the last position it was given and does not extrapolate, so
+    // a skipped frame here is a visible step in the word fill. Post on every
+    // animation frame, but only when something changed.
+    const settings = spicyLiveIframeSettings();
+    const settingsKey = Object.values(settings).join("|");
+    const settingsChanged = settingsKey !== spicyLiveSentSettings;
+    if (!force && !settingsChanged && spicyLivePositionMs === spicyLiveLastPostMs) return;
     try {
       spicyLiveFrame.contentWindow.postMessage(Object.assign({
         type: "aurora-spicy:time",
         positionMs: spicyLivePositionMs,
-      }, spicyLiveIframeSettings()), "*");
+      }, force || settingsChanged ? settings : null), "*");
+      spicyLiveLastPostMs = spicyLivePositionMs;
+      spicyLiveSentSettings = settingsKey;
     } catch (e) {}
   }
 
