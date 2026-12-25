@@ -7758,58 +7758,48 @@
     .ym-sl-source-chip {
       top: 40px;
     }
-    /* ===== Spicy human check (body-level dialog) ==========================
-       The SDK draws its Turnstile iframe as a fixed overlay centred on the
-       element challengeContainer returns, so that element is a slot inside
-       this card instead of the lyrics panel, which had no room for it.
-       .hidden keeps layout on purpose: a challenge that is still pending after
-       a dismiss must follow the card off-screen, not snap to a page corner. */
+    /* Keep verification within the active lyrics pane. */
     .ym-sl-spicy-modal {
-      position: fixed;
+      position: absolute;
       inset: 0;
       z-index: 2147483400;
       display: flex;
       align-items: center;
       justify-content: center;
       box-sizing: border-box;
-      padding: 24px;
-      background: rgba(8, 9, 13, .58);
-      -webkit-backdrop-filter: blur(10px) saturate(1.25);
-      backdrop-filter: blur(10px) saturate(1.25);
+      pointer-events: auto;
       color: #fff;
-      font-family: "SpicyLyrics", "Roboto", "YouTube Sans", system-ui, -apple-system, sans-serif;
-      opacity: 1;
-      visibility: visible;
-      transition: opacity .2s ease, visibility 0s linear 0s;
+      font-family: "SpicyLyrics", "Roboto", system-ui, sans-serif;
+      transition: opacity .16s ease, visibility 0s;
     }
     .ym-sl-spicy-modal.hidden {
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
-      transition: opacity .16s ease, visibility 0s linear .16s;
+      transition: opacity .14s ease, visibility 0s .14s;
+    }
+    /* Keep the renderer mounted and in sync behind the transparent check. */
+    #ym-sl-panel:has(> .ym-sl-spicy-modal:not(.hidden)) > :not(.ym-sl-spicy-modal) {
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
     .ym-sl-spicy-modal-card {
-      position: relative;
-      width: 420px;
-      max-width: 100%;
-      max-height: min(88vh, 620px);
-      overflow: auto;
+      width: min(378px, 100%);
+      max-height: 100%;
       box-sizing: border-box;
-      padding: 26px 26px 22px;
-      border: 1px solid rgba(255, 255, 255, .1);
-      border-radius: 22px;
-      /* Flat, near-opaque surface. A tinted gradient used to sit here, but at
-         the rounded edges the blend showed through the translucent 1px border
-         as coloured hairlines, and the card read as a template rather than
-         part of the app. */
-      background: rgba(18, 20, 26, .97);
-      box-shadow:
-        0 40px 120px -30px rgba(0, 0, 0, .8),
-        inset 0 1px 0 rgba(255, 255, 255, .14);
-      transition: transform .2s ease;
+      padding: 18px;
+      text-align: center;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, .36);
     }
-    .ym-sl-spicy-modal.hidden .ym-sl-spicy-modal-card {
-      transform: translate(-150vw, 0);
+    @container ym-sl-credit-rail (height < 360px) {
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-brands { display: none; }
+    }
+    @container ym-sl-credit-rail (height < 250px) {
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-body,
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-title { display: none; }
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-card { padding: 10px; }
+      .ym-sl-spicy-modal .ym-sl-spicy-challenge-slot { margin: 0; }
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-actions { margin-top: 8px; }
     }
     .ym-sl-spicy-modal-brands {
       display: flex;
@@ -7822,14 +7812,8 @@
       height: 34px;
       border-radius: 10px;
       display: block;
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, .12),
-        0 12px 24px -14px rgba(0, 0, 0, .95);
     }
-    /* The connector carries both brand colours and keeps a lit node in the
-       middle, so the row reads as a hand-off rather than two stray icons. */
     .ym-sl-spicy-modal-link {
-      position: relative;
       flex: 1 1 auto;
       height: 1px;
       margin: 0 12px;
@@ -7838,23 +7822,6 @@
         rgba(224, 16, 64, .7) 0%,
         rgba(150, 92, 170, .55) 52%,
         rgba(132, 114, 198, .75) 100%);
-    }
-    .ym-sl-spicy-modal-link::after {
-      content: "";
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 5px;
-      height: 5px;
-      margin: -2.5px 0 0 -2.5px;
-      border-radius: 50%;
-      background: #f2eeff;
-      box-shadow: 0 0 10px 2px rgba(172, 142, 255, .45);
-      animation: ym-sl-spicy-link-pulse 2.4s ease-in-out infinite;
-    }
-    @keyframes ym-sl-spicy-link-pulse {
-      0%, 100% { opacity: .45; transform: scale(.8); }
-      50% { opacity: 1; transform: scale(1); }
     }
     .ym-sl-spicy-modal-title {
       margin: 0;
@@ -7882,34 +7849,10 @@
       margin: 18px 0 0;
       box-sizing: border-box;
     }
-    .ym-sl-spicy-modal-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin: 12px 0 0;
-      color: rgba(255, 255, 255, .52);
-      font-size: 11.5px;
-      font-weight: 600;
-      letter-spacing: .01em;
-    }
-    .ym-sl-spicy-modal-spinner {
-      flex: 0 0 auto;
-      width: 11px;
-      height: 11px;
-      border: 2px solid rgba(255, 255, 255, .18);
-      border-top-color: #ff5b7d;
-      border-radius: 50%;
-      animation: ym-sl-spicy-spin .85s linear infinite;
-    }
-    @keyframes ym-sl-spicy-spin { to { transform: rotate(360deg); } }
-    .ym-sl-spicy-modal.is-error .ym-sl-spicy-challenge-slot,
-    .ym-sl-spicy-modal.is-error .ym-sl-spicy-modal-status {
-      display: none;
-    }
     .ym-sl-spicy-modal-actions {
       display: flex;
-      justify-content: flex-end;
-      margin-top: 20px;
+      justify-content: center;
+      margin-top: 14px;
     }
     .ym-sl-spicy-modal-dismiss {
       min-height: 36px;
@@ -7917,17 +7860,15 @@
       border: 0;
       border-radius: 10px;
       background: rgba(255, 255, 255, .07);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
       color: rgba(255, 255, 255, .9);
       font: inherit;
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: background .15s ease, box-shadow .15s ease, color .15s ease;
+      transition: background .15s ease, color .15s ease;
     }
     .ym-sl-spicy-modal-dismiss:hover {
       background: rgba(255, 255, 255, .11);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
       color: #fff;
     }
     .ym-sl-spicy-modal-dismiss:focus-visible {
@@ -7937,8 +7878,6 @@
     @media (prefers-reduced-motion: reduce) {
       .ym-sl-spicy-modal,
       .ym-sl-spicy-modal-card { transition: none; }
-      .ym-sl-spicy-modal-spinner { animation-duration: 2.4s; }
-      .ym-sl-spicy-modal-link::after { animation: none; }
     }
     /* Guidelines prompt shown when Post offset is clicked. Same shell as the
        Spicy dialog and also on <body>, so it covers the options overlay; the
@@ -14387,29 +14326,57 @@
      picker. Module scope, like jumpButton. */
   let optionsButton = null;
 
-  // Shown while the Spicy SDK's human check is waiting, or when the SDK is
-  // permanently unavailable for this page. The adapter owns the SDK callbacks;
-  // this module owns the surface. It is a body-level dialog, not a chip inside
-  // the lyrics panel: the SDK positions its Turnstile iframe over whatever
-  // challengeContainer returns, and the old panel-anchored chip had no room for
-  // the frame. Everything is created lazily, so a track that never touches
-  // Spicy pays nothing.
+  // The SDK positions a fixed iframe using the rect returned each frame.
+  // Always give it an attached anchor, even when YTM hides or rebuilds Lyrics.
   let spicyChallengeNote = null;
-  let spicyChallengeBody = null;
+  let spicyParkingSlot = null;
+  let spicyWaitingSince = null;
+  let spicyDismissedKey = "";
 
   function dismissSpicyChallenge() {
-    // Hiding keeps the card laid out (off-screen), so the SDK's fixed iframe,
-    // which tracks the slot's rect, follows it out of the viewport instead of
-    // snapping to the page corner while the challenge is still pending.
-    if (spicyChallengeNote) spicyChallengeNote.classList.add("hidden");
+    spicyDismissedKey = currentTrackKey;
+    spicyChallengeNote?.classList.add("hidden");
+  }
+
+  function spicyChallengeContainer() {
+    if (!spicyParkingSlot?.isConnected) {
+      spicyParkingSlot = h("div", { "aria-hidden": "true" });
+      spicyParkingSlot.style.cssText = "position:fixed;left:-10000px;top:-10000px;pointer-events:none";
+      document.body.appendChild(spicyParkingSlot);
+    }
+    const entry = spicyLookup.active.get(spicyLookup.lastRequestId);
+    if (spicyWaitingSince !== null && performance.now() - spicyWaitingSince >= 500 &&
+        entry?.foreground && currentTrackKey !== spicyDismissedKey && !entry.controller?.signal.aborted &&
+        isActiveLyricsKey(entry.key) && panelEl?.isConnected && !document.hidden &&
+        !panelEl.classList.contains("hidden")) {
+      const rect = panelEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      // Ignore the SDK's own fixed frame when testing for an obscured panel.
+      // Otherwise it can hide its own anchor on alternating animation frames.
+      const surface = document.elementsFromPoint(cx, cy).find(el =>
+        !el.matches('iframe[title="Spicy Lyrics verification"]'));
+      // A collapsed player may still have a layout box behind a browse page.
+      if (rect.width >= 300 && rect.height >= 160 && cx >= 150 && cx <= innerWidth - 150 &&
+          cy >= 80 && cy <= innerHeight - 80 && surface && panelEl.contains(surface)) {
+        const modal = ensureSpicyChallengeModal();
+        modal.classList.remove("hidden");
+        return modal.querySelector(".ym-sl-spicy-challenge-slot");
+      }
+    }
+    if (spicyChallengeNote && !spicyChallengeNote.classList.contains("hidden")) {
+      spicyChallengeNote.classList.add("hidden");
+    }
+    return spicyParkingSlot;
   }
 
   function ensureSpicyChallengeModal() {
-    if (spicyChallengeNote && spicyChallengeNote.isConnected) return spicyChallengeNote;
+    if (spicyChallengeNote?.parentNode === panelEl) return spicyChallengeNote;
+    spicyChallengeNote?.remove();
     const body = h("p", {
       class: "ym-sl-spicy-modal-body",
       id: "ym-sl-spicy-modal-body",
-      text: "Spicy Lyrics asks for a quick human check before its word-synced lyrics can load.",
+      text: "Complete this check to load lyrics from Spicy Lyrics.",
     });
     const slot = h("div", {
       id: "ym-sl-spicy-challenge-slot",
@@ -14446,17 +14413,13 @@
       }),
       body,
       slot,
-      h("div", { class: "ym-sl-spicy-modal-status" },
-        h("span", { class: "ym-sl-spicy-modal-spinner", "aria-hidden": "true" }),
-        h("span", { text: "Waiting for the check to finish…" })
-      ),
       h("div", { class: "ym-sl-spicy-modal-actions" }, dismiss)
     );
     const modal = h("div", {
       id: "ym-sl-spicy-modal",
       class: "ym-sl-spicy-modal hidden",
       role: "dialog",
-      "aria-modal": "true",
+      "aria-modal": "false",
       "aria-labelledby": "ym-sl-spicy-modal-title",
       "aria-describedby": "ym-sl-spicy-modal-body",
     }, card);
@@ -14470,39 +14433,19 @@
     modal.addEventListener("click", (event) => {
       if (event.target === modal) dismissSpicyChallenge();
     });
-    document.body.appendChild(modal);
+    panelEl.appendChild(modal);
     spicyChallengeNote = modal;
-    spicyChallengeBody = body;
     return modal;
   }
 
   function setSpicyChallengeState(active, message) {
-    if (!active) {
-      if (!spicyChallengeNote) return;
-      spicyChallengeNote.classList.add("hidden");
-      spicyChallengeNote.classList.remove("is-error");
-      return;
-    }
-    const modal = ensureSpicyChallengeModal();
-    // A message only travels with the permanent-failure path; onChallenge(true)
-    // calls in without one, and that is the human check.
-    const failure = typeof message === "string" && message.trim().length > 0;
-    const wasHidden = modal.classList.contains("hidden");
-    modal.classList.remove("hidden");
-    modal.classList.toggle("is-error", failure);
-    const title = modal.querySelector(".ym-sl-spicy-modal-title");
-    if (title) title.textContent = failure ? "Spicy Lyrics is unavailable" : "Confirm you're human";
-    if (spicyChallengeBody) {
-      spicyChallengeBody.textContent = failure
-        ? message
-        : "Spicy Lyrics asks for a quick human check before its word-synced lyrics can load. Finish it below and the lyrics appear on this track.";
-    }
-    // Only take focus when the user has not put it somewhere of their own
-    // (YTM's search box, for example). The dialog is one button plus the frame.
-    const focused = document.activeElement;
-    if (wasHidden && !failure && (!focused || focused === document.body)) {
-      const dismiss = modal.querySelector(".ym-sl-spicy-modal-dismiss");
-      if (dismiss) dismiss.focus({ preventScroll: true });
+    // Configuration errors are already logged and fall back to other sources.
+    // Repeated SDK notifications must not reopen a dismissed check.
+    if (active && !message) {
+      spicyWaitingSince ??= performance.now();
+    } else {
+      spicyWaitingSince = null;
+      spicyChallengeNote?.classList.add("hidden");
     }
   }
 
@@ -28455,16 +28398,7 @@
         key: SPICY_LYRICS_PUBLISHABLE_KEY,
         theme: "auto",
         timeoutMs: 30000,
-        challengeContainer: () => {
-          // The human-check dialog owns the frame's anchor (see
-          // setSpicyChallengeState). Keep returning the slot even while the
-          // dialog is hidden: the card keeps its layout off-screen, so a frame
-          // for a dismissed-but-pending challenge follows it out of the
-          // viewport. Null (the SDK's own corner fallback) only happens if the
-          // dialog was never built.
-          const slot = document.getElementById("ym-sl-spicy-challenge-slot");
-          return slot && slot.isConnected ? slot : null;
-        },
+        challengeContainer: spicyChallengeContainer,
         onChallenge: (waiting) => setSpicyChallenge(waiting),
       });
     } catch (error) {
@@ -28531,10 +28465,11 @@
   function requestSpicy(track, key, controller, options = {}) {
     const prefetch = !!(options && options.prefetch);
     if (spicyLookup.disabled || Date.now() < spicyLookup.retryAt) return null;
-    if (prefetch && !spicyLookup.ready) return null;
+    if (prefetch && (!spicyLookup.ready || spicyWaitingSince !== null)) return null;
     if (controller && controller.signal && controller.signal.aborted) return null;
     const existing = findSpicyActive(key);
     if (existing) {
+      if (!prefetch) existing.foreground = true;
       // A prefetch that has just become the current track becomes eligible for
       // the terminal wait too; it was started before lastRequestId pointed here.
       if (isActiveLyricsKey(key) && spicyLookup.lastRequestId !== existing.id) {
@@ -28552,7 +28487,7 @@
       spicyLookup.last = null;
       spicyLookup.lastRequestId = id;
     }
-    const entry = { id, key, controller, promise: null };
+    const entry = { id, key, controller, foreground: !prefetch, promise: null };
     const promise = fetchSpicyLyrics(track, key, controller, options)
       .then((result) => {
         if (isActiveLyricsKey(key) && spicyLookup.lastRequestId === id) {
@@ -28670,6 +28605,9 @@
     spicySdkClient = null;
     spicySdkMissingLogged = false;
     setSpicyChallenge(false);
+    spicyDismissedKey = "";
+    spicyParkingSlot?.remove();
+    spicyParkingSlot = null;
   }
   /* ===================== next-track prefetch ===================== */
   // Warm the NEXT track's ARTWORK so an MV -> audio skip has a decoded image the
@@ -29385,6 +29323,7 @@
     }
     const switchedSong = force ? null : songForSwitch(currentTrackKey, key);
     if (!switchedSong && !waitingForPair) songLyrics = null;
+    if (key !== spicyDismissedKey) spicyDismissedKey = "";
     currentTrackKey = key;
     // A prefetch belongs to the track that was current when it started. Abort
     // it on a real track change so a slow SDK challenge cannot keep looking up

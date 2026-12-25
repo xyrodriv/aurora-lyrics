@@ -146,16 +146,7 @@
         key: SPICY_LYRICS_PUBLISHABLE_KEY,
         theme: "auto",
         timeoutMs: 30000,
-        challengeContainer: () => {
-          // The human-check dialog owns the frame's anchor (see
-          // setSpicyChallengeState). Keep returning the slot even while the
-          // dialog is hidden: the card keeps its layout off-screen, so a frame
-          // for a dismissed-but-pending challenge follows it out of the
-          // viewport. Null (the SDK's own corner fallback) only happens if the
-          // dialog was never built.
-          const slot = document.getElementById("ym-sl-spicy-challenge-slot");
-          return slot && slot.isConnected ? slot : null;
-        },
+        challengeContainer: spicyChallengeContainer,
         onChallenge: (waiting) => setSpicyChallenge(waiting),
       });
     } catch (error) {
@@ -222,10 +213,11 @@
   function requestSpicy(track, key, controller, options = {}) {
     const prefetch = !!(options && options.prefetch);
     if (spicyLookup.disabled || Date.now() < spicyLookup.retryAt) return null;
-    if (prefetch && !spicyLookup.ready) return null;
+    if (prefetch && (!spicyLookup.ready || spicyWaitingSince !== null)) return null;
     if (controller && controller.signal && controller.signal.aborted) return null;
     const existing = findSpicyActive(key);
     if (existing) {
+      if (!prefetch) existing.foreground = true;
       // A prefetch that has just become the current track becomes eligible for
       // the terminal wait too; it was started before lastRequestId pointed here.
       if (isActiveLyricsKey(key) && spicyLookup.lastRequestId !== existing.id) {
@@ -243,7 +235,7 @@
       spicyLookup.last = null;
       spicyLookup.lastRequestId = id;
     }
-    const entry = { id, key, controller, promise: null };
+    const entry = { id, key, controller, foreground: !prefetch, promise: null };
     const promise = fetchSpicyLyrics(track, key, controller, options)
       .then((result) => {
         if (isActiveLyricsKey(key) && spicyLookup.lastRequestId === id) {
@@ -361,4 +353,7 @@
     spicySdkClient = null;
     spicySdkMissingLogged = false;
     setSpicyChallenge(false);
+    spicyDismissedKey = "";
+    spicyParkingSlot?.remove();
+    spicyParkingSlot = null;
   }

@@ -5408,58 +5408,48 @@
     .ym-sl-source-chip {
       top: 40px;
     }
-    /* ===== Spicy human check (body-level dialog) ==========================
-       The SDK draws its Turnstile iframe as a fixed overlay centred on the
-       element challengeContainer returns, so that element is a slot inside
-       this card instead of the lyrics panel, which had no room for it.
-       .hidden keeps layout on purpose: a challenge that is still pending after
-       a dismiss must follow the card off-screen, not snap to a page corner. */
+    /* Keep verification within the active lyrics pane. */
     .ym-sl-spicy-modal {
-      position: fixed;
+      position: absolute;
       inset: 0;
       z-index: 2147483400;
       display: flex;
       align-items: center;
       justify-content: center;
       box-sizing: border-box;
-      padding: 24px;
-      background: rgba(8, 9, 13, .58);
-      -webkit-backdrop-filter: blur(10px) saturate(1.25);
-      backdrop-filter: blur(10px) saturate(1.25);
+      pointer-events: auto;
       color: #fff;
-      font-family: "SpicyLyrics", "Roboto", "YouTube Sans", system-ui, -apple-system, sans-serif;
-      opacity: 1;
-      visibility: visible;
-      transition: opacity .2s ease, visibility 0s linear 0s;
+      font-family: "SpicyLyrics", "Roboto", system-ui, sans-serif;
+      transition: opacity .16s ease, visibility 0s;
     }
     .ym-sl-spicy-modal.hidden {
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
-      transition: opacity .16s ease, visibility 0s linear .16s;
+      transition: opacity .14s ease, visibility 0s .14s;
+    }
+    /* Keep the renderer mounted and in sync behind the transparent check. */
+    #ym-sl-panel:has(> .ym-sl-spicy-modal:not(.hidden)) > :not(.ym-sl-spicy-modal) {
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
     .ym-sl-spicy-modal-card {
-      position: relative;
-      width: 420px;
-      max-width: 100%;
-      max-height: min(88vh, 620px);
-      overflow: auto;
+      width: min(378px, 100%);
+      max-height: 100%;
       box-sizing: border-box;
-      padding: 26px 26px 22px;
-      border: 1px solid rgba(255, 255, 255, .1);
-      border-radius: 22px;
-      /* Flat, near-opaque surface. A tinted gradient used to sit here, but at
-         the rounded edges the blend showed through the translucent 1px border
-         as coloured hairlines, and the card read as a template rather than
-         part of the app. */
-      background: rgba(18, 20, 26, .97);
-      box-shadow:
-        0 40px 120px -30px rgba(0, 0, 0, .8),
-        inset 0 1px 0 rgba(255, 255, 255, .14);
-      transition: transform .2s ease;
+      padding: 18px;
+      text-align: center;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, .36);
     }
-    .ym-sl-spicy-modal.hidden .ym-sl-spicy-modal-card {
-      transform: translate(-150vw, 0);
+    @container ym-sl-credit-rail (height < 360px) {
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-brands { display: none; }
+    }
+    @container ym-sl-credit-rail (height < 250px) {
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-body,
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-title { display: none; }
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-card { padding: 10px; }
+      .ym-sl-spicy-modal .ym-sl-spicy-challenge-slot { margin: 0; }
+      .ym-sl-spicy-modal .ym-sl-spicy-modal-actions { margin-top: 8px; }
     }
     .ym-sl-spicy-modal-brands {
       display: flex;
@@ -5472,14 +5462,8 @@
       height: 34px;
       border-radius: 10px;
       display: block;
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, .12),
-        0 12px 24px -14px rgba(0, 0, 0, .95);
     }
-    /* The connector carries both brand colours and keeps a lit node in the
-       middle, so the row reads as a hand-off rather than two stray icons. */
     .ym-sl-spicy-modal-link {
-      position: relative;
       flex: 1 1 auto;
       height: 1px;
       margin: 0 12px;
@@ -5488,23 +5472,6 @@
         rgba(224, 16, 64, .7) 0%,
         rgba(150, 92, 170, .55) 52%,
         rgba(132, 114, 198, .75) 100%);
-    }
-    .ym-sl-spicy-modal-link::after {
-      content: "";
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 5px;
-      height: 5px;
-      margin: -2.5px 0 0 -2.5px;
-      border-radius: 50%;
-      background: #f2eeff;
-      box-shadow: 0 0 10px 2px rgba(172, 142, 255, .45);
-      animation: ym-sl-spicy-link-pulse 2.4s ease-in-out infinite;
-    }
-    @keyframes ym-sl-spicy-link-pulse {
-      0%, 100% { opacity: .45; transform: scale(.8); }
-      50% { opacity: 1; transform: scale(1); }
     }
     .ym-sl-spicy-modal-title {
       margin: 0;
@@ -5532,34 +5499,10 @@
       margin: 18px 0 0;
       box-sizing: border-box;
     }
-    .ym-sl-spicy-modal-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin: 12px 0 0;
-      color: rgba(255, 255, 255, .52);
-      font-size: 11.5px;
-      font-weight: 600;
-      letter-spacing: .01em;
-    }
-    .ym-sl-spicy-modal-spinner {
-      flex: 0 0 auto;
-      width: 11px;
-      height: 11px;
-      border: 2px solid rgba(255, 255, 255, .18);
-      border-top-color: #ff5b7d;
-      border-radius: 50%;
-      animation: ym-sl-spicy-spin .85s linear infinite;
-    }
-    @keyframes ym-sl-spicy-spin { to { transform: rotate(360deg); } }
-    .ym-sl-spicy-modal.is-error .ym-sl-spicy-challenge-slot,
-    .ym-sl-spicy-modal.is-error .ym-sl-spicy-modal-status {
-      display: none;
-    }
     .ym-sl-spicy-modal-actions {
       display: flex;
-      justify-content: flex-end;
-      margin-top: 20px;
+      justify-content: center;
+      margin-top: 14px;
     }
     .ym-sl-spicy-modal-dismiss {
       min-height: 36px;
@@ -5567,17 +5510,15 @@
       border: 0;
       border-radius: 10px;
       background: rgba(255, 255, 255, .07);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
       color: rgba(255, 255, 255, .9);
       font: inherit;
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: background .15s ease, box-shadow .15s ease, color .15s ease;
+      transition: background .15s ease, color .15s ease;
     }
     .ym-sl-spicy-modal-dismiss:hover {
       background: rgba(255, 255, 255, .11);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
       color: #fff;
     }
     .ym-sl-spicy-modal-dismiss:focus-visible {
@@ -5587,8 +5528,6 @@
     @media (prefers-reduced-motion: reduce) {
       .ym-sl-spicy-modal,
       .ym-sl-spicy-modal-card { transition: none; }
-      .ym-sl-spicy-modal-spinner { animation-duration: 2.4s; }
-      .ym-sl-spicy-modal-link::after { animation: none; }
     }
     /* Guidelines prompt shown when Post offset is clicked. Same shell as the
        Spicy dialog and also on <body>, so it covers the options overlay; the

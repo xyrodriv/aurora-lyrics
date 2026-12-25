@@ -712,6 +712,7 @@
     }
     const switchedSong = force ? null : songForSwitch(currentTrackKey, key);
     if (!switchedSong && !waitingForPair) songLyrics = null;
+    if (key !== spicyDismissedKey) spicyDismissedKey = "";
     currentTrackKey = key;
     // A prefetch belongs to the track that was current when it started. Abort
     // it on a real track change so a slow SDK challenge cannot keep looking up
