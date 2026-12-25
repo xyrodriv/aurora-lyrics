@@ -13,6 +13,10 @@
  */
 // Size for blur operations (small = fast)
 const BLUR_SIZE = 128;
+// The warp only bends a blurred 128px texture, so it has no fine detail to lose.
+// Half size quarters the noise work; the output pass scales it back up and adds
+// the grain at full size.
+const WARP_SCALE = 0.5;
 const DEFAULT_VIDEO_OPTIONS = {
     sampleWidth: 128,
     sampleHeight: 72,
@@ -272,7 +276,7 @@ export class Kawarp {
     // Album FBOs for crossfade (BLUR_SIZE x BLUR_SIZE)
     currentAlbumFBO;
     nextAlbumFBO;
-    // Full-res FBO for warp output
+    // Reduced-size FBO for warp output (see WARP_SCALE)
     warpFBO;
     // Animation state
     animationId = null;
@@ -415,7 +419,7 @@ export class Kawarp {
         // instead of switching the backdrop off entirely.
         this._maxFps = Math.max(0, Number(options.maxFps) || 0);
         this._minFrameMs = this._maxFps ? 1000 / this._maxFps : 0;
-        this._lastPaintAt = 0;
+        this._nextPaintAt = 0;
         // Create shader programs
         this.blurProgram = this.createProgram(VERTEX_SHADER, KAWASE_BLUR_SHADER);
         this.blendProgram = this.createProgram(VERTEX_SHADER, BLEND_SHADER);
@@ -475,7 +479,7 @@ export class Kawarp {
         this.nextAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         const initW = Math.max(1, canvas.width || 640);
         const initH = Math.max(1, canvas.height || 360);
-        this.warpFBO = this.createFramebuffer(initW, initH, true);
+        this.warpFBO = this.createFramebuffer(Math.ceil(initW * WARP_SCALE), Math.ceil(initH * WARP_SCALE), true);
         if (options.highPrecisionOutput)
             this.applyFloatDrawingBuffer();
     }
@@ -1290,11 +1294,10 @@ export class Kawarp {
         gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
     resize() {
-        const width = Math.max(1, this.canvas.width);
-        const height = Math.max(1, this.canvas.height);
+        const width = Math.max(1, Math.ceil(this.canvas.width * WARP_SCALE));
+        const height = Math.max(1, Math.ceil(this.canvas.height * WARP_SCALE));
         if (this.warpFBO.width !== width || this.warpFBO.height !== height) {
-            if (this.warpFBO)
-                this.deleteFramebuffer(this.warpFBO);
+            this.deleteFramebuffer(this.warpFBO);
             this.warpFBO = this.createFramebuffer(width, height, true);
         }
     }
@@ -1373,15 +1376,22 @@ export class Kawarp {
             return;
         this._maxFps = value;
         this._minFrameMs = value ? 1000 / value : 0;
+        this._nextPaintAt = 0;
     }
     renderLoop = (timestamp) => {
         if (!this.isPlaying)
             return;
-        if (this._minFrameMs && timestamp - this._lastPaintAt < this._minFrameMs - 1) {
-            this.animationId = requestAnimationFrame(this.renderLoop);
-            return;
+        if (this._minFrameMs) {
+            if (timestamp + 0.5 < this._nextPaintAt) {
+                this.animationId = requestAnimationFrame(this.renderLoop);
+                return;
+            }
+            // Carry the deadline forward instead of timing from the last paint.
+            // Otherwise a cap that does not divide the refresh rate always rounds
+            // down: 60 became 48 on a 144 Hz display.
+            const late = timestamp >= this._nextPaintAt + this._minFrameMs;
+            this._nextPaintAt = (late ? timestamp : this._nextPaintAt) + this._minFrameMs;
         }
-        this._lastPaintAt = timestamp;
         const dt = (timestamp - this.lastFrameTime) / 1000;
         this.lastFrameTime = timestamp;
         this._animationSpeed +=
@@ -1401,10 +1411,7 @@ export class Kawarp {
         const gl = this.gl;
         const width = Math.max(1, this.canvas.width);
         const height = Math.max(1, this.canvas.height);
-        if (this.warpFBO.width !== width || this.warpFBO.height !== height) {
-            this.deleteFramebuffer(this.warpFBO);
-            this.warpFBO = this.createFramebuffer(width, height, true);
-        }
+        this.resize();
         // Calculate transition blend factor
         let blendFactor = 1.0;
         if (this.isTransitioning) {
@@ -1439,11 +1446,11 @@ export class Kawarp {
         else {
             currentTexture = this.nextAlbumFBO.texture;
         }
-        // Warp upscales the blended result to full resolution
+        // Warp the blended result; the output pass scales it to the canvas
         gl.useProgram(this.warpProgram);
         this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.warpFBO.framebuffer);
-        gl.viewport(0, 0, width, height);
+        gl.viewport(0, 0, this.warpFBO.width, this.warpFBO.height);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
         gl.uniform1i(this.uniforms.warp.texture, 0);

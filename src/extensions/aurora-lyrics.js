@@ -1995,17 +1995,9 @@
   function kawarpFpsForPerformance() {
     const mode = currentSettings.performanceMode;
     // Match Bloom's cap on high-refresh displays so the backdrop leaves time
-    // for the lyric animation.
-    return mode === "low" ? 24 : mode === "normal" ? 30 : 60;
-  }
-
-  // A live video backdrop is sampled at 30 fps and smoothed over 120 ms, so
-  // painting it at the full 60 only does the same work twice. Halving the paint
-  // rate is what keeps a 4K music video + karaoke at 60 fps in fullscreen;
-  // artwork (which still moves) keeps the mode's full rate.
-  function kawarpFpsForBackdrop(videoBacked) {
-    const base = kawarpFpsForPerformance();
-    return videoBacked ? Math.min(base, 30) : base;
+    // for the lyric animation. Paused playback drifts at a tenth of the speed,
+    // so 30 paints look the same.
+    return mode === "low" ? 24 : mode === "normal" || isPlaybackPaused() ? 30 : 60;
   }
 
   function videoSamplingAllowed() {
@@ -2019,7 +2011,7 @@
   function applyPerformanceMode() {
     document.body.classList.toggle("ym-sl-perf-low", currentSettings.performanceMode === "low");
     if (fsKawarp) {
-      try { fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl && videoSamplingAllowed())); } catch (_) {}
+      try { fsKawarp.setMaxFps(kawarpFpsForPerformance()); } catch (_) {}
     }
     if (!fsKawarpActive || !fsKawarp || videoSamplingAllowed() || !fsKawarpVideoEl) return;
     // A running video feed must not survive a mode that forbids sampling. The
@@ -2029,11 +2021,6 @@
     const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
     fsKawarpVideoEl = null;
     fsKawarpVideoIsArt = false;
-    // Artwork is back in charge, so the backdrop may paint at the mode's rate
-    // again (the 30 cap exists only for the live-video path).
-    if (fsKawarp) {
-      try { fsKawarp.setMaxFps(kawarpFpsForPerformance()); } catch (_) {}
-    }
     if (artUrl) {
       fsKawarpArtUrl = hiResArt(artUrl);
       try { fsKawarp.loadImage(fsKawarpArtUrl); } catch (_) {}
@@ -19624,6 +19611,8 @@
     if (Math.abs(next - fsKawarpAppliedAudioSpeed) < 0.01) return;
     try {
       fsKawarp.setOptions({ animationSpeed: next });
+      // The paint rate follows pause and play, which always change the speed.
+      fsKawarp.setMaxFps(kawarpFpsForPerformance());
       fsKawarpAppliedAudioSpeed = next;
     } catch (_) {}
   }
@@ -19644,7 +19633,6 @@
       smoothing: 120,
       frameRate: 30,
     });
-    fsKawarp.setMaxFps(kawarpFpsForBackdrop(true));
     fsKawarpVideoEl = video;
     fsKawarpVideoIsArt = !!isArt;
     fsKawarpArtUrl = "";
@@ -19688,7 +19676,6 @@
     fsKawarpArtUrl = "";
     if (!fsKawarp || !fsKawarpActive) return true;
     try { fsKawarp.unloadVideo(); } catch (_) {}
-    try { fsKawarp.setMaxFps(kawarpFpsForBackdrop(false)); } catch (_) {}
     let hi = artUrl || "";
     if (!hi) {
       const track = getCurrentTrack();
@@ -19751,7 +19738,7 @@
         if (!fsKawarpVideoEl) fsKawarpArtUrl = artUrl;
       }
       fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
-      fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl));
+      fsKawarp.setMaxFps(kawarpFpsForPerformance());
       fsKawarp.start();
       syncFullscreenKawarpAudioSpeed();
       if (!fsKawarpAudioTimer) {

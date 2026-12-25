@@ -184,7 +184,8 @@
   // unchanged.)
   function kawarpFpsForPerformance() {
     if (performanceMode === "low") return 24;
-    if (performanceMode === "normal") return 30;
+    // Paused playback drifts at a tenth of the speed, so 30 paints look the same.
+    if (performanceMode === "normal" || playbackPaused() === true) return 30;
     return 60;
   }
 
@@ -1020,6 +1021,8 @@
     if (Math.abs(next - appliedAnimationSpeed) < 0.01) return;
     try {
       kawarpInstance.setOptions({ animationSpeed: next });
+      // The paint rate follows pause and play, which always change the speed.
+      kawarpInstance.setMaxFps(kawarpFpsForPerformance());
       appliedAnimationSpeed = next;
     } catch (_) {}
   }
@@ -1267,6 +1270,8 @@
     if (!kawarpInstance) return;
     if (kawarpSuspended || editorOwnsBackdrop()) { kawarpInstance.stop(); return; }
     setKawarpAnimationSpeed(currentKawarpSpeed(playbackPaused()));
+    // Playback can start between creating the instance and its first speed change.
+    try { kawarpInstance.setMaxFps(kawarpFpsForPerformance()); } catch (_) {}
     if (pageBgHost && pageBgHost.isConnected) kawarpInstance.start();
     else kawarpInstance.stop();
   }

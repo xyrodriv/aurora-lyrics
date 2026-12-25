@@ -105,6 +105,8 @@
     if (Math.abs(next - fsKawarpAppliedAudioSpeed) < 0.01) return;
     try {
       fsKawarp.setOptions({ animationSpeed: next });
+      // The paint rate follows pause and play, which always change the speed.
+      fsKawarp.setMaxFps(kawarpFpsForPerformance());
       fsKawarpAppliedAudioSpeed = next;
     } catch (_) {}
   }
@@ -125,7 +127,6 @@
       smoothing: 120,
       frameRate: 30,
     });
-    fsKawarp.setMaxFps(kawarpFpsForBackdrop(true));
     fsKawarpVideoEl = video;
     fsKawarpVideoIsArt = !!isArt;
     fsKawarpArtUrl = "";
@@ -169,7 +170,6 @@
     fsKawarpArtUrl = "";
     if (!fsKawarp || !fsKawarpActive) return true;
     try { fsKawarp.unloadVideo(); } catch (_) {}
-    try { fsKawarp.setMaxFps(kawarpFpsForBackdrop(false)); } catch (_) {}
     let hi = artUrl || "";
     if (!hi) {
       const track = getCurrentTrack();
@@ -232,7 +232,7 @@
         if (!fsKawarpVideoEl) fsKawarpArtUrl = artUrl;
       }
       fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
-      fsKawarp.setMaxFps(kawarpFpsForBackdrop(!!fsKawarpVideoEl));
+      fsKawarp.setMaxFps(kawarpFpsForPerformance());
       fsKawarp.start();
       syncFullscreenKawarpAudioSpeed();
       if (!fsKawarpAudioTimer) {
