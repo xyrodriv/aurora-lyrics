@@ -22,6 +22,12 @@
    * The lyrics stayed smooth because their animations run on the compositor,
    * but the main thread was saturated and the rest of YouTube Music sat near
    * 12 fps. With the guard the same passage holds ~60 fps and logs no resets.
+   *
+   * Every animation in the bundle goes through auroraAnimate(), which uses the
+   * native animate() saved by content/amll-native-animation.js. YouTube Music's
+   * polyfill has no getComputedTiming(), so the engine's drift check threw on
+   * every tick while a line was active: the rest of the tick was skipped, an
+   * overlapping line never got its fill, and timing was never corrected.
    */
   let braccatoRenderer = null;
   let braccatoMount = null;
@@ -80,6 +86,13 @@
     // free, not because it is a measured win.)
     const HALO_IDLE_CSS =
       "#ym-sl-panel .blyrics--line:not(.blyrics--active):not(.blyrics--animating) .blyrics-sweep-glow{display:none}";
+    // The highlight copy of a word sits at opacity 0 until the word is sung, but its
+    // sweep mask still costs the compositor every frame: about 380 of them held the
+    // player at 24 fps, and 36 fps without them. A finished line fades out after it
+    // loses both line classes, so the engine marks those words with aurora-fading.
+    const HIGHLIGHT_IDLE_CSS =
+      "#ym-sl-panel .blyrics--line:not(.blyrics--active):not(.blyrics--animating) .blyrics-word-highlight:not(.aurora-fading)," +
+      "#ym-sl-panel .blyrics-word-highlight[data-word-state=\"upcoming\"]:not(.aurora-fading){display:none}";
     // The panel carries ym-sl-no-glow when "Glow on sung words" is switched off
     // (see the add-on settings); this rule is what removes the halo pairs with
     // it. Edit the setting to hide the glow, not this CSS.
@@ -93,7 +106,7 @@
       '#ym-sl-panel.ym-sl-satoshi .ym-sl-braccato{--blyrics-font-family:"Satoshi",Avenir,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}';
     const style = document.createElement("style");
     style.id = "ym-sl-braccato-css";
-    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + FONT_FLAG_CSS;
+    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + FONT_FLAG_CSS;
     (document.head || document.documentElement).appendChild(style);
   }
 
