@@ -7,13 +7,14 @@
   overflow: auto;
   border: 1px solid rgba(255, 255, 255, .13);
   border-radius: 22px;
-  background: radial-gradient(ellipse at top left, #47142a, transparent 62%), #1a171c;
+  background: #1b1b1f;
   color: rgba(255, 255, 255, .85);
   font: 500 15px/1.45 "Satoshi", system-ui, sans-serif;
   text-align: left;
 }
 .fb::backdrop { background: rgba(6, 3, 8, .74); }
 .fb [hidden] { display: none; }
+.fb.resizing { overflow: hidden; }
 .fb h2 { margin: 0; color: #fff; font-size: 25px; font-weight: 820; line-height: 1.2; letter-spacing: -.04em; }
 .fb h2:focus { outline: none; }
 .fb p { margin: 0; }
@@ -44,7 +45,7 @@
 .fb .fb-send:disabled { opacity: .7; cursor: default; }
 
 .fb-done { padding: 14px 0 0; text-align: center; }
-.fb-done svg { width: 84px; height: 84px; margin-bottom: 14px; fill: none; stroke: #ff5d86; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.fb-done svg { display: block; width: 84px; height: 84px; margin: 0 auto 14px; fill: none; stroke: #ff5d86; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
 .fb-done path { stroke: #fff; }
 .fb-done p { margin-top: 6px; }
 .fb-done .fb-send { margin-top: 24px; }
@@ -58,15 +59,15 @@
 @media (prefers-reduced-motion: no-preference) {
   html:not(.still) .fb { opacity: 0; transform: translateY(12px) scale(.97); transition: opacity .16s ease, transform .16s ease, overlay .16s allow-discrete, display .16s allow-discrete; }
   html:not(.still) .fb[open] { opacity: 1; transform: none; transition-duration: .3s; transition-timing-function: cubic-bezier(.22, 1, .36, 1); }
-  html:not(.still) .fb-done circle { animation: fb-draw .6s cubic-bezier(.77, 0, .175, 1) backwards; }
-  html:not(.still) .fb-done path { animation: fb-draw .35s cubic-bezier(.22, 1, .36, 1) .45s backwards; }
+  html:not(.still) .fb-done circle { animation: fb-draw .6s cubic-bezier(.77, 0, .175, 1) .2s backwards; }
+  html:not(.still) .fb-done path { animation: fb-draw .35s cubic-bezier(.22, 1, .36, 1) .65s backwards; }
+  /* feedback.js sets the height the popup should grow or shrink to. */
+  .toolbar { transition: width .26s var(--ease), min-height .42s cubic-bezier(.45, 0, .15, 1); }
   @starting-style { html:not(.still) .fb[open] { opacity: 0; transform: translateY(16px) scale(.96); } }
 }
 @keyframes fb-draw { from { stroke-dashoffset: 1; opacity: 0; } 8% { opacity: 1; } }
 
-/* The popup is only as tall as its content, so make room for the form. */
-.toolbar:has(.fb[open]) { min-height: 540px; }
-.toolbar .fb { padding: 20px; }
+.toolbar .fb { padding: 20px; scrollbar-width: none; }
 
 /* ---- the buttons that open it ---- */
 
