@@ -6,13 +6,19 @@
       "title": "Smoother lyrics and backgrounds",
       "features": [],
       "improvements": [
-        "Kawarp backgrounds now move more smoothly and use less of your graphics card.",
+        "Kawarp backgrounds now move more smoothly and use much less of your graphics card.",
         "Video backgrounds in fullscreen now run at the full frame rate.",
         "Kawarp slows down while your music is paused to save power.",
+        "Lyrics stay smooth in fullscreen instead of getting slower the longer you listen.",
+        "The Better Lyrics style runs much more smoothly, especially on lines with a lot of words.",
         "The Spicy Lyrics human check now appears inside the lyrics panel instead of covering the whole page, and stays closed for the current song once you dismiss it."
       ],
       "fixes": [
-        "Fixed uneven, choppy word highlighting in the Spicy Lyrics style."
+        "Fixed uneven, choppy word highlighting in the Spicy Lyrics style.",
+        "Fixed the Better Lyrics style not filling in the next line when two lines overlap.",
+        "Fixed Better Lyrics running late after switching to it in the middle of a song.",
+        "Fixed Kawarp staying slow after refreshing the page while a song is playing.",
+        "Fixed animated covers hiding YouTube Music's buttons when you hover over them."
       ]
     },
     {
