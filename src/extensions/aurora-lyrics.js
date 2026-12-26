@@ -10128,7 +10128,8 @@
       .rv-line.rv-timed-line .rv-ink{background:none;color:#fff}
       .rv-singer,.rv-translation{display:block;font-size:.62em;font-weight:600;letter-spacing:normal}
       .rv-translation:empty{display:none}
-      .rv-singer{margin-bottom:.24em;opacity:.72}
+      .rv-singer{margin-bottom:.24em;opacity:.3;transition:opacity .3s ease-out}
+      .rv-line.singing>.rv-singer{opacity:.72}
       .rv-translation{margin-top:.24em}
       .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
       .rv-line:is(:hover,:active){background:none}
@@ -30283,18 +30284,8 @@
       // A singer's name sits above the first line of their part, in the same
       // column as the words: the line is a wrapping flex row, so a full-basis
       // child takes its own row and the translation below wraps to the next one.
-      if (contentLine.Singer && contentLine.Singer.name) {
-        const singerElement = h("div", { class: "line-singer" });
-        singerElement.appendChild(
-          h("span", { class: "line-singer-name", text: contentLine.Singer.name })
-        );
-        if (contentLine.Singer.realName) {
-          singerElement.appendChild(
-            h("span", { class: "line-singer-real", text: contentLine.Singer.realName })
-          );
-        }
-        lineElement.appendChild(singerElement);
-      }
+      const singerElement = singerLabel(contentLine.Singer);
+      if (singerElement) lineElement.appendChild(singerElement);
 
       // A line with neither line-level sync nor real span timing is unsynced:
       // render it as a static block (no syllable/letter karaoke).
@@ -32619,8 +32610,14 @@
   line-height: 1.2;
   letter-spacing: 0;
   text-transform: none;
-  opacity: .78;
+  opacity: .28;
   pointer-events: none;
+  transition: opacity .45s ease-out;
+}
+/* The name lights up and dims together with the words under it. */
+#ym-sl-amll-host .FmKaba_lyricLine.FmKaba_gradientMask > .line-singer {
+  opacity: .78;
+  transition-duration: .3s;
 }
 /* A duet line's part starts on the right, so its name does too. */
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
@@ -33330,20 +33327,12 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // exactly those three, so a fourth child appended to the line element survives
   // the engine rebuilding a line's words - which happens on every set and on
   // style rebuilds. CSS orders that child above the words (see AMLL_HOST_CSS).
-  function amllSingerLabel(line) {
-    const singer = line && line.__ymSinger;
+  function singerLabel(singer) {
     if (!singer || !singer.name) return null;
-    const label = document.createElement("div");
-    label.className = "line-singer";
-    const name = document.createElement("span");
-    name.className = "line-singer-name";
-    name.textContent = String(singer.name);
-    label.appendChild(name);
+    const label = h("div", { class: "line-singer" });
+    label.appendChild(h("span", { class: "line-singer-name", text: String(singer.name) }));
     if (singer.realName) {
-      const real = document.createElement("span");
-      real.className = "line-singer-real";
-      real.textContent = String(singer.realName);
-      label.appendChild(real);
+      label.appendChild(h("span", { class: "line-singer-real", text: String(singer.realName) }));
     }
     return label;
   }
@@ -33364,8 +33353,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // carries a label, and nothing else in the tree is a lyric name.
       const existing = el.querySelector(":scope > .line-singer");
       if (existing) continue;
-      const label = amllSingerLabel(line);
-      if (label) el.appendChild(label);
+      const label = singerLabel(line.__ymSinger);
+      if (!label) continue;
+      el.appendChild(label);
+      // The dim copy of the words is placed by hand and has to clear the name.
+      try { mainLine.brightness.captureGeometry(); } catch (e) {}
     }
   }
 
@@ -34700,9 +34692,16 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // it. Edit the setting to hide the glow, not this CSS.
     const GLOW_FLAG_CSS =
       "#ym-sl-panel.ym-sl-no-glow .blyrics-sweep-glow{display:none}";
+    // The name dims and lights with its line. It takes the line's text color, so
+    // a line that is not being sung keeps the engine's own dim level.
+    const SINGER_CSS =
+      "#ym-sl-panel .blyrics--line > .line-singer{display:block;margin-bottom:.1em;font-size:.4em;font-weight:700;line-height:1.2;letter-spacing:0;text-align:inherit;pointer-events:none;transition:color .3s ease-out}" +
+      "#ym-sl-panel .blyrics--line.blyrics--active > .line-singer{color:rgb(255 255 255/.78)}" +
+      "#ym-sl-panel .blyrics--line > .line-singer > span{display:block}" +
+      "#ym-sl-panel .blyrics--line > .line-singer > .line-singer-real{font-size:.72em;font-weight:600;opacity:.8}";
     const style = document.createElement("style");
     style.id = "ym-sl-braccato-css";
-    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS;
+    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + SINGER_CSS;
     (document.head || document.documentElement).appendChild(style);
   }
 
@@ -34871,6 +34870,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
+      if (line.Singer) lyric.singer = line.Singer;
       out.push(lyric);
       cursor = Math.max(cursor, end);
     });
@@ -35119,6 +35119,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         songwriters: songwriters,
         mount: braccatoMount,
       });
+      braccatoApplySingers(lyrics);
       braccatoApplyTranslations(lyrics);
       braccatoSyncCredits(content);
     } catch (error) {
@@ -35126,18 +35127,33 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
   }
 
-  // `setLyrics` ignores Lyric.translation; the package exposes it only through
-  // injectTranslation(doc, lineElement, text, language). The container's direct
-  // .blyrics--line children are in the same order as the array we handed it,
+  // The container's lines are in the same order as the array we handed it,
   // including the instrumental gap rows, so index is the mapping.
+  function braccatoLineElements() {
+    const container = braccatoMount && braccatoMount.querySelector(".blyrics-container");
+    return container
+      ? [...container.children].filter((element) => element.classList.contains("blyrics--line"))
+      : [];
+  }
+
+  // The engine has no singer names, so they are hung above the line afterwards.
+  function braccatoApplySingers(lyrics) {
+    let changed = false;
+    braccatoLineElements().forEach((lineElement, index) => {
+      const existing = lineElement.querySelector(":scope > .line-singer");
+      const label = singerLabel(lyrics[index] && lyrics[index].singer);
+      if (existing) existing.remove();
+      if (label) lineElement.prepend(label);
+      if (existing || label) changed = true;
+    });
+    if (changed) braccatoScheduleRelayout();
+  }
+
+  // `setLyrics` ignores Lyric.translation; the package exposes it only through
+  // injectTranslation(doc, lineElement, text, language).
   function braccatoApplyTranslations(lyrics) {
     if (!braccatoInjectTranslation || !braccatoMount || !Array.isArray(lyrics)) return;
-    const container = braccatoMount.querySelector(".blyrics-container");
-    if (!container) return;
-    const lineElements = Array.prototype.filter.call(
-      container.children,
-      (element) => element.classList && element.classList.contains("blyrics--line")
-    );
+    const lineElements = braccatoLineElements();
     let injected = false;
     lyrics.forEach((lyric, index) => {
       const lineElement = lineElements[index];
@@ -36182,6 +36198,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           EndTime: leadEnd,
           OppositeAligned: !!(line && line.OppositeAligned),
           __ymIndex: index,
+          Singer: line.Singer || null,
           // NOT `Background`: Spicy's line cleaner treats any line with a
           // Background property as a syllable-shaped entry and drops it.
           __ymBackground: backgrounds,

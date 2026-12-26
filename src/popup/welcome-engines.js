@@ -409,8 +409,14 @@ export const AMLL_CSS = `.amll-lyric-player {
   line-height: 1.2;
   letter-spacing: 0;
   text-transform: none;
-  opacity: .78;
+  opacity: .28;
   pointer-events: none;
+  transition: opacity .45s ease-out;
+}
+/* The name lights up and dims together with the words under it. */
+#ym-sl-amll-host .FmKaba_lyricLine.FmKaba_gradientMask > .line-singer {
+  opacity: .78;
+  transition-duration: .3s;
 }
 /* A duet line's part starts on the right, so its name does too. */
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
@@ -670,7 +676,8 @@ export const AURORA_CSS = `@property --rv-unfilled{syntax:"<color>";inherits:fal
       .rv-line.rv-timed-line .rv-ink{background:none;color:#fff}
       .rv-singer,.rv-translation{display:block;font-size:.62em;font-weight:600;letter-spacing:normal}
       .rv-translation:empty{display:none}
-      .rv-singer{margin-bottom:.24em;opacity:.72}
+      .rv-singer{margin-bottom:.24em;opacity:.3;transition:opacity .3s ease-out}
+      .rv-line.singing>.rv-singer{opacity:.72}
       .rv-translation{margin-top:.24em}
       .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
       .rv-line:is(:hover,:active){background:none}

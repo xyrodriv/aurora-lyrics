@@ -275,6 +275,7 @@
           EndTime: leadEnd,
           OppositeAligned: !!(line && line.OppositeAligned),
           __ymIndex: index,
+          Singer: line.Singer || null,
           // NOT `Background`: Spicy's line cleaner treats any line with a
           // Background property as a syllable-shaped entry and drops it.
           __ymBackground: backgrounds,

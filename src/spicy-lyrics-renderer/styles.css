@@ -174,6 +174,37 @@ body.spicy-renderer-portrait #SpicyLyricsPage .LyricsContainer .LyricsContent {
 	pointer-events: none;
 }
 
+/* A singer's name above the first line of their part. The line's own opacity
+   dims it with the words. */
+#SpicyLyricsPage.SpicyRenderer .line .line-singer {
+	flex: 0 0 100%;
+	order: -1;
+	margin-bottom: 0.1em;
+	font-size: 0.4em;
+	font-weight: 700;
+	line-height: 1.2;
+	letter-spacing: 0;
+	text-align: start;
+	text-shadow: none;
+	color: rgba(255, 255, 255, 0.78);
+	-webkit-text-fill-color: currentColor;
+	pointer-events: none;
+}
+
+#SpicyLyricsPage.SpicyRenderer .line.OppositeAligned .line-singer {
+	text-align: end;
+}
+
+#SpicyLyricsPage.SpicyRenderer .line .line-singer span {
+	display: block;
+}
+
+#SpicyLyricsPage.SpicyRenderer .line .line-singer .line-singer-real {
+	font-size: 0.72em;
+	font-weight: 600;
+	opacity: 0.8;
+}
+
 /* English gloss under a foreign line, matching the stock Aurora renderer. */
 #SpicyLyricsPage.SpicyRenderer .line .translation {
 	flex-basis: 100%;

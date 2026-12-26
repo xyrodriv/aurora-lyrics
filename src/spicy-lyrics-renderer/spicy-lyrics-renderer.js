@@ -3893,6 +3893,19 @@
       });
     });
   }
+  function applySingers(lyrics) {
+    lyrics.Content.forEach((line, index) => {
+      const singer = line && line.Singer;
+      if (!singer || !singer.name) return;
+      const key = `${line.__ymIndex != null ? line.__ymIndex : index}:-1`;
+      const element = page.querySelector(`.line[data-ym-trans-key="${key}"]`);
+      if (!element) return;
+      const label = makeEl("div", "line-singer");
+      label.appendChild(makeEl("span", "", String(singer.name)));
+      if (singer.realName) label.appendChild(makeEl("span", "line-singer-real", String(singer.realName)));
+      element.prepend(label);
+    });
+  }
   function applyTranslations(translations) {
     const map = translations && typeof translations === "object" ? translations : {};
     const lines = page.querySelectorAll(".line");
@@ -4000,6 +4013,7 @@
       if (!lineCount) throw new Error("Renderer produced no lines");
       lyricsLoaded = true;
       tagTranslationKeys(lyrics);
+      applySingers(lyrics);
       smoothLayer = page.querySelector(".VirtualLyricsContainer");
       appendSpicyFooter(credits);
       smoothMax = smoothMaxScroll();

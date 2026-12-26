@@ -630,8 +630,14 @@
   line-height: 1.2;
   letter-spacing: 0;
   text-transform: none;
-  opacity: .78;
+  opacity: .28;
   pointer-events: none;
+  transition: opacity .45s ease-out;
+}
+/* The name lights up and dims together with the words under it. */
+#ym-sl-amll-host .FmKaba_lyricLine.FmKaba_gradientMask > .line-singer {
+  opacity: .78;
+  transition-duration: .3s;
 }
 /* A duet line's part starts on the right, so its name does too. */
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
@@ -1341,20 +1347,12 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // exactly those three, so a fourth child appended to the line element survives
   // the engine rebuilding a line's words - which happens on every set and on
   // style rebuilds. CSS orders that child above the words (see AMLL_HOST_CSS).
-  function amllSingerLabel(line) {
-    const singer = line && line.__ymSinger;
+  function singerLabel(singer) {
     if (!singer || !singer.name) return null;
-    const label = document.createElement("div");
-    label.className = "line-singer";
-    const name = document.createElement("span");
-    name.className = "line-singer-name";
-    name.textContent = String(singer.name);
-    label.appendChild(name);
+    const label = h("div", { class: "line-singer" });
+    label.appendChild(h("span", { class: "line-singer-name", text: String(singer.name) }));
     if (singer.realName) {
-      const real = document.createElement("span");
-      real.className = "line-singer-real";
-      real.textContent = String(singer.realName);
-      label.appendChild(real);
+      label.appendChild(h("span", { class: "line-singer-real", text: String(singer.realName) }));
     }
     return label;
   }
@@ -1375,8 +1373,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // carries a label, and nothing else in the tree is a lyric name.
       const existing = el.querySelector(":scope > .line-singer");
       if (existing) continue;
-      const label = amllSingerLabel(line);
-      if (label) el.appendChild(label);
+      const label = singerLabel(line.__ymSinger);
+      if (!label) continue;
+      el.appendChild(label);
+      // The dim copy of the words is placed by hand and has to clear the name.
+      try { mainLine.brightness.captureGeometry(); } catch (e) {}
     }
   }
 

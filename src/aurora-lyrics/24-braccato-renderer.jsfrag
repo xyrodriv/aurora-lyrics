@@ -98,9 +98,16 @@
     // it. Edit the setting to hide the glow, not this CSS.
     const GLOW_FLAG_CSS =
       "#ym-sl-panel.ym-sl-no-glow .blyrics-sweep-glow{display:none}";
+    // The name dims and lights with its line. It takes the line's text color, so
+    // a line that is not being sung keeps the engine's own dim level.
+    const SINGER_CSS =
+      "#ym-sl-panel .blyrics--line > .line-singer{display:block;margin-bottom:.1em;font-size:.4em;font-weight:700;line-height:1.2;letter-spacing:0;text-align:inherit;pointer-events:none;transition:color .3s ease-out}" +
+      "#ym-sl-panel .blyrics--line.blyrics--active > .line-singer{color:rgb(255 255 255/.78)}" +
+      "#ym-sl-panel .blyrics--line > .line-singer > span{display:block}" +
+      "#ym-sl-panel .blyrics--line > .line-singer > .line-singer-real{font-size:.72em;font-weight:600;opacity:.8}";
     const style = document.createElement("style");
     style.id = "ym-sl-braccato-css";
-    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS;
+    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + SINGER_CSS;
     (document.head || document.documentElement).appendChild(style);
   }
 
@@ -269,6 +276,7 @@
         if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
+      if (line.Singer) lyric.singer = line.Singer;
       out.push(lyric);
       cursor = Math.max(cursor, end);
     });
@@ -517,6 +525,7 @@
         songwriters: songwriters,
         mount: braccatoMount,
       });
+      braccatoApplySingers(lyrics);
       braccatoApplyTranslations(lyrics);
       braccatoSyncCredits(content);
     } catch (error) {
@@ -524,18 +533,33 @@
     }
   }
 
-  // `setLyrics` ignores Lyric.translation; the package exposes it only through
-  // injectTranslation(doc, lineElement, text, language). The container's direct
-  // .blyrics--line children are in the same order as the array we handed it,
+  // The container's lines are in the same order as the array we handed it,
   // including the instrumental gap rows, so index is the mapping.
+  function braccatoLineElements() {
+    const container = braccatoMount && braccatoMount.querySelector(".blyrics-container");
+    return container
+      ? [...container.children].filter((element) => element.classList.contains("blyrics--line"))
+      : [];
+  }
+
+  // The engine has no singer names, so they are hung above the line afterwards.
+  function braccatoApplySingers(lyrics) {
+    let changed = false;
+    braccatoLineElements().forEach((lineElement, index) => {
+      const existing = lineElement.querySelector(":scope > .line-singer");
+      const label = singerLabel(lyrics[index] && lyrics[index].singer);
+      if (existing) existing.remove();
+      if (label) lineElement.prepend(label);
+      if (existing || label) changed = true;
+    });
+    if (changed) braccatoScheduleRelayout();
+  }
+
+  // `setLyrics` ignores Lyric.translation; the package exposes it only through
+  // injectTranslation(doc, lineElement, text, language).
   function braccatoApplyTranslations(lyrics) {
     if (!braccatoInjectTranslation || !braccatoMount || !Array.isArray(lyrics)) return;
-    const container = braccatoMount.querySelector(".blyrics-container");
-    if (!container) return;
-    const lineElements = Array.prototype.filter.call(
-      container.children,
-      (element) => element.classList && element.classList.contains("blyrics--line")
-    );
+    const lineElements = braccatoLineElements();
     let injected = false;
     lyrics.forEach((lyric, index) => {
       const lineElement = lineElements[index];

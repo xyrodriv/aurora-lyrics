@@ -7154,8 +7154,11 @@ var LineBrightness = class LineBrightness2 {
     ].map((value) => LineBrightness2.parsePx(value));
     if (edges.some((value) => value === void 0)) return;
     const [paddingTop, paddingLeft, paddingRight, marginTop, marginLeft, marginRight] = edges;
+    // Aurora: a singer's name sits above the words, so the copy starts below it.
+    const singer = parent.querySelector(":scope > .line-singer");
+    const singerHeight = singer ? singer.offsetHeight + (Number.parseFloat(getComputedStyle(singer).marginBottom) || 0) : 0;
     return {
-      top: `${paddingTop + marginTop}px`,
+      top: `${paddingTop + marginTop + singerHeight}px`,
       left: `${paddingLeft + marginLeft}px`,
       right: `${paddingRight + marginRight}px`
     };
