@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "1.14.0",
+      "date": "2026-12-26",
+      "title": "A whole new PiP",
+      "features": [
+        "**PiP Lyrics, rebuilt**\nThe floating window now uses the same lyric styles as the main player, so it matches the renderer you picked.",
+        "**Stage Mode in PiP**\nFill the window with your lyrics and hide everything else. Use the button next to Like or press S.",
+        "**A layout for every size**\nResize the window and it switches between mini, tall and wide layouts. Music videos work in PiP too."
+      ],
+      "improvements": [
+        "**Smoother everywhere**\nLyrics, covers and controls glide into place when you resize the window, change songs or switch layouts.",
+        "**Better song changes**\nCovers, videos and the moving background fade from one song to the next.",
+        "**Switch between song and music video**\nChange versions right from PiP when a track has both.",
+        "**Songs without lyrics**\nPiP shows a large cover and what's up next instead of an empty space.",
+        "**Keyboard controls**\nIn PiP, use Space to play or pause, the arrow keys, N and P to change tracks, M to mute, L to like and S for Stage Mode.",
+        "**Song Notes is gone**\nThe Song Notes add-on has been removed. If you had it on, it removes itself the next time you open YouTube Music."
+      ],
+      "fixes": [
+        "**Track-change notifications**\nNotifications now show up on every page, not only when the full player is open."
+      ]
+    },
+    {
       "version": "1.13.2",
       "date": "2026-12-26",
       "title": "Better Lyrics fixes",
