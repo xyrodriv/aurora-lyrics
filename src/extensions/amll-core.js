@@ -3897,6 +3897,8 @@ function getPosYSpringPolicy(isSeeking, isInterludeActive, intervalMs, isEndOfSo
   };
 }
 var MIN_INTERLUDE_GAP = Duration.fromMillis(7e3);
+var FOCUS_RETURN_MIN_MS = 400;
+var FOCUS_SAME_START_MS = 100;
 var TimelineController = class {
   lyricBounds = [];
   /**
@@ -4051,21 +4053,39 @@ var TimelineController = class {
     for (const id of this.highlightedGroupsSet) if (!this.playingGroupsSet.has(id)) this.expiredHighlightedIds.push(id);
     const addedPlayingCount = this.addedPlayingIds.length;
     const expiredCount = this.expiredHighlightedIds.length;
+    const removedPlayingCount = this.removedPlayingIds.length;
     for (let i = 0; i < addedPlayingCount; i++) {
       const id = this.addedPlayingIds[i];
       this.highlightedGroupsSet.add(id);
       this.addedHighlightedIds.push(id);
     }
-    if (addedPlayingCount > 0) {
+    // A finished line stays lit only while nothing else is being sung.
+    if ((addedPlayingCount > 0 || removedPlayingCount > 0) && this.playingGroupsSet.size > 0) {
       for (let i = 0; i < expiredCount; i++) {
         const id = this.expiredHighlightedIds[i];
         this.highlightedGroupsSet.delete(id);
         this.removedHighlightedIds.push(id);
       }
-      let minHighlighted = Number.POSITIVE_INFINITY;
-      for (const id of this.highlightedGroupsSet) if (id < minHighlighted) minHighlighted = id;
-      this.snapshot.scrollToIndex = minHighlighted;
+      const focus = this.resolvePlayingFocus(this.playingGroupsSet);
+      const isReturning = addedPlayingCount === 0 && focus < this.snapshot.scrollToIndex;
+      const remaining = Duration.asMillis(MediaTime.since(this.lyricBounds[focus].endTime, time));
+      // Going back to a line that is about to end would only make the list bounce.
+      if (!isReturning || remaining >= FOCUS_RETURN_MIN_MS) this.snapshot.scrollToIndex = focus;
     }
+  }
+  /**
+  * The line to follow while lines overlap: the one that started last. Lines that
+  * start together count as one, so the first of them is followed.
+  */
+  resolvePlayingFocus(playing) {
+    let newest = -1;
+    for (const id of playing) if (id > newest) newest = id;
+    let focus = newest;
+    for (const id of playing) {
+      const lead = Duration.asMillis(MediaTime.since(this.lyricBounds[newest].startTime, this.lyricBounds[id].startTime));
+      if (id < focus && lead <= FOCUS_SAME_START_MS) focus = id;
+    }
+    return focus;
   }
   /**
   * 处理 Seek 时的时间线推导
@@ -4107,7 +4127,7 @@ var TimelineController = class {
     }
     const anchorStart = this.lyricBounds[anchorIndex].startTime;
     let minPlaying = -1;
-    let minHighlighted = -1;
+    let lingeringEnd = MediaTime.ZERO;
     for (let i = anchorIndex; i >= 0; i--) {
       const bound = this.lyricBounds[i];
       if (bound.endTime <= anchorStart) continue;
@@ -4116,11 +4136,16 @@ var TimelineController = class {
         minPlaying = i;
       }
       nextHighlighted.add(i);
-      minHighlighted = i;
+      lingeringEnd = MediaTime.max(lingeringEnd, bound.endTime);
     }
+    // Match normal playback: the lines being sung, or else whichever ended last.
+    for (const id of nextHighlighted) {
+      if (nextPlaying.size > 0 ? !nextPlaying.has(id) : this.lyricBounds[id].endTime < lingeringEnd) nextHighlighted.delete(id);
+    }
+    const seekFocus = this.resolvePlayingFocus(nextHighlighted);
     if (dropLingeringWhenIdle && nextPlaying.size === 0) nextHighlighted.clear();
     this.playbackCursor = minPlaying === -1 ? firstGreater : minPlaying;
-    this.snapshot.scrollToIndex = minHighlighted;
+    this.snapshot.scrollToIndex = seekFocus;
     this.commitSeekDiff();
   }
   /**
@@ -4833,7 +4858,8 @@ var LyricPlayerBase = class extends EventTarget {
     }
     const visual = this.visualFrame;
     visual.latestIndex = snapshot.latestHighlightedIndex ?? snapshot.scrollToIndex;
-    visual.passedBoundary = interlude ? interlude.anchorLineIndex + 1 : snapshot.scrollToIndex;
+    // An earlier line can still be playing above the one being followed.
+    visual.passedBoundary = interlude ? interlude.anchorLineIndex + 1 : Math.min(snapshot.scrollToIndex, ...snapshot.highlightedGroups);
     visual.isNarrowViewport = this.size[0] <= 1024;
     let windowEarliest = snapshot.scrollToIndex;
     let windowLatest = snapshot.scrollToIndex;
@@ -7325,6 +7351,7 @@ var LyricLineEl = class extends LyricLineBase {
     this.element.classList.remove(lyric_player_module_default.active);
     this.setRenderMode(LyricLineRenderMode.SOLID);
     const main = this.element.children[0];
+    for (const word of this.splittedWords) for (const a of word.elementAnimations) auroraAmllEndLine(a);
     for (const word of this.splittedWords) for (const a of word.elementAnimations) if (a.id === "float-word" || a.id.includes("emphasize-word-float-only")) {
       if (auroraAmllNativeAnimate) {
         const delay = Number(auroraAmllAnimationTiming(a)?.delay ?? 0);
@@ -7881,13 +7908,43 @@ var auroraAmllRestStyles = /* @__PURE__ */ new WeakMap();
 function auroraAmllSettle(animation) {
   const rest = auroraAmllRestStyles.get(animation);
   if (!rest) return false;
-  if (rest.transform) rest.element.style.transform = rest.transform;
+  if (rest.transform) {
+    if (rest.lineEnded) auroraAmllLowerLetter(rest);
+    else {
+      rest.element.style.transform = rest.transform;
+      rest.settled = true;
+    }
+  }
   animation.cancel();
   return true;
 }
 function auroraAmllUnsettle(animation) {
   const rest = auroraAmllRestStyles.get(animation);
-  if (rest?.transform) rest.element.style.transform = "";
+  if (!rest?.transform) return;
+  rest.lineEnded = false;
+  rest.settled = false;
+  rest.lowering?.cancel();
+  rest.lowering = void 0;
+  rest.element.style.transform = "";
+}
+// The dim copy of a finished line has its letters down. Letters that stayed raised
+// jumped up when that copy was removed, so lower them like the words around them.
+function auroraAmllLowerLetter(rest) {
+  rest.settled = false;
+  rest.element.style.transform = "";
+  rest.lowering = auroraAmllAnimate(rest.element, [{ transform: "translateY(0em)" }, { transform: rest.transform }], {
+    duration: 1e3,
+    direction: "reverse",
+    easing: "ease-out",
+    id: "aurora-amll-letter-lower"
+  });
+}
+function auroraAmllEndLine(animation) {
+  const rest = auroraAmllRestStyles.get(animation);
+  if (!rest?.transform || rest.lineEnded) return;
+  // A letter still in its wave is lowered when the wave finishes.
+  rest.lineEnded = true;
+  if (rest.settled) auroraAmllLowerLetter(rest);
 }
 function auroraAmllAnimationTiming(animation) {
   return auroraAmllAnimationOptions.get(animation) ?? animation.effect?.getComputedTiming?.();
