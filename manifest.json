@@ -47,7 +47,8 @@
         "https://music.youtube.com/*"
       ],
       "js": [
-        "src/content/amll-native-animation.js"
+        "src/content/amll-native-animation.js",
+        "src/content/player-style-cost.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
