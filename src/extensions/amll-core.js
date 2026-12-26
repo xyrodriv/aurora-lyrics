@@ -7576,6 +7576,12 @@ var LyricLineEl = class extends LyricLineBase {
     }
     const mainStyle = getComputedStyle(this.element.children[0]);
     this.measureWords();
+    // Every word measures 0 while the panel is hidden. A mask built from that has
+    // NaN stops and lights the whole line, so wait for the first real size.
+    if (this.splittedWords.length > 0 && this.splittedWords.every((w) => w.width + w.padding * 2 <= 0)) {
+      this.invalidateMask();
+      return false;
+    }
     this.brightness.captureGeometry(mainStyle);
     const maxEndTime = Math.max(0, ...this.splittedWords.map((w) => w.endTime), this.lyricLine.endTime);
     const containerWidth = this.balancer?.getContainerWidth(mainStyle) ?? 0;
