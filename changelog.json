@@ -6,6 +6,7 @@
       "title": "Smoother lyrics and backgrounds",
       "features": [],
       "improvements": [
+        "**Massive performance boost**\nLyrics now scroll much more smoothly, with the biggest difference in the Apple Music style.",
         "Kawarp backgrounds now move more smoothly and use much less of your graphics card.",
         "Video backgrounds in fullscreen now run at the full frame rate.",
         "Kawarp slows down while your music is paused to save power.",
