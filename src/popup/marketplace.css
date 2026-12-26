@@ -635,7 +635,6 @@ article > .install {
 .pip,
 .mini,
 .window,
-.paper,
 .visual-keys kbd {
   border: 1px solid #fff4;
   border-radius: 3cqw;
@@ -691,47 +690,6 @@ article > .install {
   padding: 5cqw;
 }
 
-.paper {
-  width: 38cqw;
-  padding: 3cqw 3.5cqw 4cqw;
-  rotate: -7deg;
-  position: relative;
-  background: linear-gradient(#ffd064 0 7cqw, #fff9ec 7cqw);
-  color: #37241e;
-  box-shadow:
-    0 3cqw 6cqw #5c1d2544,
-    1.5cqw 1.4cqw #ffedc1;
-  border-radius: 2.8cqw;
-}
-.paper b {
-  display: block;
-  font-size: 4.6cqw;
-  line-height: 1.2;
-  margin: 6.5cqw 0 2.2cqw;
-  font-weight: 850;
-}
-.paper i {
-  display: block;
-  height: 0.82cqw;
-  border-radius: 1cqw;
-  background: #5036313a;
-  margin-top: 2.35cqw;
-}
-.paper i:last-of-type {
-  width: 60%;
-}
-.paper svg {
-  position: absolute;
-  width: 14cqw;
-  height: 14cqw;
-  bottom: -2.6cqw;
-  right: -4.2cqw;
-  background: #fb5b47;
-  color: white;
-  padding: 3cqw;
-  border-radius: 50%;
-  box-shadow: 0 1cqw 2cqw #5c1d2544;
-}
 .cover .wash {
   position: absolute;
   inset: 0;

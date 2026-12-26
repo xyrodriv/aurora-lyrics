@@ -65,7 +65,7 @@ The YouTube Music page's localStorage holds:
 - The optional community-offset display name, so you do not have to retype it.
 - The owner token for an offset you posted, so Undo works after a reload.
 - Per-video offset values and fullscreen layout/rating choices.
-- Plain-text song notes you save for a track.
+- Song notes saved with the Song Notes add-on in 1.13.2 or earlier. The add-on is gone and Aurora no longer reads them. They stay until you clear the site's data.
 - [Animated Artwork](#animated-artwork) search results and lookup times.
 
 The Spicy SDK frame's own localStorage keeps its six-hour verification pass, so the human check is not repeated for every song. The pass is scoped to the Spicy frame's origin and the current browser/network; Aurora does not read it. The frame deletes an expired pass the next time it loads, and clearing that site's data removes it immediately; Spicy's [SDK Privacy Notice](https://developers.spicylyrics.org/privacy/sdk) explains the pass and its lifetime. Cloudflare Turnstile may also store and read its own data in the frame under [Cloudflare's Turnstile privacy policy](https://www.cloudflare.com/turnstile-privacy-policy/).
@@ -104,7 +104,7 @@ For Chrome Web Store disclosure, the extension handles these categories:
 - **Website content** includes the video ID, title, artist, album and duration read from YouTube Music. Aurora uses these details to find lyrics and artwork, match offsets and handle lyric requests.
 - **Profile details** include a signed-in maker's public display name, avatar and profile URL. The extension saves these locally for the offset form. A display name is optional when posting an offset.
 - **Activity and submissions** include sync view counts, lyric requests, shared offsets and problem reports as described above.
-- **Local storage** includes add-on settings, player preferences, cached lyrics and artwork results, imported TTML files, song notes and fullscreen choices.
+- **Local storage** includes add-on settings, player preferences, cached lyrics and artwork results, imported TTML files and fullscreen choices.
 
 The Spicy Lyrics SDK's verification frame also processes your IP address and
 technical details of your browser and connection, and passes them to Cloudflare

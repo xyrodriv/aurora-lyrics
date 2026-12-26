@@ -14,7 +14,6 @@ const visuals = {
   "ytmod-sleep-timer": ["timer-preview", "timer", "Fade out your music as you fall asleep."],
   "ytmod-pip-lyrics": ["sun", "pip", "Keep lyrics in view while you work."],
   "ytmod-next-up": ["kawarp", "queue", "See the next song in your player bar."],
-  "ytmod-song-notes": ["sun", "paper", "Save private notes for each song."],
   "snippet-track-toast": ["art", "toast", "See a notification when the track changes."],
   "snippet-centered-home": ["kawarp", "center", "Center your YouTube Music home feed."],
   "snippet-npv-panel": ["kawarp", "npv", "Keep the current track beside your library."],
@@ -86,7 +85,6 @@ function cover(ext) {
     playlist: '<div class="playlist-demo"><b></b><span><small>Playlist</small>After hours</span><i></i><i></i></div>',
     seek: '<div class="seek-demo"><b>We come alive <small>1:24</small></b><i></i></div>',
     keys: "<kbd>←</kbd><kbd>→</kbd>",
-    paper: '<div class="paper"><b>Song notes</b><i></i><i></i><i></i>' + icon("music") + "</div>",
     timer: '<img alt="" src="art/timer.webp">',
     pip: '<div class="pip">We come alive</div>',
     toast:
@@ -110,7 +108,7 @@ function cover(ext) {
       ).join("") +
       "</div>",
   };
-  const wash = ["record", "npv", "keys", "queue", "toast", "pip", "waveform", "paper", "timer"].includes(
+  const wash = ["record", "npv", "keys", "queue", "toast", "pip", "waveform", "timer"].includes(
     style,
   )
     ? '<video class="wash" muted loop playsinline disablepictureinpicture preload="none" poster="art/kw-' +

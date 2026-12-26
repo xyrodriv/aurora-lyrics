@@ -325,21 +325,6 @@ const AVAILABLE = [
       { key: "showArt", label: "Show the cover art", type: "toggle", default: true },
     ],
   },
-  {
-    id: "ytmod-song-notes",
-    name: "Song Notes",
-    author: "Aurora Lyrics",
-    category: "Extensions",
-    stars: 5,
-    tags: ["notes", "memo", "per-song", "utility"],
-    description: "Save plain-text notes for any song and read them back the next time it plays. Notes are stored in your browser, keyed to the video, and the button shows a dot when the current song has one.",
-    version: "1.0.0",
-    lastUpdated: "2026-09-29",
-    jsUrl: chrome.runtime.getURL("src/extensions/song-notes.js"),
-    // No settings: the add-on is a single button plus its own popup, and empty
-    // settings render no Settings section at all (same as Ambient / Sleep Timer).
-    settings: [],
-  },
 
   /* ---- Snippets ---------------------------------------------------------
      Small standalone tweaks that are NOT add-ons, but deliberately carry the

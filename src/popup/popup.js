@@ -790,7 +790,6 @@ const quickIcons = {
   "ytmod-smooth-motion": "M2 16C12 16 10 8 20 8M15 3l5 5-5 5",
   "ytmod-pip-lyrics": "M3 4h18v16H3ZM11 11h7v6h-7Z",
   "ytmod-next-up": "M3 5h18M3 11h9M3 17h6M15 10l7 5-7 5Z",
-  "ytmod-song-notes": "M5 3h14v13l-5 5H5ZM14 21v-5h5M9 8h6M9 12h4",
   "snippet-track-toast": "M3 5h18v14H3ZM7 10h10M7 14h6",
   "snippet-centered-home": "M3 11l9-8 9 8M5 10v11h5v-7h4v7h5V10",
   "snippet-npv-panel": "M3 4h18v16H3ZM14 4v16M17 8h1M17 12h1",
@@ -810,7 +809,7 @@ const demoBackdrops = {
   "apple-music": "swirl", "ytmod-artist-profiles": "art", "ytmod-playlists": "kawarp",
   "ytmod-albums": "flow", "ytmod-spicy-lyrics": "kw-waveform",
   "ytmod-smooth-motion": "kw-npv", "ytmod-animated-art": "matchlight", "ytmod-sleep-timer": "kw-timer",
-  "ytmod-pip-lyrics": "kw-pip", "ytmod-next-up": "kw-queue", "ytmod-song-notes": "kw-paper",
+  "ytmod-pip-lyrics": "kw-pip", "ytmod-next-up": "kw-queue",
   "snippet-track-toast": "kw-toast", "snippet-centered-home": "kawarp", "snippet-npv-panel": "kw-npv",
   "snippet-lyric-preview": "dawn", "snippet-arrow-seek": "kw-keys", "snippet-gapless-playback": "kw-waveform",
 };
