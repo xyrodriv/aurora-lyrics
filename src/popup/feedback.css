@@ -62,7 +62,7 @@
   html:not(.still) .fb-done circle { animation: fb-draw .6s cubic-bezier(.77, 0, .175, 1) .2s backwards; }
   html:not(.still) .fb-done path { animation: fb-draw .35s cubic-bezier(.22, 1, .36, 1) .65s backwards; }
   /* feedback.js sets the height the popup should grow or shrink to. */
-  .toolbar { transition: width .26s var(--ease), min-height .42s cubic-bezier(.45, 0, .15, 1); }
+  .toolbar { transition: min-height .42s cubic-bezier(.45, 0, .15, 1); }
   @starting-style { html:not(.still) .fb[open] { opacity: 0; transform: translateY(16px) scale(.96); } }
 }
 @keyframes fb-draw { from { stroke-dashoffset: 1; opacity: 0; } 8% { opacity: 1; } }
@@ -71,10 +71,10 @@
 
 /* ---- the buttons that open it ---- */
 
-.feedback-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; color: var(--muted); font-size: 13px; font-weight: 600; }
-.feedback-row button { display: flex; align-items: center; gap: 7px; padding: 8px 13px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: background .18s ease; }
-.feedback-row button:hover { background: rgba(255, 255, 255, .15); }
-.feedback-row svg, .bar-feedback svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.foot { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--line-strong); }
+.foot :is(a, button) { display: flex; align-items: center; gap: 7px; margin: 0 -8px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 650 13px Satoshi, sans-serif; text-decoration: none; cursor: pointer; transition: color .18s ease; }
+.foot :is(a, button):hover { color: #fff; }
+.foot svg, .bar-feedback svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .bar-feedback { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 13px; border: 0; border-radius: 99px; background: none; color: inherit; font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .bar-feedback:hover { background: #ffffff0c; color: #fff; }

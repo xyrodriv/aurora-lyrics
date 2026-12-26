@@ -28,8 +28,11 @@ const ui = {
   pages: $("pages"),
   pagesTrack: $("pagesTrack"),
   mk: $("mk"),
-  mkOff: $("mkOff"),
-  embedSwitch: $("embedSwitch"),
+  library: $("library"),
+  quick: $("quick"),
+  listTitle: $("listTitle"),
+  manageLink: $("manageLink"),
+  listToggle: $("listToggle"),
   mkDetailView: $("mkDetailView"),
   mkTabs: $("mkTabs"),
   mkRows: $("mkRows"),
@@ -1103,8 +1106,10 @@ function mkApplyEmbedded(on) {
   mkEmbedOn = on;
   requestAnimationFrame(resizePages);
   if (ui.mk) ui.mk.hidden = !on;
-  if (ui.mkOff) ui.mkOff.hidden = on;
-  if (ui.embedSwitch) ui.embedSwitch.setAttribute("aria-checked", on ? "true" : "false");
+  ui.library.hidden = ui.quick.hidden = on;
+  ui.manageLink.hidden = !on;
+  ui.listTitle.textContent = on ? "All add-ons" : "Quick controls";
+  ui.listToggle.textContent = on ? "Show less" : "Show all";
 }
 
 function mkPersistEmbedded(on) {
@@ -1164,13 +1169,11 @@ if (ui.mkTabs) {
   }
 }
 
-if (ui.embedSwitch) {
-  ui.embedSwitch.addEventListener("click", () => {
-    const next = !mkEmbedOn;
-    mkApplyEmbedded(next);
-    mkPersistEmbedded(next);
-  });
-}
+ui.listToggle.addEventListener("click", () => {
+  const next = !mkEmbedOn;
+  mkApplyEmbedded(next);
+  mkPersistEmbedded(next);
+});
 mkLoadEmbedded();
 
 /* ---- first paint -------------------------------------------------------- */

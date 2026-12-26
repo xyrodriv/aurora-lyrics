@@ -31,10 +31,6 @@ html { color-scheme: dark; }
 
 body {
   width: 400px;
-  /* The detail sheet needs more room than the list, so the popup widens while
-     it is open and settles back when it closes. Chrome sizes the popup to its
-     content, so the transition drives the window width with it. */
-  transition: width .26s var(--ease);
   background: var(--panel);
   color: var(--text);
   font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -46,7 +42,6 @@ body {
 }
 
 .shell { display: flex; flex-direction: column; gap: 12px; }
-body.mk-detail-open { width: 480px; }
 /* The detail sheet covers the frame, so the pages behind it can give height
    back while it is open: the popup shrinks with the pages frame (which already
    animates its height), instead of staying as tall as the compact catalogue. */
@@ -101,21 +96,6 @@ a.btn, a.name { text-decoration: none; }
   outline: 2px solid #e01040;
   outline-offset: 2px;
 }
-.embed-toggle {
-  display: flex;
-  flex: none;
-  white-space: nowrap;
-  align-items: center;
-  gap: 5px;
-  color: var(--dim);
-  font-size: 9px;
-  font-weight: 650;
-  letter-spacing: .02em;
-}
-.embed-toggle .switch { width: 28px; height: 16px; }
-.embed-toggle .switch::after { top: 2px; left: 2px; width: 12px; height: 12px; }
-.embed-toggle .switch[aria-checked="true"]::after { transform: translateX(12px); }
-
 /* -- status pill ----------------------------------------------------------
    Removed: a green "connected" badge read as a dashboard control when the popup
    is only a snapshot. The rules are gone with the element, and popup.js no
@@ -406,20 +386,6 @@ a.btn, a.name { text-decoration: none; }
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .mk[hidden] { display: none; }
-.mk-off {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 20px;
-  color: var(--dim);
-  font-size: 10.5px;
-  text-align: center;
-}
-.mk-off[hidden] { display: none; }
-.mk-off p { margin: 0; }
 .mk-list {
   display: flex;
   flex-direction: column;
@@ -877,18 +843,17 @@ a.btn, a.name { text-decoration: none; }
 .wn-item[open] .wn-list:first-of-type { margin-top: 6px; }
 
 /* Toolbar only. The full add-ons page also imports this file. */
-.toolbar { --panel:#111115; --muted:#aba9b4; width:410px; padding:18px 19px 14px; }
+.toolbar { --panel:#111115; --muted:#aba9b4; width:500px; padding:20px 22px 14px; }
 .toolbar .shell {gap:15px}
 .toolbar .logo {width:30px;height:30px;border-radius:9px}
 .toolbar .name {font-size:19px;letter-spacing:-.045em;font-weight:850}
 .toolbar .ver {margin:2px auto 0 0;padding:0;background:none;box-shadow:none;font-size:12px;color:#96939f}
 .toolbar .site {display:flex;align-items:center;gap:6px;font-size:12px;padding:7px 10px;margin:0}
-.toolbar :is(.site,.library,.quick-link,.embed-toggle) svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.toolbar :is(.site,.library,.quick-link) svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .toolbar .tabs {background:none;box-shadow:inset 0 -1px var(--line-strong);border-radius:0;padding-block:0}
 .toolbar .tab {height:36px;font-size:14px;font-weight:700;padding-bottom:9px}
 .toolbar .tabs::before {top:auto;bottom:0;height:2px;box-shadow:none;background:#ff3464}
-.toolbar .mk-off {display:block;padding:0;text-align:left;color:var(--muted);font-size:13px}
-.toolbar .mk-off[hidden] {display:none}
+.toolbar :is(.library,#quick,.mk)[hidden] {display:none}
 .library {position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;
   padding:19px 20px;color:white;border-radius:16px;text-decoration:none;
   background:linear-gradient(110deg,#210b1e 3%,#6d1237c9 52%,#ff487530),url(art/dawn.webp) center/cover}
@@ -899,24 +864,21 @@ a.btn, a.name { text-decoration: none; }
 .sleeve::after,.sleeve i {content:"";position:absolute;inset:0;box-shadow:0 6px 18px #16041a69}
 .sleeve::after {background:url(art/dawn.webp) 65% center/cover;border-radius:6px;box-shadow:inset 0 0 0 1px #ffffff29,0 6px 14px #15071870}
 .sleeve i {border-radius:50%;transform:translateX(46%);background:radial-gradient(circle,#16071b 3%,#ff849d 4% 20%,transparent 21%),repeating-radial-gradient(circle,#0004 0 1px,transparent 1px 2px),repeating-conic-gradient(#101014 0deg,#57545b 32deg,#131117 64deg,#09090c 180deg)}
-.quick-title {font-size:16px;letter-spacing:-.025em;color:white;margin:17px 0 5px;font-weight:800}
-.quick-head {display:flex;align-items:baseline;justify-content:space-between}
-.quick-head a {display:flex;align-items:center;gap:6px;padding:4px 5px;border-radius:6px;color:#ff95ae;font-size:13px;font-weight:650;text-decoration:none}
-.quick-head a:hover {color:#fff}
-.quick-head svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .45s var(--ease)}
-.quick-head a:hover svg {transform:rotate(-90deg)}
-#quick {max-height:208px;overflow:auto;scrollbar-width:thin;scrollbar-color:#44434b transparent}
-#quick>div {display:flex;align-items:center;height:52px;gap:10px;padding-right:5px}
-#quick>div+div {border-top:1px solid var(--line)}
-.quick-link {display:flex;align-items:center;gap:11px;font:700 14px Satoshi,sans-serif;letter-spacing:-.015em;background:none;color:#f2f1f6;cursor:pointer;border:0;flex:1;padding:0;height:100%;text-align:left}
+.quick-head {display:flex;align-items:center;gap:12px;margin-top:10px}
+.library[hidden] + .quick-head {margin-top:0}
+.quick-title {font-size:16px;letter-spacing:-.025em;color:white;margin:0 auto 0 0;font-weight:800}
+.quick-head :is(a,button) {padding:5px 2px;border:0;border-radius:8px;background:none;color:var(--muted);font:650 13px Satoshi,sans-serif;text-decoration:none;cursor:pointer;transition:color .18s ease}
+.quick-head button {color:#ff95ae}
+.quick-head :is(a,button):hover {color:#fff}
+#quick {display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:184px;overflow:auto;scrollbar-width:none;color:var(--muted)}
+#quick>div {display:flex;align-items:center;min-width:0;height:62px;gap:8px;padding:0 13px 0 12px;border-radius:14px;background:#ffffff0a}
+.quick-link {display:flex;align-items:center;gap:11px;min-width:0;font:700 14px/1.2 Satoshi,sans-serif;letter-spacing:-.015em;background:none;color:#f2f1f6;cursor:pointer;border:0;flex:1;padding:0;height:100%;text-align:left}
 .toolbar :is(.quick-link,.mk-row-main,.detail-intro) svg {stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;width:33px;height:33px;padding:7px;flex:none;color:#c9bdff;background:#292339;border-radius:10px}
 .toolbar #quick>div:nth-child(3n+1) svg {color:#ff97ac;background:#3a1e2b}
 .toolbar #quick>div:nth-child(3n) svg {color:#8cd5ff;background:#1a2c3b}
 .quick-link:hover {color:#ff97b2}
-.toolbar .embed-toggle {border-top:1px solid var(--line-strong);padding:13px 5px 2px 2px;gap:8px;font-size:13px;letter-spacing:0;color:var(--muted)}
-.embed-toggle span {margin-right:auto}
-.toolbar .mk {height:392px}
-.toolbar .wn-scroll {max-height:374px}
+.toolbar .mk {height:372px}
+.toolbar .wn-scroll {max-height:350px}
 .toolbar :focus-visible {outline:2px solid #ffa7bf;outline-offset:-2px}
 @media(prefers-reduced-motion:no-preference){
   .sleeve,.sleeve i,.launch svg,.quick-link svg {transition:transform .45s var(--ease)}
@@ -926,8 +888,6 @@ a.btn, a.name { text-decoration: none; }
   .quick-link:hover svg {transform:scale(1.07)}
 }
 
-.embed-toggle a {color:#ff95ae;text-decoration:none;margin-right:9px}
-#mk[hidden] ~ .embed-toggle a {display:none}
 #diagnosticHint {padding:18px;background:linear-gradient(120deg,#371825,#211c28);border-radius:14px}
 #diagnosticHint strong,.toolbar .wn-title {font-size:19px;letter-spacing:-.035em;color:white}
 #diagnosticHint p {margin:5px 0 0;line-height:1.5;color:#d6c9d0}
