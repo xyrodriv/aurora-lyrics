@@ -6,6 +6,9 @@
  *
  * Optimized architecture:
  * - Blur runs on small textures (128x128) only when image changes
+ * - The warp is computed per vertex of a coarse grid, not per pixel, and drawn
+ *   straight to the canvas in one pass together with the grade and the grain
+ * - Video frames are blurred when they arrive; only the easing runs every frame
  * - Smooth crossfade transitions between images
  * - Instant first frame without black buffer crossfade
  * - High-precision FBO tracking and resolution management
@@ -13,10 +16,11 @@
  */
 // Size for blur operations (small = fast)
 const BLUR_SIZE = 128;
-// The warp only bends a blurred 128px texture, so it has no fine detail to lose.
-// Half size quarters the noise work; the output pass scales it back up and adds
-// the grain at full size.
-const WARP_SCALE = 0.5;
+// The warp noise spans less than one wave across the screen, so the interpolation
+// between these grid points stays far below one texel of the blurred image.
+const GRID_COLUMNS = 64;
+const GRID_ROWS = 36;
+const GRID_INDEX_COUNT = GRID_COLUMNS * GRID_ROWS * 6;
 const DEFAULT_VIDEO_OPTIONS = {
     sampleWidth: 128,
     sampleHeight: 72,
@@ -42,11 +46,10 @@ const textureSourceSize = (source) => {
 };
 const VERTEX_SHADER = `
   attribute vec2 a_position;
-  attribute vec2 a_texCoord;
   varying vec2 v_texCoord;
   void main() {
     gl_Position = vec4(a_position, 0.0, 1.0);
-    v_texCoord = a_texCoord;
+    v_texCoord = a_position * 0.5 + 0.5;
   }
 `;
 const KAWASE_BLUR_SHADER = `
@@ -103,12 +106,14 @@ const TINT_SHADER = `
     gl_FragColor = color;
   }
 `;
-const DOMAIN_WARP_SHADER = `
+const WARP_VERTEX_SHADER = `
   precision highp float;
-  uniform sampler2D u_texture;
+  attribute vec2 a_position;
   uniform float u_time;
   uniform float u_intensity;
-  varying vec2 v_texCoord;
+  uniform float u_scale;
+  varying vec2 v_center;
+  varying vec2 v_warpedUV;
 
   vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
   vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -138,11 +143,12 @@ const DOMAIN_WARP_SHADER = `
   }
 
   void main() {
-    vec2 uv = v_texCoord;
-    float t = u_time * 0.05;
+    gl_Position = vec4(a_position, 0.0, 1.0);
+    v_center = a_position * 0.5;
 
-    vec2 center = uv - 0.5;
-    float centerWeight = 1.0 - smoothstep(0.0, 0.7, length(center));
+    vec2 uv = clamp(v_center / u_scale + 0.5, 0.0, 1.0);
+    float t = u_time * 0.05;
+    float centerWeight = 1.0 - smoothstep(0.0, 0.7, length(uv - 0.5));
 
     // Large-scale movement (slow, big blobs)
     float n1 = snoise(uv * 0.35 + vec2(t, t * 0.7));
@@ -158,24 +164,21 @@ const DOMAIN_WARP_SHADER = `
       n2 * 0.65 + n4 * 0.35
     ) * centerWeight;
 
-    vec2 warpedUV = uv + warp * u_intensity;
-    warpedUV = clamp(warpedUV, 0.0, 1.0);
-
-    gl_FragColor = texture2D(u_texture, warpedUV);
+    // The texture clamps to its edge, so the result needs no clamp of its own
+    v_warpedUV = uv + warp * u_intensity;
   }
 `;
-const OUTPUT_SHADER = `
+// Saturation, brightness and contrast are all linear, so updateGrade() folds them
+// into one matrix and one offset.
+const WARP_FRAGMENT_SHADER = `
   precision highp float;
   uniform sampler2D u_texture;
-  uniform float u_saturation;
-  uniform float u_dithering;
-  uniform float u_time;
-  uniform float u_scale;
-  uniform vec2 u_resolution;
-  uniform float u_brightness;
-  uniform float u_contrast;
-  uniform float u_outputSaturation;
-  varying vec2 v_texCoord;
+  uniform mat3 u_grade;
+  uniform float u_gradeOffset;
+  uniform float u_grain;
+  uniform float u_grainSeed;
+  varying vec2 v_center;
+  varying vec2 v_warpedUV;
 
   highp float hash(highp vec3 p) {
     p = fract(p * 0.1031);
@@ -184,34 +187,11 @@ const OUTPUT_SHADER = `
   }
 
   void main() {
-    vec2 uv = (v_texCoord - 0.5) / u_scale + 0.5;
-    uv = clamp(uv, 0.0, 1.0);
-
-    vec4 color = texture2D(u_texture, uv);
-
-    vec2 center = v_texCoord - 0.5;
-    float vignette = 1.0 - dot(center, center) * 0.3;
-    color.rgb *= vignette;
-
-    float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-    color.rgb = mix(vec3(gray), color.rgb, u_saturation);
-
-    highp vec2 pixelPos = floor(v_texCoord * u_resolution);
-    highp float noise = hash(vec3(pixelPos, floor(u_time * 60.0)));
-    color.rgb += (noise - 0.5) * u_dithering;
-
-    // Output grade. The page backdrop used to get saturate()/brightness()/
-    // contrast() from a CSS filter on the canvas, which made the compositor run
-    // a second full-screen pass over a texture that changes every frame. Same
-    // maths, same Filter Effects order, done here for free. 1/1/1 is a no-op,
-    // so the fullscreen and NPV instances are byte-for-byte unchanged.
-    float outputLuma = dot(color.rgb, vec3(0.213, 0.715, 0.072));
-    color.rgb = mix(vec3(outputLuma), color.rgb, u_outputSaturation);
-    color.rgb *= u_brightness;
-    color.rgb = (color.rgb - 0.5) * u_contrast + 0.5;
-    color.rgb = clamp(color.rgb, 0.0, 1.0);
-
-    gl_FragColor = color;
+    vec4 color = texture2D(u_texture, v_warpedUV);
+    float vignette = 1.0 - dot(v_center, v_center) * 0.3;
+    float noise = hash(vec3(floor(gl_FragCoord.xy), u_grainSeed)) - 0.5;
+    vec3 graded = u_grade * (color.rgb * vignette) + u_gradeOffset + noise * u_grain;
+    gl_FragColor = vec4(clamp(graded, 0.0, 1.0), color.a);
   }
 `;
 // Four bilinear taps average a 4x4 source footprint for reductions up to 4x
@@ -264,10 +244,9 @@ export class Kawarp {
     blendProgram;
     tintProgram;
     warpProgram;
-    outputProgram;
     // Buffers
     positionBuffer;
-    texCoordBuffer;
+    indexBuffer;
     // Source texture (original image)
     sourceTexture;
     // Small FBOs for blur (BLUR_SIZE x BLUR_SIZE)
@@ -276,8 +255,9 @@ export class Kawarp {
     // Album FBOs for crossfade (BLUR_SIZE x BLUR_SIZE)
     currentAlbumFBO;
     nextAlbumFBO;
-    // Reduced-size FBO for warp output (see WARP_SCALE)
-    warpFBO;
+    // Latest blurred video frame, and the target the easing writes to
+    videoBlurFBO = null;
+    videoEaseFBO = null;
     // Animation state
     animationId = null;
     lastFrameTime = 0;
@@ -302,14 +282,13 @@ export class Kawarp {
     _tintIntensity;
     _dithering;
     _scale;
+    // The grade options changed since the last updateGrade() call
+    gradeStale = true;
     hasImage = false;
-    // WebGL2 high-precision state (null/false on the default WebGL1 path)
+    // WebGL2 state (null/false when only WebGL1 is available)
     gl2;
     halfFloatRenderTargets = false;
-    float32RenderTargets = false;
-    floatLinearFiltering = false;
     _highPrecisionOutput = false;
-    highPrecisionInputRequested;
     // Texture the blur reads from: the image source or the latest video frame
     activeSourceTexture;
     imageSourceWidth = 0;
@@ -327,15 +306,12 @@ export class Kawarp {
     videoCallbackId = null;
     videoUploadTexture = null;
     videoStages = [];
-    videoHistory = [];
-    videoHistoryIndex = 0;
-    hasVideoHistory = false;
-    // Latest downsampled frame the history is easing toward, null once settled
-    videoSmoothingTarget = null;
-    videoSmoothingTargetAt = 0;
-    videoSmoothedAt = 0;
-    // Smallest change the history format can store; 0 for float32
-    videoHistoryStep = 0;
+    // True while the album FBO is still moving toward videoBlurFBO
+    videoEasing = false;
+    videoEasingTargetAt = 0;
+    videoEasedAt = 0;
+    // Smallest change the album format can store
+    videoEaseStep = 0;
     // Ideal time of the last sample on the frameRate cadence
     videoSampleSlot = Number.NEGATIVE_INFINITY;
     videoTargetsStale = true;
@@ -352,8 +328,6 @@ export class Kawarp {
     pendingSampleSize = 0;
     samplePixelBuffer = null;
     pendingSample = null;
-    // Cached attribute locations
-    attribs;
     // Cached uniform locations
     uniforms;
     constructor(canvas, options = {}) {
@@ -369,23 +343,21 @@ export class Kawarp {
             preserveDrawingBuffer: false,
             powerPreference: "high-performance",
         };
-        const gl2 = options.highPrecisionInput || options.highPrecisionOutput
-            ? canvas.getContext("webgl2", contextAttributes)
-            : null;
+        // WebGL2 reads thumbnails back without stalling, see sampleSource()
+        const gl2 = canvas.getContext("webgl2", contextAttributes);
         const gl = gl2 ?? canvas.getContext("webgl", contextAttributes);
         if (!gl)
             throw new Error("WebGL not supported");
         this.gl = gl;
         this.gl2 = gl2;
-        this.highPrecisionInputRequested = !!gl2 && !!options.highPrecisionInput;
-        this.halfFloatExt = gl.getExtension("OES_texture_half_float");
-        this.halfFloatLinearExt = gl.getExtension("OES_texture_half_float_linear");
         if (gl2) {
-            this.float32RenderTargets = !!gl2.getExtension("EXT_color_buffer_float");
             this.halfFloatRenderTargets =
-                this.float32RenderTargets ||
+                !!gl2.getExtension("EXT_color_buffer_float") ||
                     !!gl2.getExtension("EXT_color_buffer_half_float");
-            this.floatLinearFiltering = !!gl2.getExtension("OES_texture_float_linear");
+        }
+        else {
+            this.halfFloatExt = gl.getExtension("OES_texture_half_float");
+            this.halfFloatLinearExt = gl.getExtension("OES_texture_half_float_linear");
         }
         this._warpIntensity = options.warpIntensity ?? 1.0;
         this._blurPasses = options.blurPasses ?? 8;
@@ -424,50 +396,36 @@ export class Kawarp {
         this.blurProgram = this.createProgram(VERTEX_SHADER, KAWASE_BLUR_SHADER);
         this.blendProgram = this.createProgram(VERTEX_SHADER, BLEND_SHADER);
         this.tintProgram = this.createProgram(VERTEX_SHADER, TINT_SHADER);
-        this.warpProgram = this.createProgram(VERTEX_SHADER, DOMAIN_WARP_SHADER);
-        this.outputProgram = this.createProgram(VERTEX_SHADER, OUTPUT_SHADER);
-        // Cache attribute locations (same for all programs since they use same vertex shader)
-        this.attribs = {
-            position: gl.getAttribLocation(this.blurProgram, "a_position"),
-            texCoord: gl.getAttribLocation(this.blurProgram, "a_texCoord"),
-        };
+        this.warpProgram = this.createProgram(WARP_VERTEX_SHADER, WARP_FRAGMENT_SHADER);
         // Cache uniform locations
         this.uniforms = {
             blur: {
                 resolution: gl.getUniformLocation(this.blurProgram, "u_resolution"),
-                texture: gl.getUniformLocation(this.blurProgram, "u_texture"),
                 offset: gl.getUniformLocation(this.blurProgram, "u_offset"),
             },
             blend: {
-                texture1: gl.getUniformLocation(this.blendProgram, "u_texture1"),
-                texture2: gl.getUniformLocation(this.blendProgram, "u_texture2"),
                 blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
             },
             warp: {
-                texture: gl.getUniformLocation(this.warpProgram, "u_texture"),
                 time: gl.getUniformLocation(this.warpProgram, "u_time"),
                 intensity: gl.getUniformLocation(this.warpProgram, "u_intensity"),
+                scale: gl.getUniformLocation(this.warpProgram, "u_scale"),
+                grade: gl.getUniformLocation(this.warpProgram, "u_grade"),
+                gradeOffset: gl.getUniformLocation(this.warpProgram, "u_gradeOffset"),
+                grain: gl.getUniformLocation(this.warpProgram, "u_grain"),
+                grainSeed: gl.getUniformLocation(this.warpProgram, "u_grainSeed"),
             },
             tint: {
-                texture: gl.getUniformLocation(this.tintProgram, "u_texture"),
                 tintColor: gl.getUniformLocation(this.tintProgram, "u_tintColor"),
                 tintIntensity: gl.getUniformLocation(this.tintProgram, "u_tintIntensity"),
             },
-            output: {
-                texture: gl.getUniformLocation(this.outputProgram, "u_texture"),
-                saturation: gl.getUniformLocation(this.outputProgram, "u_saturation"),
-                dithering: gl.getUniformLocation(this.outputProgram, "u_dithering"),
-                time: gl.getUniformLocation(this.outputProgram, "u_time"),
-                scale: gl.getUniformLocation(this.outputProgram, "u_scale"),
-                resolution: gl.getUniformLocation(this.outputProgram, "u_resolution"),
-                brightness: gl.getUniformLocation(this.outputProgram, "u_brightness"),
-                contrast: gl.getUniformLocation(this.outputProgram, "u_contrast"),
-                outputSaturation: gl.getUniformLocation(this.outputProgram, "u_outputSaturation"),
-            },
         };
-        // Create buffers
-        this.positionBuffer = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
-        this.texCoordBuffer = this.createBuffer(new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]));
+        // These never change, so they are set once instead of on every draw
+        this.setSampler(this.blendProgram, "u_texture1", 0);
+        this.setSampler(this.blendProgram, "u_texture2", 1);
+        gl.useProgram(this.blurProgram);
+        gl.uniform2f(this.uniforms.blur.resolution, BLUR_SIZE, BLUR_SIZE);
+        this.createGeometry();
         // Create source texture
         this.sourceTexture = this.createTexture();
         this.activeSourceTexture = this.sourceTexture;
@@ -477,19 +435,12 @@ export class Kawarp {
         // Create album FBOs for crossfade (high precision to avoid banding)
         this.currentAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         this.nextAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
-        const initW = Math.max(1, canvas.width || 640);
-        const initH = Math.max(1, canvas.height || 360);
-        this.warpFBO = this.createFramebuffer(Math.ceil(initW * WARP_SCALE), Math.ceil(initH * WARP_SCALE), true);
         if (options.highPrecisionOutput)
             this.applyFloatDrawingBuffer();
     }
     /** Whether the drawing buffer is float16 (requested via highPrecisionOutput) */
     get highPrecisionOutput() {
         return this._highPrecisionOutput;
-    }
-    /** Whether smoothed video keeps float32 color history (requested via highPrecisionInput) */
-    get highPrecisionInput() {
-        return this.highPrecisionInputRequested && this.float32RenderTargets;
     }
     // Getters and setters
     get warpIntensity() {
@@ -537,6 +488,7 @@ export class Kawarp {
     }
     set saturation(value) {
         this._saturation = Math.max(0, Math.min(3, value));
+        this.gradeStale = true;
     }
     get tintColor() {
         return this._tintColor;
@@ -569,6 +521,7 @@ export class Kawarp {
     set brightness(value) {
         const next = Number(value);
         this._brightness = Number.isFinite(next) ? Math.max(0, Math.min(4, next)) : 1;
+        this.gradeStale = true;
     }
     get contrast() {
         return this._contrast;
@@ -576,6 +529,7 @@ export class Kawarp {
     set contrast(value) {
         const next = Number(value);
         this._contrast = Number.isFinite(next) ? Math.max(0, Math.min(4, next)) : 1;
+        this.gradeStale = true;
     }
     get outputSaturation() {
         return this._outputSaturation;
@@ -583,12 +537,14 @@ export class Kawarp {
     set outputSaturation(value) {
         const next = Number(value);
         this._outputSaturation = Number.isFinite(next) ? Math.max(0, Math.min(4, next)) : 1;
+        this.gradeStale = true;
     }
     get dithering() {
         return this._dithering;
     }
     set dithering(value) {
         this._dithering = Math.max(0, Math.min(0.1, value));
+        this.gradeStale = true;
     }
     get scale() {
         return this._scale;
@@ -749,8 +705,8 @@ export class Kawarp {
     }
     /**
      * Use a playing video as the source. Each decoded frame is imported on the
-     * GPU, downsampled in stages, optionally smoothed over time, and blurred in
-     * place. The first frame crossfades from the current image (instantly on a
+     * GPU, downsampled in stages, blurred, and optionally eased toward over
+     * time. The first frame crossfades from the current image (instantly on a
      * stopped instance). Video renders
      * upright; images keep their historical flipped orientation.
      *
@@ -770,7 +726,6 @@ export class Kawarp {
             this.unloadVideo();
             this.video = video;
             this.videoFrameShown = false;
-            this.hasVideoHistory = false;
             this.videoSampleSlot = Number.NEGATIVE_INFINITY;
         }
         const nextOptions = {
@@ -1016,32 +971,14 @@ export class Kawarp {
             frameTexture = stage.texture;
         }
         const { smoothing } = this.videoOptions;
-        let easedByRenderLoop = false;
-        if (smoothing > 0) {
-            const expectedMediaAdvance = (elapsedMs / 1000) * video.playbackRate;
-            const seeked = Math.abs(mediaTime - this.videoMediaTime - expectedMediaAdvance) >
-                VIDEO_SEEK_THRESHOLD_SECONDS;
-            const snap = !this.hasVideoHistory ||
-                !this.videoFrameShown ||
-                !this.isPlaying ||
-                video.paused ||
-                seeked;
-            if (snap) {
-                frameTexture = this.drawSmoothing(frameTexture, 1);
-                this.videoSmoothingTarget = null;
-            }
-            else {
-                if (!this.videoSmoothingTarget)
-                    this.videoSmoothedAt = now;
-                this.videoSmoothingTarget = frameTexture;
-                this.videoSmoothingTargetAt = now;
-                easedByRenderLoop = true;
-            }
-            this.hasVideoHistory = true;
-        }
-        else {
-            this.hasVideoHistory = false;
-        }
+        const expectedMediaAdvance = (elapsedMs / 1000) * video.playbackRate;
+        const seeked = Math.abs(mediaTime - this.videoMediaTime - expectedMediaAdvance) >
+            VIDEO_SEEK_THRESHOLD_SECONDS;
+        const ease = smoothing > 0 &&
+            this.videoFrameShown &&
+            this.isPlaying &&
+            !video.paused &&
+            !seeked;
         const { frameRate } = this.videoOptions;
         if (frameRate > 0) {
             const interval = 1000 / frameRate;
@@ -1055,25 +992,33 @@ export class Kawarp {
         this.videoMediaTime = mediaTime;
         this.videoFrameWidth = this.videoOptions.sampleWidth;
         this.videoFrameHeight = this.videoOptions.sampleHeight;
-        if (!easedByRenderLoop)
+        if (ease) {
+            if (!this.videoEasing)
+                this.videoEasedAt = now;
+            this.videoEasing = true;
+            this.videoEasingTargetAt = now;
+            this.activeSourceTexture = frameTexture;
+            this.releaseRetainedVideoFrame();
+            this.blurSourceInto(this.videoBlurFBO);
+        }
+        else {
+            this.videoEasing = false;
             this.showVideoFrame(frameTexture);
+        }
     }
-    // Easing per animation frame keeps a low frame rate source from stepping
-    advanceVideoSmoothing(timestamp) {
-        const target = this.videoSmoothingTarget;
-        if (!target)
+    // Easing per animation frame keeps a low frame rate source from stepping. The
+    // blur is linear, so easing its result looks the same as blurring eased frames.
+    advanceVideoEasing(timestamp) {
+        if (!this.videoEasing)
             return;
         const { smoothing } = this.videoOptions;
-        const settled = timestamp - this.videoSmoothingTargetAt >=
+        const settled = timestamp - this.videoEasingTargetAt >=
             smoothing * VIDEO_SMOOTHING_SETTLE_RESPONSES;
-        const elapsedMs = Math.max(0, timestamp - this.videoSmoothedAt);
-        this.videoSmoothedAt = timestamp;
-        const response = settled ? 1 : 1 - Math.exp(-elapsedMs / smoothing);
-        this.activeSourceTexture = this.drawSmoothing(target, response);
-        this.releaseRetainedVideoFrame();
-        this.blurSourceInto(this.nextAlbumFBO);
+        const elapsedMs = Math.max(0, timestamp - this.videoEasedAt);
+        this.videoEasedAt = timestamp;
+        this.drawEasing(settled ? 1 : 1 - Math.exp(-elapsedMs / smoothing));
         if (settled)
-            this.videoSmoothingTarget = null;
+            this.videoEasing = false;
     }
     showVideoFrame(texture) {
         if (this.videoFrameShown) {
@@ -1116,24 +1061,13 @@ export class Kawarp {
         }
         this.videoStages.push(this.createFramebuffer(sampleWidth, sampleHeight, true));
         if (smoothing > 0) {
-            const float32History = this.highPrecisionInputRequested && this.float32RenderTargets;
-            for (let i = 0; i < 2; i++) {
-                this.videoHistory.push(this.gl2 && float32History
-                    ? this.createSizedFramebuffer(sampleWidth, sampleHeight, this.gl2.RGBA32F)
-                    : this.createFramebuffer(sampleWidth, sampleHeight, true));
-            }
-            const halfFloatHistory = this.gl2
+            this.videoBlurFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
+            this.videoEaseFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
+            const halfFloat = this.gl2
                 ? this.halfFloatRenderTargets
                 : !!(this.halfFloatExt && this.halfFloatLinearExt);
-            this.videoHistoryStep = float32History
-                ? this.float32RenderTargets
-                    ? 0
-                    : 1 / 255
-                : halfFloatHistory
-                    ? 1 / 1024
-                    : 1 / 255;
+            this.videoEaseStep = halfFloat ? 1 / 1024 : 1 / 255;
         }
-        this.hasVideoHistory = false;
         this.videoSourceWidth = videoWidth;
         this.videoSourceHeight = videoHeight;
         this.videoTargetsStale = false;
@@ -1143,7 +1077,7 @@ export class Kawarp {
      * retained so re-blurring keeps working until another source replaces it.
      */
     releaseVideoTargets() {
-        for (const target of [...this.videoStages, ...this.videoHistory]) {
+        for (const target of this.videoStages) {
             if (target.texture === this.activeSourceTexture) {
                 this.releaseRetainedVideoFrame();
                 this.retainedVideoFrame = target;
@@ -1153,8 +1087,13 @@ export class Kawarp {
             }
         }
         this.videoStages = [];
-        this.videoHistory = [];
-        this.videoSmoothingTarget = null;
+        if (this.videoBlurFBO) {
+            this.deleteFramebuffer(this.videoBlurFBO);
+            this.deleteFramebuffer(this.videoEaseFBO);
+        }
+        this.videoBlurFBO = null;
+        this.videoEaseFBO = null;
+        this.videoEasing = false;
         this.videoTargetsStale = true;
     }
     releaseRetainedVideoFrame() {
@@ -1171,16 +1110,15 @@ export class Kawarp {
         const gl = this.gl;
         const downsample = this.createProgram(VERTEX_SHADER, DOWNSAMPLE_SHADER);
         const smoothing = this.createProgram(VERTEX_SHADER, SMOOTHING_SHADER);
+        this.setSampler(smoothing, "u_texture", 0);
+        this.setSampler(smoothing, "u_history", 1);
         this.samplingPrograms = {
             downsample,
             smoothing,
             downsampleUniforms: {
-                texture: gl.getUniformLocation(downsample, "u_texture"),
                 texelSize: gl.getUniformLocation(downsample, "u_texelSize"),
             },
             smoothingUniforms: {
-                texture: gl.getUniformLocation(smoothing, "u_texture"),
-                history: gl.getUniformLocation(smoothing, "u_history"),
                 response: gl.getUniformLocation(smoothing, "u_response"),
                 minStep: gl.getUniformLocation(smoothing, "u_minStep"),
             },
@@ -1191,37 +1129,30 @@ export class Kawarp {
         const gl = this.gl;
         const programs = this.getSamplingPrograms();
         gl.useProgram(programs.downsample);
-        this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.viewport(0, 0, target.width, target.height);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform1i(programs.downsampleUniforms.texture, 0);
         gl.uniform2f(programs.downsampleUniforms.texelSize, 1 / target.width, 1 / target.height);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        this.drawFullscreen();
     }
-    drawSmoothing(source, response) {
+    drawEasing(response) {
         const gl = this.gl;
         const programs = this.getSamplingPrograms();
-        const history = this.videoHistory[this.videoHistoryIndex];
-        this.videoHistoryIndex = 1 - this.videoHistoryIndex;
-        const target = this.videoHistory[this.videoHistoryIndex];
-        if (!history || !target)
-            return source;
+        const history = this.nextAlbumFBO;
+        const target = this.videoEaseFBO;
         gl.useProgram(programs.smoothing);
-        this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-        gl.viewport(0, 0, target.width, target.height);
+        gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, history.texture);
-        gl.uniform1i(programs.smoothingUniforms.history, 1);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform1i(programs.smoothingUniforms.texture, 0);
+        gl.bindTexture(gl.TEXTURE_2D, this.videoBlurFBO.texture);
         gl.uniform1f(programs.smoothingUniforms.response, response);
-        gl.uniform1f(programs.smoothingUniforms.minStep, this.videoHistoryStep);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-        return target.texture;
+        gl.uniform1f(programs.smoothingUniforms.minStep, this.videoEaseStep);
+        this.drawFullscreen();
+        this.nextAlbumFBO = target;
+        this.videoEaseFBO = history;
     }
     /**
      * Process a new image: blur it and start transition
@@ -1251,6 +1182,7 @@ export class Kawarp {
      * Updates nextAlbumFBO in place without starting a transition
      */
     reblurCurrentImage() {
+        this.videoEasing = false;
         this.blurSourceInto(this.nextAlbumFBO);
     }
     /**
@@ -1258,49 +1190,35 @@ export class Kawarp {
      */
     blurSourceInto(targetFBO) {
         const gl = this.gl;
-        // Step 1: Apply tint to source texture → blurFBO1
+        // Step 1: Apply tint to source texture
+        const passes = this._blurPasses;
         gl.useProgram(this.tintProgram);
-        this.setupAttributes();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, (passes ? this.blurFBO1 : targetFBO).framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.activeSourceTexture);
-        gl.uniform1i(this.uniforms.tint.texture, 0);
         gl.uniform3fv(this.uniforms.tint.tintColor, this._tintColor);
         gl.uniform1f(this.uniforms.tint.tintIntensity, this._tintIntensity);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-        // Step 2: Kawase blur passes on the tinted texture
+        this.drawFullscreen();
+        if (!passes)
+            return;
+        // Step 2: Kawase blur passes, the last one straight into the target
         gl.useProgram(this.blurProgram);
-        this.setupAttributes();
-        gl.uniform2f(this.uniforms.blur.resolution, BLUR_SIZE, BLUR_SIZE);
-        gl.uniform1i(this.uniforms.blur.texture, 0);
         let readFBO = this.blurFBO1;
         let writeFBO = this.blurFBO2;
-        for (let i = 0; i < this._blurPasses; i++) {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, writeFBO.framebuffer);
-            gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
+        for (let i = 0; i < passes; i++) {
+            const drawFBO = i === passes - 1 ? targetFBO : writeFBO;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, drawFBO.framebuffer);
             gl.bindTexture(gl.TEXTURE_2D, readFBO.texture);
             gl.uniform1f(this.uniforms.blur.offset, i + 0.5);
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
-            const swap = readFBO;
-            readFBO = writeFBO;
-            writeFBO = swap;
-        }
-        // Step 3: Copy final blur result to target FBO
-        gl.bindFramebuffer(gl.FRAMEBUFFER, targetFBO.framebuffer);
-        gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-        gl.bindTexture(gl.TEXTURE_2D, readFBO.texture);
-        gl.uniform1f(this.uniforms.blur.offset, 0.0);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-    }
-    resize() {
-        const width = Math.max(1, Math.ceil(this.canvas.width * WARP_SCALE));
-        const height = Math.max(1, Math.ceil(this.canvas.height * WARP_SCALE));
-        if (this.warpFBO.width !== width || this.warpFBO.height !== height) {
-            this.deleteFramebuffer(this.warpFBO);
-            this.warpFBO = this.createFramebuffer(width, height, true);
+            this.drawFullscreen();
+            writeFBO = readFBO;
+            readFBO = drawFBO;
         }
     }
+    /** Every buffer has a fixed size and render() reads the canvas size itself.
+     *  Kept for the callers that announce a new canvas size. */
+    resize() { }
     start() {
         if (this.disposed || this.isPlaying)
             return;
@@ -1357,15 +1275,13 @@ export class Kawarp {
         gl.deleteProgram(this.blendProgram);
         gl.deleteProgram(this.tintProgram);
         gl.deleteProgram(this.warpProgram);
-        gl.deleteProgram(this.outputProgram);
         gl.deleteBuffer(this.positionBuffer);
-        gl.deleteBuffer(this.texCoordBuffer);
+        gl.deleteBuffer(this.indexBuffer);
         gl.deleteTexture(this.sourceTexture);
         this.deleteFramebuffer(this.blurFBO1);
         this.deleteFramebuffer(this.blurFBO2);
         this.deleteFramebuffer(this.currentAlbumFBO);
         this.deleteFramebuffer(this.nextAlbumFBO);
-        this.deleteFramebuffer(this.warpFBO);
     }
     /** Cap the paint rate without touching the clock: skipped frames do not
      *  advance lastFrameTime, so dt (and the animation speed) stays correct and
@@ -1402,16 +1318,13 @@ export class Kawarp {
     };
     /**
      * Main render loop - very efficient!
-     * Just: blend album FBOs → domain warp → output
+     * Just: blend album FBOs while a transition runs → warp, grade and grain
      */
     render(time, timestamp = performance.now()) {
         if (this.disposed || !this.hasImage)
             return;
-        this.advanceVideoSmoothing(timestamp);
+        this.advanceVideoEasing(timestamp);
         const gl = this.gl;
-        const width = Math.max(1, this.canvas.width);
-        const height = Math.max(1, this.canvas.height);
-        this.resize();
         // Calculate transition blend factor
         let blendFactor = 1.0;
         if (this.isTransitioning) {
@@ -1429,59 +1342,88 @@ export class Kawarp {
         let currentTexture;
         if (this.isTransitioning && blendFactor < 1.0) {
             gl.useProgram(this.blendProgram);
-            this.setupAttributes();
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
             gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.currentAlbumFBO.texture);
-            gl.uniform1i(this.uniforms.blend.texture1, 0);
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, this.nextAlbumFBO.texture);
-            gl.uniform1i(this.uniforms.blend.texture2, 1);
             const easedBlend = 0.5 - 0.5 * Math.cos(blendFactor * Math.PI);
             gl.uniform1f(this.uniforms.blend.blend, easedBlend);
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
+            this.drawFullscreen();
             currentTexture = this.blurFBO1.texture;
         }
         else {
             currentTexture = this.nextAlbumFBO.texture;
         }
-        // Warp the blended result; the output pass scales it to the canvas
         gl.useProgram(this.warpProgram);
-        this.setupAttributes();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.warpFBO.framebuffer);
-        gl.viewport(0, 0, this.warpFBO.width, this.warpFBO.height);
+        if (this.gradeStale)
+            this.updateGrade();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, Math.max(1, this.canvas.width), Math.max(1, this.canvas.height));
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
-        gl.uniform1i(this.uniforms.warp.texture, 0);
         gl.uniform1f(this.uniforms.warp.time, time);
         gl.uniform1f(this.uniforms.warp.intensity, this._warpIntensity);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-        // Output with saturation and dithering
-        gl.useProgram(this.outputProgram);
-        this.setupAttributes();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, width, height);
-        gl.bindTexture(gl.TEXTURE_2D, this.warpFBO.texture);
-        gl.uniform1i(this.uniforms.output.texture, 0);
-        gl.uniform1f(this.uniforms.output.saturation, this._saturation);
-        gl.uniform1f(this.uniforms.output.brightness, this._brightness);
-        gl.uniform1f(this.uniforms.output.contrast, this._contrast);
-        gl.uniform1f(this.uniforms.output.outputSaturation, this._outputSaturation);
-        gl.uniform1f(this.uniforms.output.dithering, this._dithering);
-        gl.uniform1f(this.uniforms.output.time, time);
-        gl.uniform1f(this.uniforms.output.scale, this._scale);
-        gl.uniform2f(this.uniforms.output.resolution, width, height);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.uniform1f(this.uniforms.warp.scale, this._scale);
+        gl.uniform1f(this.uniforms.warp.grainSeed, Math.floor(time * 60));
+        gl.drawElements(gl.TRIANGLES, GRID_INDEX_COUNT, gl.UNSIGNED_SHORT, 0);
     }
-    setupAttributes() {
+    /**
+     * Fold the grade into the warp program's uniforms: saturation, the output
+     * saturation (Filter Effects luma weights), brightness, then contrast. The
+     * grain is gray, so only brightness and contrast scale it. Expects the warp
+     * program to be in use.
+     */
+    updateGrade() {
         const gl = this.gl;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
-        gl.enableVertexAttribArray(this.attribs.position);
-        gl.vertexAttribPointer(this.attribs.position, 2, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
-        gl.enableVertexAttribArray(this.attribs.texCoord);
-        gl.vertexAttribPointer(this.attribs.texCoord, 2, gl.FLOAT, false, 0, 0);
+        const saturate = (amount, weights) => weights.map((_, row) => weights.map((weight, column) => weight * (1 - amount) + (row === column ? amount : 0)));
+        const inner = saturate(this._saturation, [0.299, 0.587, 0.114]);
+        const outer = saturate(this._outputSaturation, [0.213, 0.715, 0.072]);
+        const gain = this._brightness * this._contrast;
+        const grade = new Float32Array(9);
+        for (let row = 0; row < 3; row++) {
+            for (let column = 0; column < 3; column++) {
+                grade[column * 3 + row] = gain * (outer[row][0] * inner[0][column] +
+                    outer[row][1] * inner[1][column] +
+                    outer[row][2] * inner[2][column]);
+            }
+        }
+        gl.uniformMatrix3fv(this.uniforms.warp.grade, false, grade);
+        gl.uniform1f(this.uniforms.warp.gradeOffset, 0.5 - 0.5 * this._contrast);
+        gl.uniform1f(this.uniforms.warp.grain, this._dithering * gain);
+        this.gradeStale = false;
+    }
+    /**
+     * One vertex buffer for every pass, bound once: a triangle that covers the
+     * whole target, followed by the warp grid.
+     */
+    createGeometry() {
+        const gl = this.gl;
+        const positions = [-1, -1, 3, -1, -1, 3];
+        for (let y = 0; y <= GRID_ROWS; y++) {
+            for (let x = 0; x <= GRID_COLUMNS; x++)
+                positions.push((x / GRID_COLUMNS) * 2 - 1, (y / GRID_ROWS) * 2 - 1);
+        }
+        const indices = [];
+        const stride = GRID_COLUMNS + 1;
+        for (let y = 0; y < GRID_ROWS; y++) {
+            for (let x = 0; x < GRID_COLUMNS; x++) {
+                const a = 3 + y * stride + x;
+                indices.push(a, a + 1, a + stride, a + stride, a + 1, a + stride + 1);
+            }
+        }
+        this.positionBuffer = this.createBuffer(gl.ARRAY_BUFFER, new Float32Array(positions));
+        this.indexBuffer = this.createBuffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices));
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
+    drawFullscreen() {
+        this.gl.drawArrays(this.gl.TRIANGLES, 0, 3);
+    }
+    setSampler(program, name, unit) {
+        this.gl.useProgram(program);
+        this.gl.uniform1i(this.gl.getUniformLocation(program, name), unit);
     }
     createShader(type, source) {
         const gl = this.gl;
@@ -1508,6 +1450,8 @@ export class Kawarp {
             throw new Error("Failed to create program");
         gl.attachShader(program, vertexShader);
         gl.attachShader(program, fragmentShader);
+        // Every program reads its position from attribute 0, see createGeometry()
+        gl.bindAttribLocation(program, 0, "a_position");
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
             const error = gl.getProgramInfoLog(program);
@@ -1518,13 +1462,13 @@ export class Kawarp {
         gl.deleteShader(fragmentShader);
         return program;
     }
-    createBuffer(data) {
+    createBuffer(target, data) {
         const gl = this.gl;
         const buffer = gl.createBuffer();
         if (!buffer)
             throw new Error("Failed to create buffer");
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        gl.bindBuffer(target, buffer);
+        gl.bufferData(target, data, gl.STATIC_DRAW);
         return buffer;
     }
     createTexture() {
@@ -1566,15 +1510,7 @@ export class Kawarp {
     createSizedFramebuffer(width, height, internalFormat) {
         const gl = this.gl2;
         const texture = this.createTexture();
-        const pixelType = internalFormat === gl.RGBA32F
-            ? gl.FLOAT
-            : internalFormat === gl.RGBA16F
-                ? gl.HALF_FLOAT
-                : gl.UNSIGNED_BYTE;
-        if (internalFormat === gl.RGBA32F && !this.floatLinearFiltering) {
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        }
+        const pixelType = internalFormat === gl.RGBA16F ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
         gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, gl.RGBA, pixelType, null);
         const framebuffer = gl.createFramebuffer();
         if (!framebuffer)
@@ -1583,12 +1519,7 @@ export class Kawarp {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
         if (internalFormat !== gl.RGBA8 &&
             gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-            if (internalFormat === gl.RGBA32F)
-                this.float32RenderTargets = false;
-            else
-                this.halfFloatRenderTargets = false;
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            this.halfFloatRenderTargets = false;
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
         }
         return { framebuffer, texture, width, height };
