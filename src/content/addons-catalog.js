@@ -471,7 +471,7 @@ const AVAILABLE = [
   },
   {
     id: "snippet-gapless-playback",
-    name: "Gapless playback",
+    name: "Gapless playback [experimental]",
     author: "Aurora Lyrics",
     category: "Snippets",
     stars: 5,
