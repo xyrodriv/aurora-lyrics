@@ -274,6 +274,7 @@
   const MOVE_MS = 520;
 
   const CSS = `
+    @property --feather { syntax: "<number>"; inherits: false; initial-value: 0; }
     .pip-doc, .pip-doc body { margin: 0; height: 100%; overflow: hidden; background: #0d0c0e; }
     .pip {
       --ease: cubic-bezier(.22, 1, .36, 1);
@@ -323,7 +324,10 @@
       object-fit: cover;
     }
     .pip-video { opacity: 0; transition: opacity .3s ease-out; }
-    .pip[data-video="on"] .pip-video { opacity: 1; }
+    /* Not before its first frame, or the cover would blink out to nothing. */
+    .pip[data-video="on"] .pip-video.live { opacity: 1; }
+    /* The last frame of a video that has just gone, fading over what replaces it. */
+    .pip .pip-ghost { position: absolute; inset: 50% auto auto 50%; z-index: 1; max-width: none; object-fit: cover; translate: -50% -50%; }
     .pip[data-media="thumb"] .pip-media { width: 44px; height: 44px; border-radius: 7px; }
     .pip[data-media="top"] .pip-media { border-radius: 0; }
     .pip[data-media="solo"] .pip-media, .pip[data-media="side"] .pip-media {
@@ -376,6 +380,13 @@
     .pip-icon:active { transform: scale(.92); }
     .pip :is(button, input):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
     @media (hover: hover) { .pip-icon:hover { background: rgba(255, 255, 255, .12); } }
+    .pip-stage-toggle { margin-right: -6px; color: rgba(255, 255, 255, .6); }
+    .pip-stage-toggle[data-on="true"] { color: #fff; }
+    .pip-stage-toggle svg { width: 23px; height: 20px; }
+    .pip-stage-toggle path { transform-box: view-box; transform-origin: center; transition: transform .36s cubic-bezier(.2, .85, .25, 1); }
+    .pip-stage-frame { transform: scale(.86); }
+    .pip-stage-toggle[data-on="true"] .pip-stage-frame { transform: scale(1.06); }
+    .pip-stage-toggle[data-on="true"] .pip-stage-wave { transform: scaleY(1.32); }
     .pip-like svg path { fill: transparent; transition: fill .2s ease; }
     .pip-like[data-on="true"] svg path { fill: currentColor; }
     .pip-play { width: 46px; height: 46px; }
@@ -623,6 +634,92 @@
     }
     .pip[data-layout="wide"] .pip-head { margin-top: 14px; }
 
+    /* ---- stage mode: the picture fills its side and melts into the backdrop ---- */
+    .pip[data-media="hero"] .pip-media {
+      position: absolute;
+      left: 0;
+      top: 0;
+      z-index: -1;
+      margin: 0;
+      border-radius: 0;
+      --feather: 1;
+    }
+    /* Also on while the picture leaves, so its soft edge never snaps to a hard one. */
+    .pip[data-feather] .pip-media {
+      -webkit-mask-image: linear-gradient(var(--feather-to), #000 46%,
+        rgba(0, 0, 0, calc(1 - .15 * var(--feather))) 58%,
+        rgba(0, 0, 0, calc(1 - .5 * var(--feather))) 74%,
+        rgba(0, 0, 0, calc(1 - .85 * var(--feather))) 89%,
+        rgba(0, 0, 0, calc(1 - var(--feather))) 100%);
+      transition: --feather ${MOVE_MS}ms ease;
+    }
+    .pip[data-feather="down"] .pip-media { --feather-to: to bottom; }
+    .pip[data-feather="side"] .pip-media { --feather-to: to right; }
+    /* Bigger than the box where the box crops it, so the hidden part is there to
+       be uncovered when the box changes shape. */
+    .pip[data-media="hero"] .pip-cover img, .pip[data-media="hero"] .pip-video {
+      inset: 50% auto auto 50%;
+      width: var(--pic-w);
+      height: var(--pic-h);
+      max-width: none;
+      translate: -50% -50%;
+    }
+    .pip[data-media="hero"] .pip-video:not(.pip-ghost) { width: var(--clip-w); height: var(--clip-h); }
+    .pip[data-media="hero"] .pip-media::after {
+      background: linear-gradient(transparent 42%, rgba(8, 7, 9, .62));
+      opacity: 1;
+    }
+    .pip[data-layout="stack"][data-media="hero"] {
+      grid-template: "." calc(var(--media-h) - 66px) "head" auto "stage" minmax(0, 1fr) "controls" auto / minmax(0, 1fr);
+      padding-top: 0;
+    }
+    /* A video on top keeps its whole picture, and only its last bit fades. The
+       title would sit on the video, so just the buttons are left, on hover. */
+    .pip[data-video="on"][data-feather="down"] .pip-media {
+      -webkit-mask-image: linear-gradient(#000 70%,
+        rgba(0, 0, 0, calc(1 - .2 * var(--feather))) 79%,
+        rgba(0, 0, 0, calc(1 - .6 * var(--feather))) 89%,
+        rgba(0, 0, 0, calc(1 - var(--feather))) 100%);
+    }
+    .pip[data-layout="stack"][data-media="hero"][data-video="on"] {
+      grid-template: "." calc(var(--media-h) - 14px) "stage" minmax(0, 1fr) "controls" auto / minmax(0, 1fr);
+    }
+    .pip[data-layout="stack"][data-media="hero"][data-video="on"] .pip-head {
+      position: absolute;
+      grid-area: auto;
+      left: var(--edge);
+      right: var(--edge);
+      top: calc(var(--media-h) - 58px);
+      z-index: 1;
+    }
+    .pip-names { transition: opacity .2s ease, visibility .2s; }
+    .pip[data-layout="stack"][data-media="hero"][data-video="on"] .pip-names { opacity: 0; visibility: hidden; }
+    .pip[data-layout="stack"][data-media="hero"][data-video="on"]:not(.awake, :has(:focus-visible)) .pip-head > .pip-icon { opacity: 0; }
+    .pip[data-layout="stack"][data-media="hero"][data-video="on"]:not(.awake, :has(:focus-visible)) .pip-media::after { opacity: 0; }
+    /* The lyrics stay where they were until they have faded out. */
+    .pip[data-hold] .pip-stage {
+      position: absolute;
+      grid-area: auto;
+      left: var(--stage-left);
+      top: var(--stage-top);
+      width: var(--stage-width);
+      height: var(--stage-height);
+      margin: 0 !important;
+    }
+    .pip[data-layout="wide"][data-media="hero"] {
+      grid-template: ". stage" minmax(0, 1fr) "head stage" auto "controls stage" auto / var(--column) minmax(0, 1fr);
+      padding-bottom: 10px;
+    }
+    .pip[data-layout="wide"][data-media="hero"] .pip-stage { margin-bottom: -10px; }
+    /* Away from the window only the title stays, down in the corner. */
+    .pip[data-layout="wide"][data-media="hero"] :is(.pip-head, .pip-controls) {
+      transition: opacity .28s ease, transform .5s cubic-bezier(.45, 0, .25, 1);
+    }
+    .pip[data-layout="wide"][data-media="hero"]:not(.awake, :has(:focus-visible)) .pip-controls { opacity: 0; }
+    .pip[data-layout="wide"][data-media="hero"]:not(.awake, :has(:focus-visible)) .pip-head { transform: translateY(70px); }
+    .pip[data-layout="wide"][data-media="hero"] .pip-head > .pip-icon { transition: transform .16s var(--ease), background-color .16s ease, opacity .28s ease; }
+    .pip[data-layout="wide"][data-media="hero"]:not(.awake, :has(:focus-visible)) .pip-head > .pip-icon { opacity: 0; }
+
     /* ---- no lyrics: the picture takes over ---- */
     .pip[data-media="solo"], .pip[data-layout="wide"][data-media="solo"] {
       grid-template:
@@ -637,6 +734,8 @@
     }
     .pip[data-media="solo"] .pip-stage {
       position: absolute;
+      grid-area: auto;
+      margin: 0;
       left: var(--stage-left);
       top: var(--stage-top);
       z-index: -1;
@@ -747,6 +846,16 @@
         d, fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round",
       }, className ? { class: className } : null),
     })));
+  }
+  // The same glyph as fullscreen's Stage Mode button.
+  function stageIcon(doc) {
+    const path = (className, d) => ({ tag: "path", attrs: {
+      class: className, d, fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round",
+    } });
+    return partSvg(doc, [
+      path("pip-stage-frame", "M8 4H5a2 2 0 0 0-2 2v2.5 M20 4h3a2 2 0 0 1 2 2v2.5 M3 15.5V18a2 2 0 0 0 2 2h3 M25 15.5V18a2 2 0 0 1-2 2h-3"),
+      ...[2, 5, 8, 4, 2].map((height, i) => path("pip-stage-wave", `M${8 + i * 3} ${12 - height / 2}v${height}`)),
+    ], "0 0 28 24");
   }
   const ICON_HEART = [["M12 20.2C7.6 16.9 3.5 13.6 3.5 9.4A4.6 4.6 0 0 1 8.1 4.8c1.6 0 3 .8 3.9 2.1.9-1.3 2.3-2.1 3.9-2.1a4.6 4.6 0 0 1 4.6 4.6c0 4.2-4.1 7.5-8.5 10.8Z"]];
   const ICON_VIDEO = [["M5.5 6h8A2.5 2.5 0 0 1 16 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 3 15.5v-7A2.5 2.5 0 0 1 5.5 6Z"], ["m16 11 5-3v8l-5-3"], ["M4 3.5 20.5 20.5", "pip-off"]];
@@ -1136,10 +1245,15 @@
 
   // Where the picture goes and how big it is, from the window alone, so the
   // answer can never depend on what is currently on screen and flip back.
-  function pickMedia(layout, w, h, hasLyrics, ratio) {
+  function pickMedia(layout, w, h, hasLyrics, ratio, stageMode) {
     const video = ratio > 0;
     const shape = video ? ratio : 1;
     if (layout === "mini") return { place: video ? "behind" : "thumb", width: 0, height: 0 };
+    if (stageMode && hasLyrics) {
+      if (layout === "wide") return { place: "hero", width: w * 0.54, height: h, column: w * 0.46 - 24 };
+      const height = video ? w / shape : Math.min(w, h * 0.52);
+      return { place: "hero", width: w, height: Math.min(height, h - CONTROLS_HEIGHT - STAGE_MIN_HEIGHT) };
+    }
     if (layout === "wide" && hasLyrics) {
       const room = h - 48 - HEAD_HEIGHT - CONTROLS_HEIGHT - 32;
       const width = Math.min(w * (video ? 0.5 : 0.42), room * shape);
@@ -1226,7 +1340,8 @@
     const artist = makeEl(doc, "div", "pip-artist");
     names.append(title, artist);
     const like = button(doc, "pip-icon pip-like", "Like", strokeIcon(doc, ICON_HEART));
-    head.append(names, like);
+    const stageToggle = button(doc, "pip-icon pip-stage-toggle", "Stage Mode", stageIcon(doc));
+    head.append(names, stageToggle, like);
 
     const stage = makeEl(doc, "div", "pip-stage");
     const skeleton = makeEl(doc, "div", "pip-skeleton");
@@ -1371,6 +1486,13 @@
       arrange(true);
       win.setTimeout(refresh, 80);
     });
+    const toggleStage = () => {
+      if (stageToggle.hidden) return;
+      store.stage = !store.stage;
+      writeStore({ stage: store.stage });
+      arrange(true);
+    };
+    on(stageToggle, "click", toggleStage);
     on(jump, "click", () => { engine?.jump(); setJump(false); });
 
     let seeking = false;
@@ -1410,6 +1532,7 @@
         p: () => player()?.previous?.(),
         m: toggleMute,
         l: toggleLike,
+        s: toggleStage,
       };
       if (!actions[key] || (inRange && key.startsWith("Arrow"))) return;
       event.preventDefault();
@@ -1433,7 +1556,7 @@
     let videoOn = false;
     // Every block that keeps its size travels on its own. Moving the rows as a
     // whole would leave their contents to jump when a row changes width.
-    const BLOCKS = [media, names, like, now, seek, total, left, middle, right];
+    const BLOCKS = [media, names, stageToggle, like, now, seek, total, left, middle, right];
     const STRETCHED = [media, seek];
     function arrange(animate, resizing) {
       const w = win.innerWidth;
@@ -1441,7 +1564,16 @@
       if (!w || !h) return;
       const layout = pickLayout(w, h);
       const ratio = videoOn && mirror.videoWidth ? mirror.videoWidth / mirror.videoHeight : videoOn ? 16 / 9 : 0;
-      const spot = pickMedia(layout, w, h, hasLyrics, ratio);
+      const spot = pickMedia(layout, w, h, hasLyrics, ratio, store.stage === true);
+      // Without lyrics there is nothing to share the window with, and a mini
+      // window has no room for a second picture layout.
+      stageToggle.hidden = !hasLyrics || layout === "mini";
+      const staged = String(store.stage === true);
+      if (stageToggle.dataset.on !== staged) {
+        stageToggle.dataset.on = staged;
+        stageToggle.setAttribute("aria-pressed", staged);
+        label(stageToggle, store.stage ? "Exit Stage Mode" : "Enter Stage Mode");
+      }
       const nextShape = [layout, spot.place, hasLyrics, videoOn].join("|");
       const changed = nextShape !== shape;
       const move = animate && shape && (changed || !resizing) && !reduced();
@@ -1450,12 +1582,27 @@
       const before = move ? BLOCKS.map((el) => el.getBoundingClientRect()) : null;
       const radius = move ? parseFloat(win.getComputedStyle(media).borderTopLeftRadius) || 0 : 0;
       const wasBeside = root.dataset.media === "thumb";
+      const hero = spot.place === "hero";
+      win.clearTimeout(featherTimer);
+      if (hero) root.dataset.feather = layout === "wide" ? "side" : "down";
+      else if (!move) delete root.dataset.feather;
+      else featherTimer = win.setTimeout(() => { delete root.dataset.feather; }, MOVE_MS + 40);
+      const namesFrom = move ? win.getComputedStyle(names).opacity : "1";
+      const stageFrom = move ? win.getComputedStyle(stage).opacity : "1";
+      const hold = move && changed && hasLyrics && root.dataset.lyrics === "on";
       if (changed) {
-        if (shape && root.dataset.lyrics === "on" && !hasLyrics) {
-          // The stage fades out where it was instead of leaving at once.
+        win.clearTimeout(holdTimer);
+        delete root.dataset.hold;
+        if (stageBox && hold) {
+          // Still fading from the previous change: keep that place.
+          root.dataset.hold = "";
+        } else if (shape && root.dataset.lyrics === "on" && (!hasLyrics || hold)) {
+          // The lyrics fade out where they were instead of leaving at once.
           const box = stage.getBoundingClientRect();
           ["left", "top", "width", "height"].forEach((side) => root.style.setProperty("--stage-" + side, box[side] + "px"));
+          if (hold) root.dataset.hold = "";
         }
+        stageBox = hold;
         shape = nextShape;
         root.dataset.layout = layout;
         root.dataset.media = spot.place;
@@ -1466,9 +1613,17 @@
       root.style.setProperty("--media-w", Math.round(spot.width) + "px");
       root.style.setProperty("--column", Math.round(spot.column || 0) + "px");
       root.style.setProperty("--media-h", Math.round(spot.height) + "px");
+      if (hero) {
+        const clip = Math.max(spot.width, spot.height * (ratio || 1));
+        root.style.setProperty("--pic-w", Math.max(spot.width, spot.height) + "px");
+        root.style.setProperty("--pic-h", Math.max(spot.width, spot.height) + "px");
+        root.style.setProperty("--clip-w", clip + "px");
+        root.style.setProperty("--clip-h", clip / (ratio || 1) + "px");
+      }
+      if (ghost) sizeGhost(spot);
       if (!move) return;
       const timing = { id: "pip-move", duration: MOVE_MS, easing: MOVE_EASE };
-      const blocks = changed ? BLOCKS.concat(stage) : BLOCKS;
+      const blocks = BLOCKS.concat(cover, mirror, ghost || [], changed ? stage : []);
       blocks.forEach((el) => el.getAnimations().forEach((animation) => { if (animation.id === "pip-move") animation.cancel(); }));
       const after = BLOCKS.map((el) => el.getBoundingClientRect());
       BLOCKS.forEach((el, index) => {
@@ -1484,25 +1639,57 @@
         el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transform: "none" }], timing);
         // Scaling would blow the corners up too. Kept apart from the transform,
         // which can then run off the main thread.
-        if (el === media) media.animate([{ borderRadius: `${radius / sx}px / ${radius / sy}px` }, {}], timing);
+        if (el === media) {
+          media.animate([{ borderRadius: `${radius / sx}px / ${radius / sy}px` }, {}], timing);
+          if (Math.abs(sx / sy - 1) > 0.01) {
+            keepShape(cover, 1, from, to, timing);
+            keepShape(mirror, ratio || 1, from, to, timing);
+            if (ghost) keepShape(ghost, ghost.width / ghost.height, from, to, timing);
+          }
+        }
       });
       // Going between beside the cover and under it, the title would cross the
       // picture. It is out of sight for that part of the way.
       const beside = spot.place === "thumb";
       if (layout !== "mini" && wasBeside !== beside) {
         names.animate([
-          { opacity: 1 },
+          { opacity: namesFrom },
           { opacity: 0, offset: beside ? 0.45 : 0.06 },
           { opacity: 0, offset: beside ? 0.94 : 0.55 },
-          { opacity: 1 },
+          {},
         ], timing);
       }
       // The lyrics have re-wrapped, so they fade in, once the picture has mostly
       // cleared the way.
-      if (changed && hasLyrics) {
+      if (hold) {
+        const out = stage.animate([{ opacity: stageFrom }, { opacity: 0 }], { id: "pip-move", duration: 200, fill: "forwards", easing: "ease-out" });
+        holdTimer = win.setTimeout(() => {
+          stageBox = false;
+          delete root.dataset.hold;
+          // The renderer lays its lines out again here, while nothing shows.
+          stage.animate([{ opacity: 0 }, { opacity: 1 }], { id: "pip-move", duration: 320, delay: 50, fill: "backwards", easing: "ease-out" });
+          out.cancel();
+        }, 250);
+      } else if (changed && hasLyrics) {
         stage.animate([{ opacity: 0 }, { opacity: 1 }], { id: "pip-move", duration: 260, delay: MOVE_MS * 0.45, fill: "backwards", easing: "ease-out" });
       }
     }
+    // While the box changes shape, undo its stretching on the picture inside, so
+    // the picture is only cropped differently and never squashed.
+    function keepShape(el, shapeRatio, from, to, timing) {
+      const size = (w, h) => Math.max(w / shapeRatio, h);
+      const frames = Array.from({ length: 25 }, (_, i) => {
+        const at = i / 24;
+        const w = from.width + (to.width - from.width) * at;
+        const h = from.height + (to.height - from.height) * at;
+        const scale = size(w, h) / size(to.width, to.height);
+        return { transform: `scale(${(scale * to.width) / w}, ${(scale * to.height) / h})` };
+      });
+      el.animate(frames, timing);
+    }
+    let featherTimer = 0;
+    let holdTimer = 0;
+    let stageBox = false; // the lyrics are fading out in their old place
     let saveTimer = 0;
     on(win, "resize", () => {
       arrange(true, true);
@@ -1584,10 +1771,55 @@
     // A mirror fed by the tab's player. Moving the real element here would take
     // the picture away from YouTube Music and can stop its playback.
     let source = null;
+    let sourceUrl = "";
     let stream = null;
     let goneTicks = 0;
     let lastFrameAt = 0;
+    let ghost = null;
+    let ghostTimer = 0;
+    let videoTurn = 0; // counts new videos, so the backdrop fades between them
+    const leaveGhost = () => {
+      if (closed || !videoOn || !mirror.videoWidth || reduced()) return;
+      const scale = Math.min(1, 960 / mirror.videoWidth);
+      const last = makeEl(doc, "canvas", "pip-ghost");
+      last.width = Math.round(mirror.videoWidth * scale);
+      last.height = Math.round(mirror.videoHeight * scale);
+      try { last.getContext("2d").drawImage(mirror, 0, 0, last.width, last.height); } catch (e) { return; }
+      ghost?.remove();
+      ghost = last;
+      sizeGhost({ width: media.offsetWidth, height: media.offsetHeight });
+      media.appendChild(ghost);
+      // Another video fades it as soon as it has a picture. This is for no video.
+      win.clearTimeout(ghostTimer);
+      ghostTimer = win.setTimeout(fadeGhost, 1200);
+    };
+    function sizeGhost(spot) {
+      const w = spot.width || media.offsetWidth;
+      const h = spot.height || media.offsetHeight;
+      const ratio = ghost.width / ghost.height;
+      const width = Math.max(w, h * ratio);
+      ghost.style.width = width + "px";
+      ghost.style.height = width / ratio + "px";
+    }
+    function fadeGhost() {
+      win.clearTimeout(ghostTimer);
+      const leaving = ghost;
+      if (!leaving) return;
+      leaving.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, fill: "forwards", easing: "ease" })
+        .finished.catch(() => {}).then(() => {
+          leaving.remove();
+          if (ghost === leaving) ghost = null;
+        });
+    }
+    on(mirror, "loadeddata", () => {
+      mirror.classList.add("live");
+      videoTurn++;
+      fadeGhost();
+      syncBackdrop();
+    });
     const releaseVideo = () => {
+      leaveGhost();
+      mirror.classList.remove("live");
       stream?.getTracks().forEach((track) => track.stop());
       mirror.srcObject = null;
       source = null;
@@ -1614,10 +1846,14 @@
         if (shown && ++goneTicks < 6) return;
         releaseVideo();
         arrange(true);
+        fadeGhost();
         return;
       }
       goneTicks = 0;
-      const ended = stream && !stream.getVideoTracks().some((track) => track.readyState === "live");
+      // YouTube Music plays the next video in the same element. That gives the
+      // stream a new track, which the mirror does not pick up by itself.
+      const ended = stream && (sourceUrl !== wanted.currentSrc ||
+        !stream.getVideoTracks().some((track) => track.readyState === "live" && mirror.srcObject?.getTrackById(track.id)));
       if (source === wanted && !ended) {
         // The browser can stop decoding a background tab's picture. Show the
         // cover instead of a frozen frame until it comes back.
@@ -1629,6 +1865,7 @@
       try {
         stream = wanted.captureStream();
         source = wanted;
+        sourceUrl = wanted.currentSrc;
         lastFrameAt = win.performance.now();
         // The sound stays in the tab.
         mirror.srcObject = new win.MediaStream(stream.getVideoTracks());
@@ -1658,14 +1895,16 @@
       if (!kawarp) return;
       const still = bridge?.settings().performanceMode === "low";
       const hidden = root.dataset.media === "behind";
-      const from = videoOn ? "video" : shownArt;
+      const from = videoOn ? "video" + videoTurn : shownArt;
       const key = [from, still, hidden].join("|");
       if (key === backdropKey || (!from && !hidden)) return;
       const sourceChanged = backdropKey.split("|")[0] !== from;
       backdropKey = key;
       if (hidden) { kawarp.stop(); return; }
       if (sourceChanged || !kawarp.isPlaying) {
-        if (from === "video") {
+        if (videoOn) {
+          // Loaded afresh for every video, which makes it fade in from the last.
+          kawarp.unloadVideo();
           try { kawarp.loadVideo(mirror, { sampleWidth: 72, sampleHeight: 128, smoothing: 120, frameRate: 24 }); } catch (e) {}
         } else {
           kawarp.unloadVideo();
@@ -1678,7 +1917,7 @@
       }
       if (still) kawarp.stop();
       else kawarp.start();
-      canvas.classList.toggle("ready", canvas.classList.contains("ready") || from === "video");
+      canvas.classList.toggle("ready", canvas.classList.contains("ready") || videoOn);
     }
 
     // ---- lyrics
@@ -1893,6 +2132,9 @@
         win.cancelAnimationFrame(frame);
         win.clearInterval(timer);
         win.clearTimeout(saveTimer);
+        win.clearTimeout(featherTimer);
+        win.clearTimeout(holdTimer);
+        win.clearTimeout(ghostTimer);
         unmount();
         releaseVideo();
         try { kawarp?.dispose(); } catch (e) {}
