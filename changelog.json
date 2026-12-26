@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "1.13.2",
+      "date": "2026-12-26",
+      "title": "Better Lyrics fixes",
+      "features": [],
+      "improvements": [
+        "Removed the Winter add-on now that the season is over. If you had it on, it turns itself off."
+      ],
+      "fixes": [
+        "Fixed words lighting up in the wrong place in the Better Lyrics style, including on duet lines.",
+        "Fixed the top line snapping away instead of scrolling smoothly in the Better Lyrics style.",
+        "Fixed songs sometimes skipping Spicy Lyrics and using another source when you change songs quickly.",
+        "Fixed the credits under the lyrics showing in the wrong font."
+      ]
+    },
+    {
       "version": "1.13.1",
       "date": "2026-12-26",
       "title": "Smoother lyrics and backgrounds",
