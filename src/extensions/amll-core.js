@@ -6526,8 +6526,10 @@ function createCharGlowAnimations(el, charIndex, totalChars, wordDelay, params) 
   const transform = auroraAmllAnimate(el, frames.map(({ offset, transform }) => ({ offset, transform })), { ...timing, id });
   const shadow = auroraAmllAnimate(el, frames.map(({ offset, textShadow }) => ({ offset, textShadow })), { ...timing, id: `${id}-shadow` });
   for (const animation of [transform, shadow]) {
+    // Both effects end where the letter started, so nothing needs to be kept.
+    if (auroraAmllNativeAnimate) auroraAmllRestStyles.set(animation, { element: el, transform: "" });
     animation.onfinish = () => {
-      if (animation.playState === "finished") animation.pause();
+      if (animation.playState === "finished" && !auroraAmllSettle(animation)) animation.pause();
     };
     if (auroraAmllNativeAnimate) animation.cancel();
     else animation.pause();
@@ -6544,8 +6546,9 @@ function createCharFloatAnimation(el, wordDelay, isBG, params) {
     composite: "add",
     fill: "both"
   });
+  if (auroraAmllNativeAnimate) auroraAmllRestStyles.set(float, { element: el, transform: frames[frames.length - 1].transform });
   float.onfinish = () => {
-    if (float.playState === "finished") float.pause();
+    if (float.playState === "finished" && !auroraAmllSettle(float)) float.pause();
   };
   if (auroraAmllNativeAnimate) float.cancel();
   else float.pause();
@@ -7261,6 +7264,7 @@ var LyricLineEl = class extends LyricLineBase {
     this.rewindingWordEffects.length = 0;
     this.wordEffectsStart = null;
     for (const word of this.splittedWords) for (const animation of word.elementAnimations) {
+      auroraAmllUnsettle(animation);
       const timing = auroraAmllAnimationTiming(animation);
       const delay = Number(timing?.delay ?? 0);
       const end = delay + Number(timing?.duration ?? 0);
@@ -7273,6 +7277,7 @@ var LyricLineEl = class extends LyricLineBase {
         this.pendingWordEffects.push({ animation, delay, end });
         continue;
       }
+      if (relativeTime >= end && auroraAmllSettle(animation)) continue;
       animation.currentTime = relativeTime;
       animation.playbackRate = 1;
       if (shouldPlay && relativeTime < end) {
@@ -7288,6 +7293,7 @@ var LyricLineEl = class extends LyricLineBase {
     if (this.wordEffectsStart !== null && typeof now === "number") relativeTime = now - this.wordEffectsStart;
     while (this.pendingWordEffects[0]?.delay <= relativeTime + WORD_EFFECT_LOOKAHEAD_MS) {
       const { animation, end } = this.pendingWordEffects.shift();
+      if (relativeTime >= end && auroraAmllSettle(animation)) continue;
       animation.currentTime = Math.min(relativeTime, end);
       animation.playbackRate = 1;
       if (relativeTime < end) {
@@ -7843,6 +7849,20 @@ function auroraAmllAnimate(element, frames, options) {
   if (!animation.id && options.id) animation.id = options.id;
   auroraAmllAnimationOptions.set(animation, options);
   return animation;
+}
+// A finished letter effect that stays paused keeps its compositor layer, and three per letter
+// piled up on screen as a song went on. Keep the last frame as a plain style and drop the effect.
+var auroraAmllRestStyles = /* @__PURE__ */ new WeakMap();
+function auroraAmllSettle(animation) {
+  const rest = auroraAmllRestStyles.get(animation);
+  if (!rest) return false;
+  if (rest.transform) rest.element.style.transform = rest.transform;
+  animation.cancel();
+  return true;
+}
+function auroraAmllUnsettle(animation) {
+  const rest = auroraAmllRestStyles.get(animation);
+  if (rest?.transform) rest.element.style.transform = "";
 }
 function auroraAmllAnimationTiming(animation) {
   return auroraAmllAnimationOptions.get(animation) ?? animation.effect?.getComputedTiming?.();

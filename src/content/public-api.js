@@ -1163,9 +1163,14 @@
   /* ---- player bar: a progress line that moves like time -------------------
      YouTube steps the seek slider in whole seconds, so the played line and the
      dot at its end jump a second at a time — the snap hit in fullscreen on a
-     word-by-word track, on. While the switch is on, one animation
-     frame follows the song clock instead: the line is the bar's own scaleX,
-     the dot is the knob slid by a transform, and neither costs a layout.
+     word-by-word track, on. While the switch is on, both pieces follow the
+     song clock instead: the line is the bar's own scaleX and the dot is the knob
+     slid by a transform.
+
+     Writing those transforms every frame restyled the player bar every frame,
+     even behind fullscreen lyrics: about 31 fps there, against 85 without it. So
+     one native animation spans the whole song, and the frame loop only compares
+     clocks and corrects it after a seek, pause or drag.
 
      Only the PAINT is ours. The slider's value, its ARIA readout and its hit
      area stay YouTube's, and a drag belongs to the pointer: while it is down the
@@ -1175,6 +1180,13 @@
   let ytProgressWidth = 0;
   let ytProgressPct = -1;
   let ytProgressResize = null;
+  let ytProgressMotion = null;
+  // How far the line may drift from the song before it is moved back. A few
+  // minutes of song across a full-width bar is about a pixel per 100 ms.
+  const YT_PROGRESS_DRIFT_MS = 100;
+  // YouTube Music replaces animate() with a polyfill that writes styles every
+  // frame, so use the native one saved by amll-native-animation.js.
+  const ytProgressAnimate = globalThis[Symbol.for("aurora-lyrics.native-element-animate")];
 
   function ytProgressLookup() {
     const slider = document.querySelector("ytmusic-player-bar #progress-bar");
@@ -1216,6 +1228,9 @@
     }
     pct = Math.min(1, Math.max(0, pct));
     if (pct === ytProgressPct) return;
+    // The line is a painted gradient, so skip steps too small to see.
+    if (!ytProgressWidth) ytProgressWidth = slider.clientWidth || 0;
+    if (ytProgressPct >= 0 && Math.abs(pct - ytProgressPct) * ytProgressWidth < 0.5) return;
     ytProgressPct = pct;
     if (parts.host) parts.host.style.setProperty("--ym-mini-progress", (pct * 100).toFixed(3) + "%");
   }
@@ -1234,24 +1249,71 @@
     parts.knob.style.transform = "translateX(" + (pct * ytProgressWidth).toFixed(2) + "px)";
   }
 
+  function ytProgressCancelMotion() {
+    if (!ytProgressMotion) return;
+    for (const animation of ytProgressMotion.animations) animation.cancel();
+    ytProgressMotion = null;
+  }
+
+  // Returns false when the native animation is unavailable, so the caller can
+  // paint the frame itself.
+  function ytProgressFollow(parts, pct, dragging) {
+    const duration = player.getDurationMs();
+    if (typeof ytProgressAnimate !== "function" || !Number.isFinite(duration) || !(duration > 0)) {
+      ytProgressCancelMotion();
+      return false;
+    }
+    let motion = ytProgressMotion;
+    if (!motion || motion.parts !== parts || motion.width !== ytProgressWidth || motion.duration !== duration) {
+      ytProgressCancelMotion();
+      const timing = { duration, easing: "linear", fill: "both" };
+      const animations = [
+        ytProgressAnimate.call(parts.primary, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], timing),
+        ytProgressAnimate.call(parts.knob, [
+          { transform: "translateX(0px)" },
+          { transform: "translateX(" + ytProgressWidth.toFixed(2) + "px)" },
+        ], timing),
+      ];
+      for (const animation of animations) animation.pause();
+      motion = ytProgressMotion = { parts, width: ytProgressWidth, duration, animations, running: false, rate: 1 };
+      for (const animation of animations) animation.currentTime = pct * duration;
+    }
+    const media = findPlaybackMedia();
+    const running = !dragging && !!media && !media.paused && !media.ended && !media.seeking && media.readyState > 2;
+    const rate = (media && media.playbackRate) || 1;
+    const time = pct * duration;
+    const changed = running !== motion.running || rate !== motion.rate;
+    const drift = Math.abs(Number(motion.animations[0].currentTime) - time);
+    if (!changed && drift <= (running ? YT_PROGRESS_DRIFT_MS : 1)) return true;
+    motion.running = running;
+    motion.rate = rate;
+    for (const animation of motion.animations) {
+      animation.playbackRate = rate;
+      animation.currentTime = time;
+      if (!changed) continue;
+      if (running) animation.play();
+      else animation.pause();
+    }
+    return true;
+  }
+
   function ytProgressStep() {
     // The bar outlives every page in YTM, but a fullscreen transition can rebuild
     // the slider under us — re-resolve whenever the node we hold is gone.
     if (!ytProgressParts || !ytProgressParts.slider.isConnected) {
+      ytProgressCancelMotion();
       ytProgressParts = ytProgressLookup();
       ytProgressWidth = 0;
       ytProgressPct = -1;
       if (ytProgressParts && ytProgressResize) {
-        // Only the old slider is measured; a range input is not resized by the
-        // line moving inside it.
-        if (ytProgressParts.mini) ytProgressResize.disconnect();
-        else ytProgressResize.observe(ytProgressParts.slider);
+        ytProgressResize.disconnect();
+        ytProgressResize.observe(ytProgressParts.slider);
       }
     }
     const parts = ytProgressParts;
     if (!parts) return;
-    // The new bar has no width to measure and no nodes to transform: its line
-    // is a gradient, repainted from a custom property.
+    // The new bar has no nodes to transform: its line is a gradient, repainted
+    // from a custom property.
     if (parts.mini) { ytMiniProgressStep(parts); return; }
     if (!ytProgressWidth) ytProgressWidth = parts.slider.getBoundingClientRect().width;
     if (!(ytProgressWidth > 0)) return;
@@ -1259,6 +1321,7 @@
       const max = Number(parts.slider.max);
       if (!(max > 0)) return;
       const pct = Math.min(1, Math.max(0, Number(parts.slider.value) / max));
+      if (ytProgressFollow(parts, pct, true)) return;
       if (pct === ytProgressPct) return;
       ytProgressPct = pct;
       ytProgressPaint(parts, pct);
@@ -1266,6 +1329,7 @@
     }
     const pct = ytProgressRatio();
     if (pct === null) return;
+    if (ytProgressFollow(parts, pct, false)) return;
     if (pct === ytProgressPct) return;
     ytProgressPct = pct;
     ytProgressPaint(parts, pct);
@@ -1287,7 +1351,7 @@
         ytProgressPct = -1;
       });
     }
-    if (ytProgressParts && ytProgressResize && !ytProgressParts.mini) ytProgressResize.observe(ytProgressParts.slider);
+    if (ytProgressParts && ytProgressResize) ytProgressResize.observe(ytProgressParts.slider);
     // One immediate paint: the class hands the dot over on this very tick, and it
     // should not sit at the start of the bar waiting for a frame.
     ytProgressPct = -1;
@@ -1302,6 +1366,7 @@
       ytProgressResize.disconnect();
       ytProgressResize = null;
     }
+    ytProgressCancelMotion();
     const parts = ytProgressParts;
     ytProgressParts = null;
     ytProgressWidth = 0;
