@@ -36428,6 +36428,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
      settings and credits it feeds them come from here. Both surfaces go through
      the same converters, so a renderer fix lands in the panel and in the PiP. */
   let pipLyricsOpen = false;
+  let pipVolumeBeforeMute = null;
 
   function pipEmit(topic, payload) {
     try { window.YTMod?.bus?.emit(topic, payload); } catch (e) {}
@@ -36477,6 +36478,38 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     singerLabel,
     translation: (lineIndex) => autoTranslateAmllText(lineIndex, -1) || "",
     adActive: () => !!adBreakOverlayEl && !adBreakOverlayEl.classList.contains("hidden"),
+    // YouTube Music's own volume, 0 to 1. Its slider is not the audio element's
+    // level: that one is curved and evened out for loudness, and the player puts
+    // it back whenever it likes, so writing to it directly does not last.
+    // null means there is no slider to use.
+    volume() {
+      const range = findPlayerVolumeRange();
+      const max = Number(range?.max);
+      return max > 0 ? clamp(Number(range.value) / max, 0, 1) : null;
+    },
+    setVolume(level) {
+      if (!findPlayerVolumeRange()) return false;
+      if (level > 0 && window.YTMod?.player?.getVolume?.()?.muted) pipBridge.toggleMute();
+      setPlayerVolume(Math.round(clamp(level, 0, 1) * 100));
+      return true;
+    },
+    toggleMute() {
+      const button = findPlayerButton(["^(un)?mute"]);
+      if (!button) return false;
+      const muted = !!window.YTMod?.player?.getVolume?.()?.muted;
+      if (!muted) pipVolumeBeforeMute = pipBridge.volume();
+      button.click();
+      // YouTube Music brings a quiet volume back louder than it was.
+      if (muted && pipVolumeBeforeMute) setPlayerVolume(Math.round(pipVolumeBeforeMute * 100));
+      return true;
+    },
+    // "song" or "video" when this track has both versions, "" when it does not.
+    playbackMode: () => fsAvMode(document.querySelector("ytmusic-av-toggle")),
+    setPlaybackMode(mode) {
+      const toggle = document.querySelector("ytmusic-av-toggle");
+      const current = fsAvMode(toggle);
+      if (current && current !== mode) toggle.querySelector("." + mode + "-button")?.click();
+    },
     liked: () => getYtmLikeStatus() === "LIKE",
     toggleLike() {
       const next = getYtmLikeStatus() === "LIKE" ? null : "like";
