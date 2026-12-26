@@ -23930,6 +23930,7 @@
   }
 
   const NO_LYRICS_MESSAGE = "No lyrics found.";
+  const NO_LYRICS_TITLE = "No lyrics yet";
   const LOAD_FAILED_MESSAGE = "Lyrics didn't load.";
   // LRCLIB being unreachable is not the same dead end as "this track has no
   // lyrics": searching it again cannot help, so the empty state drops the
@@ -24150,7 +24151,7 @@
     const empty = h("div", { class: "ym-sl-empty" });
 
     if (terminalError) {
-      const title = noLyrics ? "No lyrics yet" : outage ? "LRCLIB is offline" : "Lyrics didn’t load";
+      const title = noLyrics ? NO_LYRICS_TITLE : outage ? "LRCLIB is offline" : "Lyrics didn’t load";
       const ref = makeDiagnosticRef("al");
       const diagnostics = buildLyricsDiagnostics({
         ref,
@@ -30006,6 +30007,8 @@
     if (rendererKitPublished && !force) return;
     if (!window.YTMod || !window.YTMod.bus) return;
     rendererKitPublished = true;
+    // Also on a forced republish, which can be the first one of the session.
+    if (window.YTMod.bus.last("lyrics:pip") !== pipBridge) pipEmit("lyrics:pip", pipBridge);
     window.YTMod.bus.emit("lyrics:renderer", {
       Spring: Spring,
       easeSinOut: easeSinOut,
@@ -31321,6 +31324,7 @@
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
     }
+    if (pipLyricsOpen) return;
     if (auroraView) {
       auroraView.tick(lyricPositionMs / 1000);
       return;
@@ -33347,9 +33351,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
   // Idempotent: a line that already carries its label is left alone, so calling
   // this after every setLyricLines() costs one class lookup per visible line.
-  function amllInjectSingerLabels() {
-    if (!amllPlayer) return;
-    const groups = amllPlayer.currentLyricGroups || [];
+  function amllInjectSingerLabels(player = amllPlayer) {
+    if (!player) return;
+    const groups = player.currentLyricGroups || [];
     for (const group of groups) {
       const mainLine = group && group.mainLine;
       if (!mainLine) continue;
@@ -33414,6 +33418,20 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     } catch (e) {}
   }
 
+  // Returns true when backing lines have to be timed apart from their lead.
+  function amllConfigureLines(player, content, lines) {
+    const hasWordTiming = amllContentHasWordTiming(content);
+    try {
+      player.setLyricProcessConfig({
+        optimizeOptions: {
+          syncMainAndBackgroundLines: hasWordTiming,
+          resetLineTimestamps: hasWordTiming,
+        },
+      });
+    } catch (e) {}
+    return !hasWordTiming && lines.some((line) => line.isBG);
+  }
+
   function amllSyncLyrics(content) {
     amllLastContent = content;
     // The engine was never started for the previous track (it belonged to
@@ -33459,16 +33477,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // both for line-timed content so the engine's own highlight, wrapper,
       // fade and scroll handle the union exactly like a word-timed track.
       // Word-timed tracks keep the stock optimizations.
-      const hasWordTiming = amllContentHasWordTiming(content);
-      amllHasIndependentBackgrounds = !hasWordTiming && lines.some((line) => line.isBG);
-      try {
-        amllPlayer.setLyricProcessConfig({
-          optimizeOptions: {
-            syncMainAndBackgroundLines: hasWordTiming,
-            resetLineTimestamps: hasWordTiming,
-          },
-        });
-      } catch (e) {}
+      amllHasIndependentBackgrounds = amllConfigureLines(amllPlayer, content, lines);
       const position = window.YTMod?.player?.getPositionMs();
       const initialTime = Number.isFinite(position) ? amllAdjustedTime(position) : amllLastPositionMs;
       amllPlayer.setLyricLines(lines, initialTime);
@@ -33537,7 +33546,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // place, 44 of 50 lines are in range before the tab switch and 6 after; with
   // this second guard, 45 before and 46 after. Lines always carry text, so a
   // non-positive height is never a real measurement.
-  function amllGuardEngineSize() {
+  function amllGuardEngineSize(player = amllPlayer) {
     try {
       const guarded = [0, 0];
       let w = 0;
@@ -33554,8 +33563,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         enumerable: true,
         configurable: true,
       });
-      amllPlayer.size = guarded;
-      const calc = amllPlayer.layoutCalculator;
+      player.size = guarded;
+      const calc = player.layoutCalculator;
       if (calc && typeof calc.setLineHeight === "function" && !calc.setLineHeight.__amllGuarded) {
         const setLineHeight = calc.setLineHeight.bind(calc);
         const guardedSetLineHeight = (index, height) => {
@@ -33764,18 +33773,21 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function amllSyncBackgroundTiming(time) {
-    if (!amllHasIndependentBackgrounds) return;
+    if (amllHasIndependentBackgrounds) amllTimeBackgrounds(amllPlayer, amllGradientMode, time);
+  }
+
+  function amllTimeBackgrounds(player, gradientMode, time) {
     // ALRC backing lines can start and end within a lead's highlighted window.
-    const { highlightedGroups } = amllPlayer.timelineController.getSnapshot();
+    const { highlightedGroups } = player.timelineController.getSnapshot();
     for (const index of highlightedGroups) {
-      const background = amllPlayer.currentLyricGroups[index]?.bgLine;
+      const background = player.currentLyricGroups[index]?.bgLine;
       if (!background) continue;
       const { startTime, endTime } = background.getLine();
       const singing = time >= startTime && time < endTime;
       if (singing === background.isEnabled) continue;
       if (singing) {
-        background.setRenderMode(amllGradientMode);
-        background.enable(time, amllPlayer.getIsPlaying()).catch((error) => {
+        background.setRenderMode(gradientMode);
+        background.enable(time, player.getIsPlaying()).catch((error) => {
           alWarn("AMLL could not activate a backing line.", error);
         });
       } else {
@@ -33785,7 +33797,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function amllDrive(positionMs) {
-    if (!amllActive || !amllReady || !amllPlayer || amllSpicyTrack) return;
+    if (!amllActive || !amllReady || !amllPlayer || amllSpicyTrack || pipLyricsOpen) return;
     const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
     const delta = amllLastFrameTime ? Math.min(64, Math.max(0, now - amllLastFrameTime)) : 16;
     amllLastFrameTime = now;
@@ -34399,11 +34411,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return entry && entry.translation ? entry.translation : "";
   }
 
-  function autoTranslateRefreshAmll() {
-    if (!amllReady || !amllPlayer) return;
+  function autoTranslateRefreshAmll(player = amllReady ? amllPlayer : null) {
+    if (!player) return;
     let groups = null;
     try {
-      groups = amllPlayer.currentLyricGroups;
+      groups = player.currentLyricGroups;
     } catch (error) {
       return;
     }
@@ -34664,6 +34676,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
   function braccatoInjectCss(css) {
     if (!css || document.getElementById("ym-sl-braccato-css")) return;
+    const style = document.createElement("style");
+    style.id = "ym-sl-braccato-css";
+    style.textContent = braccatoPanelCss(css);
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function braccatoPanelCss(css) {
     // The package's CSS string carries an @import for the optional image-glow
     // stylesheet. There is no image-highlights.css next to the extension, and
     // the feature is off by default, so drop the request rather than 404 on
@@ -34713,10 +34732,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       "#ym-sl-panel .blyrics--line.blyrics--active > .line-singer{color:rgb(255 255 255/.78)}" +
       "#ym-sl-panel .blyrics--line > .line-singer > span{display:block}" +
       "#ym-sl-panel .blyrics--line > .line-singer > .line-singer-real{font-size:.72em;font-weight:600;opacity:.8}";
-    const style = document.createElement("style");
-    style.id = "ym-sl-braccato-css";
-    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + SINGER_CSS;
-    (document.head || document.documentElement).appendChild(style);
+    return scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + SINGER_CSS;
   }
 
   function braccatoOwnsTrack() {
@@ -35228,7 +35244,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       if (braccatoWanted && !braccatoInitPromise) braccatoActivate(braccatoLastContent);
       return;
     }
-    if (!Number.isFinite(positionMs)) return;
+    if (!Number.isFinite(positionMs) || pipLyricsOpen) return;
     // A position jump is a seek or a new track: those always tick immediately.
     // Anything else waits for its slot, so the engine runs at 80 Hz on a 170 Hz
     // display instead of on every frame.
@@ -35530,8 +35546,17 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
   }
 
+  // Where a view runs. The panel drives it from the page; the PiP window passes
+  // its own, because the page's frames stop while its tab is in the background.
+  const auroraPanelEnv={
+    view:window,
+    panel:true,
+    jump:visible=>setJumpButtonVisible(visible),
+  };
+
   class AuroraLyricsView {
-    constructor(root,host) {
+    constructor(root,host,env=auroraPanelEnv) {
+      this.env=env;
       this.host=host;
       this.root=root;
       this.rows=[];
@@ -35545,13 +35570,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         if(editDraftAt(ms,ms,line.hasAttribute('data-bg')))return;
         this.manual=false;
         clearTimeout(this.timer);
-        setJumpButtonVisible(false);
+        this.env.jump(false);
         window.YTMod?.player?.seek?.(Math.max(0,ms+getOffsetForLine(ms)));
       });
       const hold=()=>{
         this.stopScroll();
         this.manual=true;
-        setJumpButtonVisible(true);
+        this.env.jump(true);
         clearTimeout(this.timer);
         this.timer=setTimeout(()=>this.resume(),2600);
       };
@@ -35560,7 +35585,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       root.addEventListener('keydown',event=>{
         if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key))hold();
       });
-      this.observer=new ResizeObserver(()=>this.center(true));
+      this.observer=new this.env.view.ResizeObserver(()=>this.center(true));
       this.observer.observe(root);
     }
     // A local blank frame isolates the hot DOM from observers on YouTube Music.
@@ -35599,11 +35624,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       this.syncFont();
       doc.body.append(this.root);
       doc.addEventListener('mousemove',event=>{
-        if(!fsActive)return;
+        if(!fsActive||!this.env.panel)return;
         const rect=frame.getBoundingClientRect();
         handleFsMouseMove({buttons:event.buttons,clientX:rect.left+event.clientX,clientY:rect.top+event.clientY});
       },{passive:true});
-      doc.addEventListener('keydown',handleFsKeydown,true);
+      doc.addEventListener('keydown',this.env.panel?handleFsKeydown:this.env.keydown,true);
       // Return pointer focus to the player for YouTube Music's shortcuts.
       this.root.onpointerdown=event=>{
         if(event.pointerType==='mouse'&&event.button===0&&event.target.closest('.rv-line')){
@@ -35625,7 +35650,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       this.root.remove();
       this.frame?.remove();
       this.frame=null;
-      setJumpButtonVisible(false);
+      this.env.jump(false);
     }
     translations(){
       let changed=false;
@@ -35706,7 +35731,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       this.resume(true);
     }
     stopScroll(){
-      cancelAnimationFrame(this.scrollFrame);
+      this.env.view.cancelAnimationFrame(this.scrollFrame);
       this.motion=null;
       for(const line of this.trails?.keys()||[]){
         line.style.removeProperty('translate');
@@ -35737,7 +35762,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         this.trails.set(row.el,{index:row.index,x:anchor.x,v:anchor.v,a:anchor.a});
       }
       if(continuing)return;
-      let last=performance.now();
+      let last=this.env.view.performance.now();
       // Three damped stages give a soft start and a long, non-bouncing release.
       // Exact solution for a constant target between frames, independent of refresh rate.
       function advance(point,rate,dt){
@@ -35770,9 +35795,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         if(done){
           root.scrollTop=anchor.target;
           this.stopScroll();
-        }else this.scrollFrame=requestAnimationFrame(frame);
+        }else this.scrollFrame=this.env.view.requestAnimationFrame(frame);
       };
-      this.scrollFrame=requestAnimationFrame(frame);
+      this.scrollFrame=this.env.view.requestAnimationFrame(frame);
     }
     center(instant=false){
       if(!this.lead||this.manual)return;
@@ -35784,7 +35809,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       this.stopScroll();
       root.scrollTo({top,behavior:'instant'});
     }
-    resume(instant=false){clearTimeout(this.timer);this.manual=false;setJumpButtonVisible(false);this.center(instant)}
+    resume(instant=false){clearTimeout(this.timer);this.manual=false;this.env.jump(false);this.center(instant)}
     tick(clock,instant=false){
       const t=clock;
       // Snap across seeks or repeat boundaries instead of scrolling through a whole track.
@@ -36076,6 +36101,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     if (spicyLiveTranslationTimer) return;
     spicyLiveTranslationTimer = window.setTimeout(() => {
       spicyLiveTranslationTimer = 0;
+      pipEmit("lyrics:translations", null);
       const frame = spicyLiveFrame;
       if (!frame || !spicyLiveLoaded) return;
       try {
@@ -36248,7 +36274,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   function spicyLiveSync(positionMs, force) {
     const ms = Number(positionMs);
     if (Number.isFinite(ms)) spicyLivePositionMs = Math.max(0, ms);
-    if (!spicyLiveLoaded || !spicyLiveFrame) return;
+    if (!spicyLiveLoaded || !spicyLiveFrame || pipLyricsOpen) return;
     // The frame draws the last position it was given and does not extrapolate, so
     // a skipped frame here is a visible step in the word fill. Post on every
     // animation frame, but only when something changed.
@@ -36397,6 +36423,136 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       recentreActiveLine();
     }
   });
+  /* ===================== picture-in-picture bridge =====================
+     The PiP window runs its own copy of each lyric engine, but the lyrics,
+     settings and credits it feeds them come from here. Both surfaces go through
+     the same converters, so a renderer fix lands in the panel and in the PiP. */
+  let pipLyricsOpen = false;
+
+  function pipEmit(topic, payload) {
+    try { window.YTMod?.bus?.emit(topic, payload); } catch (e) {}
+  }
+
+  const pipBridge = {
+    content: () => (editorPreviewDraft ? null : lastRendererContent),
+    trackKey: () => currentTrackKey || null,
+    renderer: () => rendererOwner,
+    isStatic: () => !!staticLyricsActive,
+    songKey: () => String(currentTrackKey || "track") + ":" + (staticLyricsActive ? "static" : "timed"),
+    songwriters: () => (Array.isArray(currentSongwriters) ? currentSongwriters.slice() : []),
+    offsetMs(positionMs) {
+      const offset = getOffsetForPosition(positionMs);
+      return Number.isFinite(offset) ? offset : 0;
+    },
+    seekLyric(ms) {
+      const at = Number(ms);
+      if (!Number.isFinite(at)) return;
+      const offset = getOffsetForLine(Math.max(0, at));
+      window.YTMod?.player?.seek?.(Math.max(0, at + (Number.isFinite(offset) ? offset : 0)));
+    },
+    // What the panel says instead of lyrics: a heading when a lookup failed, ""
+    // when the song simply has none, null while it loads or lyrics are up.
+    notice() {
+      if (!panelEl || !panelEl.classList.contains("ym-sl-empty-state")) return null;
+      const heading = (panelEl.querySelector(".ym-sl-empty-msg")?.textContent || "").trim();
+      return heading === NO_LYRICS_TITLE ? "" : heading;
+    },
+    settings: () => Object.assign(spicyLiveIframeSettings(), {
+      portraitFullscreen: false,
+      textScale: currentSettings.size / DEFAULT_SETTINGS.size,
+      fitWordEffects: currentSettings.amllFitWaves === true,
+      letterWave: currentSettings.braccatoLetterWave !== false,
+      glow: currentSettings.braccatoGlow === true,
+      performanceMode: currentSettings.performanceMode,
+    }),
+    // The panel's stylesheet and the user's own lyric font, for a new document.
+    css: () => CSS + "\n" + (customFontStyleEl?.textContent || ""),
+    customFont: () => !!customFontStyleEl?.textContent,
+    // A new element on every call: a node lives in one document at a time.
+    credits(content) {
+      const has = currentSongwriters.length || currentLyricsfileArtist ||
+        currentProvider || currentUploader || currentMaker;
+      return has ? buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)) : null;
+    },
+    singerLabel,
+    translation: (lineIndex) => autoTranslateAmllText(lineIndex, -1) || "",
+    adActive: () => !!adBreakOverlayEl && !adBreakOverlayEl.classList.contains("hidden"),
+    liked: () => getYtmLikeStatus() === "LIKE",
+    toggleLike() {
+      const next = getYtmLikeStatus() === "LIKE" ? null : "like";
+      const videoId = getCurrentFsVideoId();
+      if (videoId) {
+        // Fullscreen paints from its own record, so keep it on the same answer.
+        if (next) fsRatings[videoId] = next;
+        else delete fsRatings[videoId];
+        saveFsRatings();
+        applyFsRatingToButtons(videoId);
+      }
+      syncFsRatingToYtm(next);
+      return next === "like";
+    },
+    lineText: (line) => syllablesToText(line?.Lead?.Syllables),
+    openRequest() {
+      const info = requestInfo();
+      if (info) openLyricRequest(info);
+    },
+    spicy: {
+      url: spicyLiveExtensionUrl,
+      load: (content) => ({
+        type: "aurora-spicy:load",
+        lyrics: spicyLiveLyrics(content),
+        credits: spicyLiveCredits(content),
+        translations: spicyLiveTranslationSnapshot(),
+      }),
+      translations: spicyLiveTranslationSnapshot,
+    },
+    amll: {
+      css: () => AMLL_ENGINE_CSS + "\n" + AMLL_HOST_CSS,
+      alignPosition: AMLL_ALIGN_POSITION,
+      lines: amllLinesFromContent,
+      configure: amllConfigureLines,
+      guardSize: amllGuardEngineSize,
+      labelSingers: amllInjectSingerLabels,
+      timeBackgrounds: amllTimeBackgrounds,
+      refreshTranslations: autoTranslateRefreshAmll,
+    },
+    braccato: {
+      css: braccatoPanelCss,
+      lyrics: braccatoLyrics,
+      tickOptions: braccatoTickOptions,
+      driveIntervalMs: BRACCATO_DRIVE_INTERVAL_MS,
+      translationLanguage: AT_TARGET,
+    },
+    aurora: {
+      // env supplies the window whose frames drive the view, and its controls.
+      create(host, content, env) {
+        const rows = auroraRows(content);
+        if (!rows.some((row) => !row.bg)) return null;
+        const root = document.createElement("div");
+        root.className = "rv-lyrics";
+        root.tabIndex = 0;
+        root.setAttribute("aria-label", "Aurora Lyrics");
+        const view = new AuroraLyricsView(root, host, env);
+        view.load(rows);
+        const credits = pipBridge.credits(content);
+        if (credits) root.append(credits);
+        view.attach();
+        return view;
+      },
+    },
+    // The covered panel must not keep animating a second copy of the lyrics.
+    setOpen(open) {
+      if (pipLyricsOpen === !!open) return;
+      pipLyricsOpen = !!open;
+      if (pipLyricsOpen) return;
+      requestAnimationFrame(() => {
+        spicyLiveSync(spicyLivePositionMs, true);
+        if (braccatoOwnsTrack()) braccatoRelayout();
+        else recentreActiveLine();
+        auroraView?.center(true);
+      });
+    },
+  };
   /* ===================== ALRC lyrics files ====================================
      ALRC v1 is the line-synced Aurora Lyrics File shared with the TTML editor.
      The reference codec is:

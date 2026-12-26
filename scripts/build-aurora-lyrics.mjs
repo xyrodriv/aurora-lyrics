@@ -48,6 +48,8 @@ const parts = [
   // The real Spicy renderer host also has to be inside the shared IIFE so it can
   // read rendererOwner and the offset-adjusted playhead.
   "26-spicy-live.jsfrag",
+  // Reads every renderer above, so it comes after all of them.
+  "31-pip-bridge.jsfrag",
   // Pure ALF (.alrc) codec: import parsing and end resolution (read-only).
   "27-alf.jsfrag",
   "21-boot.jsfrag",

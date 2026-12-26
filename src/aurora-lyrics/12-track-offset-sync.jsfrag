@@ -1318,6 +1318,7 @@
   }
 
   const NO_LYRICS_MESSAGE = "No lyrics found.";
+  const NO_LYRICS_TITLE = "No lyrics yet";
   const LOAD_FAILED_MESSAGE = "Lyrics didn't load.";
   // LRCLIB being unreachable is not the same dead end as "this track has no
   // lyrics": searching it again cannot help, so the empty state drops the
@@ -1538,7 +1539,7 @@
     const empty = h("div", { class: "ym-sl-empty" });
 
     if (terminalError) {
-      const title = noLyrics ? "No lyrics yet" : outage ? "LRCLIB is offline" : "Lyrics didn’t load";
+      const title = noLyrics ? NO_LYRICS_TITLE : outage ? "LRCLIB is offline" : "Lyrics didn’t load";
       const ref = makeDiagnosticRef("al");
       const diagnostics = buildLyricsDiagnostics({
         ref,

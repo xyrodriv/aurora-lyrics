@@ -21,6 +21,8 @@
     if (rendererKitPublished && !force) return;
     if (!window.YTMod || !window.YTMod.bus) return;
     rendererKitPublished = true;
+    // Also on a forced republish, which can be the first one of the session.
+    if (window.YTMod.bus.last("lyrics:pip") !== pipBridge) pipEmit("lyrics:pip", pipBridge);
     window.YTMod.bus.emit("lyrics:renderer", {
       Spring: Spring,
       easeSinOut: easeSinOut,

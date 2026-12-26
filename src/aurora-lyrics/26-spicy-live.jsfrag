@@ -139,6 +139,7 @@
     if (spicyLiveTranslationTimer) return;
     spicyLiveTranslationTimer = window.setTimeout(() => {
       spicyLiveTranslationTimer = 0;
+      pipEmit("lyrics:translations", null);
       const frame = spicyLiveFrame;
       if (!frame || !spicyLiveLoaded) return;
       try {
@@ -311,7 +312,7 @@
   function spicyLiveSync(positionMs, force) {
     const ms = Number(positionMs);
     if (Number.isFinite(ms)) spicyLivePositionMs = Math.max(0, ms);
-    if (!spicyLiveLoaded || !spicyLiveFrame) return;
+    if (!spicyLiveLoaded || !spicyLiveFrame || pipLyricsOpen) return;
     // The frame draws the last position it was given and does not extrapolate, so
     // a skipped frame here is a visible step in the word fill. Post on every
     // animation frame, but only when something changed.

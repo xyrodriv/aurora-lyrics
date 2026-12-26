@@ -1359,9 +1359,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
   // Idempotent: a line that already carries its label is left alone, so calling
   // this after every setLyricLines() costs one class lookup per visible line.
-  function amllInjectSingerLabels() {
-    if (!amllPlayer) return;
-    const groups = amllPlayer.currentLyricGroups || [];
+  function amllInjectSingerLabels(player = amllPlayer) {
+    if (!player) return;
+    const groups = player.currentLyricGroups || [];
     for (const group of groups) {
       const mainLine = group && group.mainLine;
       if (!mainLine) continue;
@@ -1426,6 +1426,20 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     } catch (e) {}
   }
 
+  // Returns true when backing lines have to be timed apart from their lead.
+  function amllConfigureLines(player, content, lines) {
+    const hasWordTiming = amllContentHasWordTiming(content);
+    try {
+      player.setLyricProcessConfig({
+        optimizeOptions: {
+          syncMainAndBackgroundLines: hasWordTiming,
+          resetLineTimestamps: hasWordTiming,
+        },
+      });
+    } catch (e) {}
+    return !hasWordTiming && lines.some((line) => line.isBG);
+  }
+
   function amllSyncLyrics(content) {
     amllLastContent = content;
     // The engine was never started for the previous track (it belonged to
@@ -1471,16 +1485,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // both for line-timed content so the engine's own highlight, wrapper,
       // fade and scroll handle the union exactly like a word-timed track.
       // Word-timed tracks keep the stock optimizations.
-      const hasWordTiming = amllContentHasWordTiming(content);
-      amllHasIndependentBackgrounds = !hasWordTiming && lines.some((line) => line.isBG);
-      try {
-        amllPlayer.setLyricProcessConfig({
-          optimizeOptions: {
-            syncMainAndBackgroundLines: hasWordTiming,
-            resetLineTimestamps: hasWordTiming,
-          },
-        });
-      } catch (e) {}
+      amllHasIndependentBackgrounds = amllConfigureLines(amllPlayer, content, lines);
       const position = window.YTMod?.player?.getPositionMs();
       const initialTime = Number.isFinite(position) ? amllAdjustedTime(position) : amllLastPositionMs;
       amllPlayer.setLyricLines(lines, initialTime);
@@ -1549,7 +1554,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // place, 44 of 50 lines are in range before the tab switch and 6 after; with
   // this second guard, 45 before and 46 after. Lines always carry text, so a
   // non-positive height is never a real measurement.
-  function amllGuardEngineSize() {
+  function amllGuardEngineSize(player = amllPlayer) {
     try {
       const guarded = [0, 0];
       let w = 0;
@@ -1566,8 +1571,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         enumerable: true,
         configurable: true,
       });
-      amllPlayer.size = guarded;
-      const calc = amllPlayer.layoutCalculator;
+      player.size = guarded;
+      const calc = player.layoutCalculator;
       if (calc && typeof calc.setLineHeight === "function" && !calc.setLineHeight.__amllGuarded) {
         const setLineHeight = calc.setLineHeight.bind(calc);
         const guardedSetLineHeight = (index, height) => {
@@ -1776,18 +1781,21 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function amllSyncBackgroundTiming(time) {
-    if (!amllHasIndependentBackgrounds) return;
+    if (amllHasIndependentBackgrounds) amllTimeBackgrounds(amllPlayer, amllGradientMode, time);
+  }
+
+  function amllTimeBackgrounds(player, gradientMode, time) {
     // ALRC backing lines can start and end within a lead's highlighted window.
-    const { highlightedGroups } = amllPlayer.timelineController.getSnapshot();
+    const { highlightedGroups } = player.timelineController.getSnapshot();
     for (const index of highlightedGroups) {
-      const background = amllPlayer.currentLyricGroups[index]?.bgLine;
+      const background = player.currentLyricGroups[index]?.bgLine;
       if (!background) continue;
       const { startTime, endTime } = background.getLine();
       const singing = time >= startTime && time < endTime;
       if (singing === background.isEnabled) continue;
       if (singing) {
-        background.setRenderMode(amllGradientMode);
-        background.enable(time, amllPlayer.getIsPlaying()).catch((error) => {
+        background.setRenderMode(gradientMode);
+        background.enable(time, player.getIsPlaying()).catch((error) => {
           alWarn("AMLL could not activate a backing line.", error);
         });
       } else {
@@ -1797,7 +1805,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function amllDrive(positionMs) {
-    if (!amllActive || !amllReady || !amllPlayer || amllSpicyTrack) return;
+    if (!amllActive || !amllReady || !amllPlayer || amllSpicyTrack || pipLyricsOpen) return;
     const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
     const delta = amllLastFrameTime ? Math.min(64, Math.max(0, now - amllLastFrameTime)) : 16;
     amllLastFrameTime = now;

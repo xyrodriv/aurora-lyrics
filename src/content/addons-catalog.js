@@ -300,16 +300,14 @@ const AVAILABLE = [
     category: "Extensions",
     stars: 5,
     tags: ["lyrics", "pip", "picture-in-picture", "always-on-top", "window"],
-    description: "Puts the synced lyrics in a floating always-on-top picture-in-picture window, so you can keep them on screen while you work in another tab. Reads the live lines from Aurora Lyrics, with word-level highlighting.",
-    version: "1.0.0",
-    lastUpdated: "2026-09-16",
+    description: "Puts the synced lyrics in a floating window that stays on top while you work in another tab. Draws them with the lyric style you picked, plays the music video, and fits any window size.",
+    version: "2.0.0",
+    lastUpdated: "2026-12-26",
     jsUrl: chrome.runtime.getURL("src/extensions/pip-lyrics.js"),
     // Preview clip removed: it showed real lyric text, and
     // redistributing copyrighted lyrics in the add-on art is avoidable risk.
     // The preview slot falls back to the brand mark.
-    // Settings removed: the add-on's own defaults
-    // (DEFAULTS = { master: true, showTransport: true }) are what we want, and
-    // an empty array renders NO Settings section at all (same as Ambient).
+    // No options: the window follows the lyric settings of Aurora Lyrics itself.
     settings: [],
   },
   {

@@ -608,6 +608,7 @@
       lastActiveLine = activeIndex;
       publishActiveLine(activeIndex);
     }
+    if (pipLyricsOpen) return;
     if (auroraView) {
       auroraView.tick(lyricPositionMs / 1000);
       return;

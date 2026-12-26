@@ -1,0 +1,130 @@
+  /* ===================== picture-in-picture bridge =====================
+     The PiP window runs its own copy of each lyric engine, but the lyrics,
+     settings and credits it feeds them come from here. Both surfaces go through
+     the same converters, so a renderer fix lands in the panel and in the PiP. */
+  let pipLyricsOpen = false;
+
+  function pipEmit(topic, payload) {
+    try { window.YTMod?.bus?.emit(topic, payload); } catch (e) {}
+  }
+
+  const pipBridge = {
+    content: () => (editorPreviewDraft ? null : lastRendererContent),
+    trackKey: () => currentTrackKey || null,
+    renderer: () => rendererOwner,
+    isStatic: () => !!staticLyricsActive,
+    songKey: () => String(currentTrackKey || "track") + ":" + (staticLyricsActive ? "static" : "timed"),
+    songwriters: () => (Array.isArray(currentSongwriters) ? currentSongwriters.slice() : []),
+    offsetMs(positionMs) {
+      const offset = getOffsetForPosition(positionMs);
+      return Number.isFinite(offset) ? offset : 0;
+    },
+    seekLyric(ms) {
+      const at = Number(ms);
+      if (!Number.isFinite(at)) return;
+      const offset = getOffsetForLine(Math.max(0, at));
+      window.YTMod?.player?.seek?.(Math.max(0, at + (Number.isFinite(offset) ? offset : 0)));
+    },
+    // What the panel says instead of lyrics: a heading when a lookup failed, ""
+    // when the song simply has none, null while it loads or lyrics are up.
+    notice() {
+      if (!panelEl || !panelEl.classList.contains("ym-sl-empty-state")) return null;
+      const heading = (panelEl.querySelector(".ym-sl-empty-msg")?.textContent || "").trim();
+      return heading === NO_LYRICS_TITLE ? "" : heading;
+    },
+    settings: () => Object.assign(spicyLiveIframeSettings(), {
+      portraitFullscreen: false,
+      textScale: currentSettings.size / DEFAULT_SETTINGS.size,
+      fitWordEffects: currentSettings.amllFitWaves === true,
+      letterWave: currentSettings.braccatoLetterWave !== false,
+      glow: currentSettings.braccatoGlow === true,
+      performanceMode: currentSettings.performanceMode,
+    }),
+    // The panel's stylesheet and the user's own lyric font, for a new document.
+    css: () => CSS + "\n" + (customFontStyleEl?.textContent || ""),
+    customFont: () => !!customFontStyleEl?.textContent,
+    // A new element on every call: a node lives in one document at a time.
+    credits(content) {
+      const has = currentSongwriters.length || currentLyricsfileArtist ||
+        currentProvider || currentUploader || currentMaker;
+      return has ? buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)) : null;
+    },
+    singerLabel,
+    translation: (lineIndex) => autoTranslateAmllText(lineIndex, -1) || "",
+    adActive: () => !!adBreakOverlayEl && !adBreakOverlayEl.classList.contains("hidden"),
+    liked: () => getYtmLikeStatus() === "LIKE",
+    toggleLike() {
+      const next = getYtmLikeStatus() === "LIKE" ? null : "like";
+      const videoId = getCurrentFsVideoId();
+      if (videoId) {
+        // Fullscreen paints from its own record, so keep it on the same answer.
+        if (next) fsRatings[videoId] = next;
+        else delete fsRatings[videoId];
+        saveFsRatings();
+        applyFsRatingToButtons(videoId);
+      }
+      syncFsRatingToYtm(next);
+      return next === "like";
+    },
+    lineText: (line) => syllablesToText(line?.Lead?.Syllables),
+    openRequest() {
+      const info = requestInfo();
+      if (info) openLyricRequest(info);
+    },
+    spicy: {
+      url: spicyLiveExtensionUrl,
+      load: (content) => ({
+        type: "aurora-spicy:load",
+        lyrics: spicyLiveLyrics(content),
+        credits: spicyLiveCredits(content),
+        translations: spicyLiveTranslationSnapshot(),
+      }),
+      translations: spicyLiveTranslationSnapshot,
+    },
+    amll: {
+      css: () => AMLL_ENGINE_CSS + "\n" + AMLL_HOST_CSS,
+      alignPosition: AMLL_ALIGN_POSITION,
+      lines: amllLinesFromContent,
+      configure: amllConfigureLines,
+      guardSize: amllGuardEngineSize,
+      labelSingers: amllInjectSingerLabels,
+      timeBackgrounds: amllTimeBackgrounds,
+      refreshTranslations: autoTranslateRefreshAmll,
+    },
+    braccato: {
+      css: braccatoPanelCss,
+      lyrics: braccatoLyrics,
+      tickOptions: braccatoTickOptions,
+      driveIntervalMs: BRACCATO_DRIVE_INTERVAL_MS,
+      translationLanguage: AT_TARGET,
+    },
+    aurora: {
+      // env supplies the window whose frames drive the view, and its controls.
+      create(host, content, env) {
+        const rows = auroraRows(content);
+        if (!rows.some((row) => !row.bg)) return null;
+        const root = document.createElement("div");
+        root.className = "rv-lyrics";
+        root.tabIndex = 0;
+        root.setAttribute("aria-label", "Aurora Lyrics");
+        const view = new AuroraLyricsView(root, host, env);
+        view.load(rows);
+        const credits = pipBridge.credits(content);
+        if (credits) root.append(credits);
+        view.attach();
+        return view;
+      },
+    },
+    // The covered panel must not keep animating a second copy of the lyrics.
+    setOpen(open) {
+      if (pipLyricsOpen === !!open) return;
+      pipLyricsOpen = !!open;
+      if (pipLyricsOpen) return;
+      requestAnimationFrame(() => {
+        spicyLiveSync(spicyLivePositionMs, true);
+        if (braccatoOwnsTrack()) braccatoRelayout();
+        else recentreActiveLine();
+        auroraView?.center(true);
+      });
+    },
+  };

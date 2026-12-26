@@ -569,11 +569,11 @@
     return entry && entry.translation ? entry.translation : "";
   }
 
-  function autoTranslateRefreshAmll() {
-    if (!amllReady || !amllPlayer) return;
+  function autoTranslateRefreshAmll(player = amllReady ? amllPlayer : null) {
+    if (!player) return;
     let groups = null;
     try {
-      groups = amllPlayer.currentLyricGroups;
+      groups = player.currentLyricGroups;
     } catch (error) {
       return;
     }

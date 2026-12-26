@@ -775,8 +775,17 @@ const getOffsetForLine = () => 0;
     }
   }
 
+  // Where a view runs. The panel drives it from the page; the PiP window passes
+  // its own, because the page's frames stop while its tab is in the background.
+  const auroraPanelEnv={
+    view:window,
+    panel:true,
+    jump:visible=>setJumpButtonVisible(visible),
+  };
+
   class AuroraLyricsView {
-    constructor(root,host) {
+    constructor(root,host,env=auroraPanelEnv) {
+      this.env=env;
       this.host=host;
       this.root=root;
       this.rows=[];
@@ -790,13 +799,13 @@ const getOffsetForLine = () => 0;
         if(editDraftAt(ms,ms,line.hasAttribute('data-bg')))return;
         this.manual=false;
         clearTimeout(this.timer);
-        setJumpButtonVisible(false);
+        this.env.jump(false);
         window.YTMod?.player?.seek?.(Math.max(0,ms+getOffsetForLine(ms)));
       });
       const hold=()=>{
         this.stopScroll();
         this.manual=true;
-        setJumpButtonVisible(true);
+        this.env.jump(true);
         clearTimeout(this.timer);
         this.timer=setTimeout(()=>this.resume(),2600);
       };
@@ -805,7 +814,7 @@ const getOffsetForLine = () => 0;
       root.addEventListener('keydown',event=>{
         if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key))hold();
       });
-      this.observer=new ResizeObserver(()=>this.center(true));
+      this.observer=new this.env.view.ResizeObserver(()=>this.center(true));
       this.observer.observe(root);
     }
     // A local blank frame isolates the hot DOM from observers on YouTube Music.
@@ -844,11 +853,11 @@ const getOffsetForLine = () => 0;
       this.syncFont();
       doc.body.append(this.root);
       doc.addEventListener('mousemove',event=>{
-        if(!fsActive)return;
+        if(!fsActive||!this.env.panel)return;
         const rect=frame.getBoundingClientRect();
         handleFsMouseMove({buttons:event.buttons,clientX:rect.left+event.clientX,clientY:rect.top+event.clientY});
       },{passive:true});
-      doc.addEventListener('keydown',handleFsKeydown,true);
+      doc.addEventListener('keydown',this.env.panel?handleFsKeydown:this.env.keydown,true);
       // Return pointer focus to the player for YouTube Music's shortcuts.
       this.root.onpointerdown=event=>{
         if(event.pointerType==='mouse'&&event.button===0&&event.target.closest('.rv-line')){
@@ -870,7 +879,7 @@ const getOffsetForLine = () => 0;
       this.root.remove();
       this.frame?.remove();
       this.frame=null;
-      setJumpButtonVisible(false);
+      this.env.jump(false);
     }
     translations(){
       let changed=false;
@@ -951,7 +960,7 @@ const getOffsetForLine = () => 0;
       this.resume(true);
     }
     stopScroll(){
-      cancelAnimationFrame(this.scrollFrame);
+      this.env.view.cancelAnimationFrame(this.scrollFrame);
       this.motion=null;
       for(const line of this.trails?.keys()||[]){
         line.style.removeProperty('translate');
@@ -982,7 +991,7 @@ const getOffsetForLine = () => 0;
         this.trails.set(row.el,{index:row.index,x:anchor.x,v:anchor.v,a:anchor.a});
       }
       if(continuing)return;
-      let last=performance.now();
+      let last=this.env.view.performance.now();
       // Three damped stages give a soft start and a long, non-bouncing release.
       // Exact solution for a constant target between frames, independent of refresh rate.
       function advance(point,rate,dt){
@@ -1015,9 +1024,9 @@ const getOffsetForLine = () => 0;
         if(done){
           root.scrollTop=anchor.target;
           this.stopScroll();
-        }else this.scrollFrame=requestAnimationFrame(frame);
+        }else this.scrollFrame=this.env.view.requestAnimationFrame(frame);
       };
-      this.scrollFrame=requestAnimationFrame(frame);
+      this.scrollFrame=this.env.view.requestAnimationFrame(frame);
     }
     center(instant=false){
       if(!this.lead||this.manual)return;
@@ -1029,7 +1038,7 @@ const getOffsetForLine = () => 0;
       this.stopScroll();
       root.scrollTo({top,behavior:'instant'});
     }
-    resume(instant=false){clearTimeout(this.timer);this.manual=false;setJumpButtonVisible(false);this.center(instant)}
+    resume(instant=false){clearTimeout(this.timer);this.manual=false;this.env.jump(false);this.center(instant)}
     tick(clock,instant=false){
       const t=clock;
       // Snap across seeks or repeat boundaries instead of scrolling through a whole track.
