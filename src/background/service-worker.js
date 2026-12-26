@@ -98,6 +98,11 @@ chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
   const ticket = (await local.get(REFRESH))[REFRESH];
   await local.remove([READY, REFRESH, "ytmod_update_state", INSTALLED]);
   updateBadge(false);
+  // Only a first install gets the welcome page. The popup can open it again.
+  if (reason === "install") {
+    await chrome.tabs.create({ url: chrome.runtime.getURL("src/popup/welcome.html") });
+    return;
+  }
   if (reason !== "update" || !previousVersion || previousVersion === currentVersion) return;
   await local.set({ [INSTALLED]: currentVersion });
   if (

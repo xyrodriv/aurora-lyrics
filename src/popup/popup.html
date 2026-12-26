@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="feedback.css" />
   </head>
   <body class="toolbar">
     <div class="shell">
@@ -37,7 +38,10 @@
                 <span class="launch">Manage add-ons <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></span>
                 <span class="sleeve" aria-hidden="true"><i></i></span>
               </a>
-              <h2 class="quick-title">Quick controls</h2>
+              <div class="quick-head">
+                <h2 class="quick-title">Quick controls</h2>
+                <a href="welcome.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg>Replay welcome</a>
+              </div>
               <div id="quick"></div>
             </div>
             <div class="embed-toggle">
@@ -87,6 +91,10 @@
           </section>
         </div>
       </div>
+      <div class="feedback-row">
+        <span>Got an idea or found a bug?</span>
+        <button type="button" data-feedback aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4v13h4v4l5-4h7zM8 9h8M8 12.5h5"/></svg>Feedback</button>
+      </div>
     </div>
 
     <div class="mk-detail" id="mkDetailView" role="dialog" aria-modal="true" aria-label="Add-on details" aria-hidden="true">
@@ -135,5 +143,6 @@
     <script src="popup.js"></script>
     <script src="../content/update-notice.js"></script>
     <script src="update-check.js"></script>
+    <script src="feedback.js"></script>
   </body>
 </html>

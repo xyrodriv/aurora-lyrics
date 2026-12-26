@@ -900,6 +900,11 @@ a.btn, a.name { text-decoration: none; }
 .sleeve::after {background:url(art/dawn.webp) 65% center/cover;border-radius:6px;box-shadow:inset 0 0 0 1px #ffffff29,0 6px 14px #15071870}
 .sleeve i {border-radius:50%;transform:translateX(46%);background:radial-gradient(circle,#16071b 3%,#ff849d 4% 20%,transparent 21%),repeating-radial-gradient(circle,#0004 0 1px,transparent 1px 2px),repeating-conic-gradient(#101014 0deg,#57545b 32deg,#131117 64deg,#09090c 180deg)}
 .quick-title {font-size:16px;letter-spacing:-.025em;color:white;margin:17px 0 5px;font-weight:800}
+.quick-head {display:flex;align-items:baseline;justify-content:space-between}
+.quick-head a {display:flex;align-items:center;gap:6px;padding:4px 5px;border-radius:6px;color:#ff95ae;font-size:13px;font-weight:650;text-decoration:none}
+.quick-head a:hover {color:#fff}
+.quick-head svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .45s var(--ease)}
+.quick-head a:hover svg {transform:rotate(-90deg)}
 #quick {max-height:208px;overflow:auto;scrollbar-width:thin;scrollbar-color:#44434b transparent}
 #quick>div {display:flex;align-items:center;height:52px;gap:10px;padding-right:5px}
 #quick>div+div {border-top:1px solid var(--line)}

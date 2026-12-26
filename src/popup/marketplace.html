@@ -8,12 +8,14 @@
     <link rel="icon" href="../../icons/icon48.png" />
     <link rel="stylesheet" href="popup.css" />
     <link rel="stylesheet" href="marketplace.css" />
+    <link rel="stylesheet" href="feedback.css" />
     <script defer src="../content/addons-catalog.js"></script>
     <script defer src="settings-controls.js"></script>
     <script defer src="cover-art.js"></script>
     <script defer src="choices.js"></script>
     <script defer src="update-check.js"></script>
     <script defer src="marketplace.js"></script>
+    <script defer src="feedback.js"></script>
   </head>
   <body class="market">
     <div id="ambience" aria-hidden="true"><canvas width="512" height="320"></canvas></div>
@@ -26,6 +28,7 @@
         <nav id="nav" aria-label="Add-ons"></nav>
         <div class="bar-actions">
           <div id="player"></div>
+          <button class="bar-feedback" type="button" data-feedback aria-haspopup="dialog" title="Feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4v13h4v4l5-4h7zM8 9h8M8 12.5h5"/></svg><span>Feedback</span></button>
           <nav id="tools" aria-label="Tools"></nav>
         </div>
       </div>

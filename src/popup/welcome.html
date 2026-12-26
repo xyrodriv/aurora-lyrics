@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome to Aurora Lyrics</title>
+    <link rel="icon" href="../../icons/icon48.png" />
+    <link rel="stylesheet" href="../extensions/fonts/spicy-lyrics.css" />
+    <link rel="stylesheet" href="welcome.css" />
+    <script defer src="../content/addons-catalog.js"></script>
+    <script type="module" src="welcome.js"></script>
+  </head>
+  <body data-step="0" class="intro">
+    <canvas id="backdrop" width="960" height="540" aria-hidden="true"></canvas>
+    <div class="shade" aria-hidden="true"></div>
+
+    <header>
+      <div class="brand">
+        <svg class="mic" id="logo" viewBox="0 0 128 128" aria-hidden="true">
+          <!-- Traced from icons/icon128.png. At rest this must match the real logo. -->
+          <defs>
+            <linearGradient id="logoFill" gradientUnits="userSpaceOnUse" x1="20.3" y1="-11.7" x2="107.7" y2="139.7">
+              <stop offset="0" stop-color="#f01b47" />
+              <stop offset=".5" stop-color="#da103f" />
+              <stop offset="1" stop-color="#8e0a25" />
+            </linearGradient>
+          </defs>
+          <g class="rings">
+            <rect width="128" height="128" rx="38.5" />
+            <rect width="128" height="128" rx="38.5" />
+            <rect width="128" height="128" rx="38.5" />
+          </g>
+          <rect class="tile" width="128" height="128" rx="38.5" fill="url(#logoFill)" />
+          <g transform="rotate(8 64 64)">
+            <g class="sway">
+              <g class="lines">
+                <rect pathLength="1" x="45.2" y="19.6" width="37.5" height="52.8" rx="18.7" />
+                <path pathLength="1" d="M32.5 47.9v8.3a31.4 31.4 0 0 0 62.8 0v-8.3" />
+                <path pathLength="1" d="M63.9 87.5v18.3" />
+                <path class="base" pathLength="1" d="M51.4 105.8h25" />
+              </g>
+              <rect class="head" x="42.2" y="16.55" width="43.5" height="58.8" rx="21.73" />
+              <g class="grille"><path d="M52.4 31.9h23" /><path d="M52.4 43.4h23" /><path d="M52.4 54.9h23" /></g>
+            </g>
+          </g>
+          <g class="spark"><path transform="rotate(8 29.4 28.1)" d="M29.4 16.9Q30.07 27.43 40.6 28.1Q30.07 28.77 29.4 39.3Q28.73 28.77 18.2 28.1Q28.73 27.43 29.4 16.9z" /></g>
+          <g class="spark late"><path transform="rotate(8 99.9 99.9)" d="M99.9 88.7Q100.57 99.23 111.1 99.9Q100.57 100.57 99.9 111.1Q99.23 100.57 88.7 99.9Q99.23 99.23 99.9 88.7z" /></g>
+        </svg>
+        <span>Aurora Lyrics</span>
+      </div>
+      <button class="quiet" id="skip" type="button">Skip setup</button>
+    </header>
+
+    <main>
+      <div class="copy">
+        <section class="step" data-step="0">
+          <h1 tabindex="-1">Your music just learned to sing along</h1>
+          <p>Aurora Lyrics lights up every word on YouTube Music right as you hear it. Pick a look, set the mood, press play.</p>
+          <div class="row">
+            <button class="main-button" type="button" data-go="1">Get started</button>
+          </div>
+        </section>
+
+        <section class="step" data-step="1" inert>
+          <h1 tabindex="-1">Pick your lyric style</h1>
+          <p>The preview is the real thing, playing live. You can switch any time.</p>
+          <div class="styles" id="styles" role="radiogroup" aria-label="Lyric style">
+            <span class="picked" aria-hidden="true"></span>
+            <button type="button" role="radio" data-style="spicy" aria-checked="true">
+              <svg class="g-spicy" viewBox="0 0 120 44" aria-hidden="true">
+                <text x="14" y="32">s</text><text x="33" y="32">i</text><text x="44" y="32">n</text><text x="66" y="32">g</text>
+              </svg>
+              <strong>Spicy Lyrics</strong>
+              <span>Letters pop and glow</span>
+            </button>
+            <button type="button" role="radio" data-style="amll" aria-checked="false" tabindex="-1">
+              <svg class="g-amll" viewBox="0 0 120 44" aria-hidden="true">
+                <g>
+                  <rect x="14" y="4" width="54" height="8" rx="4" />
+                  <rect x="14" y="19" width="82" height="8" rx="4" />
+                  <rect x="14" y="34" width="66" height="8" rx="4" />
+                  <rect x="14" y="49" width="76" height="8" rx="4" />
+                </g>
+              </svg>
+              <strong>Apple Music</strong>
+              <span>Lines spring into place</span>
+            </button>
+            <button type="button" role="radio" data-style="braccato" aria-checked="false" tabindex="-1">
+              <svg class="g-braccato" viewBox="0 0 120 44" aria-hidden="true">
+                <text x="14" y="32">s</text><text x="33" y="32">i</text><text x="44" y="32">n</text><text x="66" y="32">g</text>
+                <path d="M14 40q6-5 12 0t12 0 12 0 12 0 12 0 12 0" pathLength="1" />
+              </svg>
+              <strong>Better Lyrics</strong>
+              <span>A wave runs through words</span>
+            </button>
+            <button type="button" role="radio" data-style="aurora" aria-checked="false" tabindex="-1">
+              <svg class="g-aurora" viewBox="0 0 120 44" aria-hidden="true">
+                <defs>
+                  <linearGradient id="band">
+                    <stop offset="0" stop-color="#fff" stop-opacity="0" />
+                    <stop offset=".5" stop-color="#fff" />
+                    <stop offset="1" stop-color="#fff" stop-opacity="0" />
+                  </linearGradient>
+                  <mask id="bandMask"><rect class="band" x="-60" width="60" height="44" fill="url(#band)" /></mask>
+                </defs>
+                <g><text class="dim" x="14" y="32">sing</text><text x="14" y="32" mask="url(#bandMask)">sing</text></g>
+              </svg>
+              <strong>Aurora Lyrics</strong>
+              <span>Soft light on held notes</span>
+            </button>
+          </div>
+          <div class="row">
+            <button class="main-button" type="button" data-go="2">Use this style</button>
+            <button class="quiet" type="button" data-go="0">Back</button>
+          </div>
+        </section>
+
+        <section class="step" data-step="2" inert>
+          <h1 tabindex="-1">Set the mood</h1>
+          <p>Flip these and watch the page change with them.</p>
+          <div class="moods">
+            <button type="button" role="switch" aria-checked="true" data-addon="ytmod-dynamic">
+              <svg class="g-flow" viewBox="0 0 48 48" aria-hidden="true">
+                <path d="M4 16q10-10 20 0t20 0" /><path d="M4 25q10-10 20 0t20 0" /><path d="M4 34q10-10 20 0t20 0" />
+              </svg>
+              <span><strong>Moving background</strong>The colors of each song flow behind the whole page</span>
+              <i class="switch" aria-hidden="true"></i>
+            </button>
+            <button type="button" role="switch" aria-checked="true" data-addon="ytmod-animated-art">
+              <svg class="g-cover" viewBox="0 0 48 48" aria-hidden="true">
+                <rect x="6" y="6" width="36" height="36" rx="8" /><circle cx="31" cy="18" r="4" /><path d="M7 37l11-12 8 8 6-5 9 9" />
+              </svg>
+              <span><strong>Animated covers</strong>Album art that moves, on albums that have it</span>
+              <i class="switch" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="row">
+            <button class="main-button" type="button" data-go="3">Looks good</button>
+            <button class="quiet" type="button" data-go="1">Back</button>
+          </div>
+        </section>
+
+        <section class="step" data-step="3" inert>
+          <h1 tabindex="-1">Now play something</h1>
+          <ol>
+            <li>Play any song on YouTube Music</li>
+            <li>Open the song, then the <b>Lyrics</b> tab</li>
+          </ol>
+          <div class="pin">
+            <svg viewBox="0 0 92 40" aria-hidden="true">
+              <rect class="bar" x="1" y="1" width="90" height="38" rx="19" />
+              <path class="puzzle" d="M18 14h5a3.5 3.5 0 1 1 6 0h5v5.5a3.5 3.5 0 1 0 0 5.5V29H18z" />
+              <image class="landed" href="../../icons/icon48.png" x="53" y="8" width="24" height="24" />
+            </svg>
+            <p>Keep it close: click the puzzle piece in your toolbar, then pin Aurora Lyrics.</p>
+          </div>
+          <div class="row">
+            <a class="main-button" href="https://music.youtube.com/">Open YouTube Music</a>
+            <button class="quiet" type="button" data-go="2">Back</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="show" aria-hidden="true" inert>
+        <div class="stage" id="stage"></div>
+
+        <figure class="cover">
+          <svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#150522" /><stop offset=".45" stop-color="#5a0b3f" />
+                <stop offset=".72" stop-color="#e01040" /><stop offset="1" stop-color="#ffb067" />
+              </linearGradient>
+              <linearGradient id="veil" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ff8fb0" stop-opacity="0" />
+                <stop offset=".7" stop-color="#ff5d86" stop-opacity=".75" />
+                <stop offset="1" stop-color="#ffd1a6" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="veilTwo" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#9c6bff" stop-opacity="0" />
+                <stop offset=".75" stop-color="#b65cff" stop-opacity=".65" />
+                <stop offset="1" stop-color="#ff5d86" stop-opacity="0" />
+              </linearGradient>
+              <radialGradient id="sun"><stop offset="0" stop-color="#fff3d8" /><stop offset=".35" stop-color="#ffcf8f" /><stop offset="1" stop-color="#ff8a4c" stop-opacity="0" /></radialGradient>
+            </defs>
+            <rect width="400" height="400" fill="url(#sky)" />
+            <g class="stars" fill="#fff">
+              <circle cx="46" cy="52" r="1.6" /><circle cx="118" cy="30" r="1.1" /><circle cx="188" cy="66" r="1.5" /><circle cx="262" cy="34" r="1.2" />
+              <circle cx="334" cy="72" r="1.7" /><circle cx="372" cy="26" r="1.1" /><circle cx="84" cy="106" r="1.2" /><circle cx="302" cy="118" r="1.1" />
+            </g>
+            <path class="veil one" fill="url(#veilTwo)" />
+            <path class="veil two" fill="url(#veil)" />
+            <circle class="sun" cx="262" cy="262" r="74" fill="url(#sun)" />
+            <path fill="#4a0a35" d="M0 292l52-44 40 30 58-62 62 64 44-32 60 50 38-26 46 34v94H0z" />
+            <path fill="#1c0519" d="M0 330l70-36 66 30 72-42 74 46 58-24 60 30v80H0z" />
+            <g class="glints" stroke="#ff9a6b" stroke-linecap="round" stroke-width="2.5">
+              <path d="M214 362h72" /><path d="M232 374h40" /><path d="M204 386h92" />
+            </g>
+          </svg>
+          <figcaption>
+            <span>Afterglow<small>The demo song</small></span>
+            <svg class="bars" viewBox="0 0 24 24"><path d="M4 20v-9M10 20V4M16 20v-6M22 20V8" /></svg>
+          </figcaption>
+        </figure>
+
+        <svg class="guide" viewBox="0 0 640 440">
+          <rect class="window" x="1" y="1" width="638" height="438" rx="22" />
+          <rect class="art" x="36" y="64" width="250" height="250" rx="14" fill="url(#sky)" />
+          <circle cx="198" cy="222" r="46" fill="url(#sun)" />
+          <path fill="#1c0519" d="M36 276l60-40 52 30 58-44 80 54v24a14 14 0 0 1-14 14H50a14 14 0 0 1-14-14z" />
+          <g class="tabs"><text x="336" y="84">Up next</text><text class="lyrics-tab" x="430" y="84">Lyrics</text><text x="508" y="84">Related</text></g>
+          <path class="tab-line" d="M336 100h56" />
+          <g class="queue">
+            <g><rect x="336" y="126" width="38" height="38" rx="6" /><path d="M388 139h150M388 153h92" /></g>
+            <g><rect x="336" y="178" width="38" height="38" rx="6" /><path d="M388 191h120M388 205h70" /></g>
+            <g><rect x="336" y="230" width="38" height="38" rx="6" /><path d="M388 243h164M388 257h104" /></g>
+            <g><rect x="336" y="282" width="38" height="38" rx="6" /><path d="M388 295h132M388 309h80" /></g>
+          </g>
+          <g class="lit"><text x="336" y="160">Every word</text><text x="336" y="208">arrives right</text><text x="336" y="256">on time</text></g>
+          <g class="controls">
+            <path class="seek" d="M36 372h568" /><path class="seek done" d="M36 372h568" pathLength="1" />
+            <circle cx="320" cy="404" r="17" />
+            <path class="play" d="M315 396l13 8-13 8z" /><path class="pause" d="M315 397v14M325 397v14" />
+          </g>
+          <g class="pointer"><circle r="16" /><path d="M0 0l5 21 5-8 9-2z" /></g>
+        </svg>
+      </div>
+    </main>
+
+    <nav class="scrubber" aria-label="Setup steps">
+      <div class="track" aria-hidden="true">
+        <div class="played"><svg width="100%" height="16"><defs><pattern id="wave" width="32" height="16" patternUnits="userSpaceOnUse"><path d="M-8 8q8-9 16 0t16 0 16 0" /></pattern></defs><rect width="100%" height="16" fill="url(#wave)" /></svg></div>
+        <div class="thumb"><i></i></div>
+      </div>
+      <ol>
+        <li><button type="button" data-go="0" aria-current="step">Hello</button></li>
+        <li><button type="button" data-go="1">Style</button></li>
+        <li><button type="button" data-go="2">Mood</button></li>
+        <li><button type="button" data-go="3">Play</button></li>
+      </ol>
+    </nav>
+  </body>
+</html>

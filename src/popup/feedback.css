@@ -1,0 +1,83 @@
+/* Feedback form, shared by the popup and the add-ons page */
+.fb {
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100vh - 16px);
+  margin: auto;
+  padding: 26px;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, .13);
+  border-radius: 22px;
+  background: radial-gradient(ellipse at top left, #47142a, transparent 62%), #1a171c;
+  color: rgba(255, 255, 255, .85);
+  font: 500 15px/1.45 "Satoshi", system-ui, sans-serif;
+  text-align: left;
+}
+.fb::backdrop { background: rgba(6, 3, 8, .74); }
+.fb [hidden] { display: none; }
+.fb h2 { margin: 0; color: #fff; font-size: 25px; font-weight: 820; line-height: 1.2; letter-spacing: -.04em; }
+.fb h2:focus { outline: none; }
+.fb p { margin: 0; }
+.fb button { border: 0; font: inherit; cursor: pointer; }
+.fb :focus-visible { outline: 2px solid #ffa7bf; outline-offset: 2px; }
+
+.fb-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, .08); color: #fff; }
+.fb-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+
+.fb-topics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0 0; padding: 0; border: 0; }
+.fb legend, .fb-label { display: block; margin-bottom: 7px; padding: 0; color: #fff; font-size: 14px; font-weight: 650; }
+.fb-topics label { position: relative; cursor: pointer; }
+.fb-topics input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.fb-topics span { display: block; padding: 9px 4px; border-radius: 12px; background: rgba(255, 255, 255, .08); font-weight: 680; text-align: center; transition: background .2s ease, color .2s ease; }
+.fb-topics input:checked + span { background: #fff; color: #2a0616; }
+.fb-topics input:focus-visible + span { outline: 2px solid #ffa7bf; outline-offset: 2px; }
+
+.fb-label { margin-top: 16px; }
+.fb textarea { display: block; width: 100%; min-height: 96px; padding: 12px 14px; resize: vertical; border: 1px solid rgba(255, 255, 255, .2); border-radius: 14px; background: rgba(0, 0, 0, .32); color: #fff; font: inherit; }
+.fb textarea::placeholder { color: rgba(255, 255, 255, .58); opacity: 1; }
+.fb-count { font-size: 13px; text-align: right; }
+.fb-note { padding-top: 10px; color: rgba(255, 255, 255, .68); font-size: 13px; }
+.fb-note a { color: #ff9db5; }
+.fb-error { color: #ffb3c4; font-weight: 650; }
+.fb-error:not(:empty) { margin-top: 10px; }
+.fb .fb-send { width: 100%; margin-top: 16px; padding: 12px; border-radius: 99px; background: #e01040; color: #fff; font-weight: 760; transition: background .2s ease, transform .16s ease; }
+.fb .fb-send:active { transform: scale(.98); }
+.fb .fb-send:disabled { opacity: .7; cursor: default; }
+
+.fb-done { padding: 14px 0 0; text-align: center; }
+.fb-done svg { width: 84px; height: 84px; margin-bottom: 14px; fill: none; stroke: #ff5d86; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.fb-done path { stroke: #fff; }
+.fb-done p { margin-top: 6px; }
+.fb-done .fb-send { margin-top: 24px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .fb-close:hover { background: rgba(255, 255, 255, .16); }
+  .fb-topics input:not(:checked):hover + span { background: rgba(255, 255, 255, .15); }
+  .fb .fb-send:hover:not(:disabled) { background: #c40b35; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .fb { opacity: 0; transform: translateY(12px) scale(.97); transition: opacity .16s ease, transform .16s ease, overlay .16s allow-discrete, display .16s allow-discrete; }
+  html:not(.still) .fb[open] { opacity: 1; transform: none; transition-duration: .3s; transition-timing-function: cubic-bezier(.22, 1, .36, 1); }
+  html:not(.still) .fb-done circle { animation: fb-draw .6s cubic-bezier(.77, 0, .175, 1) backwards; }
+  html:not(.still) .fb-done path { animation: fb-draw .35s cubic-bezier(.22, 1, .36, 1) .45s backwards; }
+  @starting-style { html:not(.still) .fb[open] { opacity: 0; transform: translateY(16px) scale(.96); } }
+}
+@keyframes fb-draw { from { stroke-dashoffset: 1; opacity: 0; } 8% { opacity: 1; } }
+
+/* The popup is only as tall as its content, so make room for the form. */
+.toolbar:has(.fb[open]) { min-height: 540px; }
+.toolbar .fb { padding: 20px; }
+
+/* ---- the buttons that open it ---- */
+
+.feedback-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.feedback-row button { display: flex; align-items: center; gap: 7px; padding: 8px 13px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: background .18s ease; }
+.feedback-row button:hover { background: rgba(255, 255, 255, .15); }
+.feedback-row svg, .bar-feedback svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.bar-feedback { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 13px; border: 0; border-radius: 99px; background: none; color: inherit; font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.bar-feedback:hover { background: #ffffff0c; color: #fff; }
+@media (max-width: 1240px) {
+  .bar-feedback { width: 36px; padding: 0; justify-content: center; }
+  .bar-feedback span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

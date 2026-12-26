@@ -1,10 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { welcomeEngines } from "./welcome-engines.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sourceDir = path.join(projectRoot, "src", "aurora-lyrics");
 const outputPath = path.join(projectRoot, "src", "extensions", "aurora-lyrics.js");
+const welcomePath = path.join(projectRoot, "src", "popup", "welcome-engines.js");
 
 // Ordered pieces of one IIFE. Keep a single scope and script URL at runtime.
 const parts = [
@@ -197,6 +199,8 @@ function stripComments(text) {
   }
 }
 
+const welcome = await welcomeEngines(sourceDir);
+
 if (check) {
   let output;
   try {
@@ -208,8 +212,14 @@ if (check) {
     console.error("aurora-lyrics.js is out of date; run node scripts/build-aurora-lyrics.mjs");
     process.exit(1);
   }
+  const preview = await readFile(welcomePath, "utf8").catch(() => "");
+  if (preview.replace(/\r\n/g, "\n") !== welcome) {
+    console.error("welcome-engines.js is out of date; run node scripts/build-aurora-lyrics.mjs");
+    process.exit(1);
+  }
   console.log("aurora-lyrics.js matches its source fragments");
 } else {
   await writeFile(outputPath, source);
+  await writeFile(welcomePath, welcome);
   console.log(`Built aurora-lyrics.js from ${parts.length} source fragments`);
 }
