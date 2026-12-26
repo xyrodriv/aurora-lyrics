@@ -241,6 +241,13 @@ const AVAILABLE = [
           { key: "wordRenderer", value: "braccato" },
           { key: "lineRenderer", value: "braccato" },
         ] },
+      // Off by default, which is how Apple Music style has always looked: the
+      // wave on a long word runs on after the word is over.
+      { key: "amllFitWaves", label: "Quick word waves", note: "Long words finish their wave on time", type: "toggle", default: false,
+        visibleWhen: [
+          { key: "wordRenderer", value: "amll" },
+          { key: "lineRenderer", value: "amll" },
+        ] },
       { key: "lineRenderer", label: "Line-by-line", type: "select", default: "spicy", options: [
         { value: "spicy", label: "Spicy Lyrics" },
         { value: "amll", label: "Apple Music" },

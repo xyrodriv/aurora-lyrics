@@ -1956,6 +1956,8 @@
     // "Satoshi font": OFF, so the Better Lyrics lines keep the engine's own
     // face unless the panel is asked to match its chrome.
     braccatoSatoshi: false,
+    // Apple Music: end long word waves with the word instead of after it.
+    amllFitWaves: false,
     amllWordTracks: false,
     spicyLineTracks: false,
     // Custom lyrics font. Empty = the bundled SpicyLyrics face. When set, holds a
@@ -2183,6 +2185,10 @@
       currentSettings.braccatoSatoshi,
       DEFAULT_SETTINGS.braccatoSatoshi === true
     );
+    currentSettings.amllFitWaves = booleanValue(
+      currentSettings.amllFitWaves,
+      DEFAULT_SETTINGS.amllFitWaves
+    );
     currentSettings.amllWordTracks = booleanValue(
       currentSettings.amllWordTracks,
       DEFAULT_SETTINGS.amllWordTracks
@@ -2277,6 +2283,7 @@
     // The glow and font flags are classes on the panel, so they have to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
+    amllSyncWaveSetting();
     auroraSyncSettings();
     if (lineScrollEl) {
       lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));
@@ -32170,6 +32177,9 @@
     }
     return AMLL_HITS_ALIGN_POSITION;
   }
+  function amllSyncWaveSetting() {
+    try { amllPlayer?.setFitWordEffects(currentSettings.amllFitWaves === true); } catch (e) {}
+  }
   function amllSyncAlignPosition() {
     const position = amllTargetAlignPosition();
     if (amllHost) amllHost.style.setProperty("--amll-align-y", (position * 100) + "%");
@@ -33099,6 +33109,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
       const player = new mod.LyricPlayer();
       player.setNativeLineMotion(fsActive);
+      player.setFitWordEffects(currentSettings.amllFitWaves === true);
       player.setWordFadeWidth(0.5);          // Apple Music for iPad karaoke width
       // Normal panel: a little below AMLL's own 0.35 default. Fullscreen Hits
       // lifts to AMLL's own above-centre anchor; music videos keep the default.

@@ -455,6 +455,7 @@ const settingsLayout = {
       "braccatoLetterWave",
       "braccatoGlow",
       "braccatoSatoshi",
+      "amllFitWaves",
     ],
     "Text & readability": ["size", "legibilityBackdrop", "fadePreviousLines", "autoTranslate"],
     Fullscreen: ["fullscreenLyricsGradient", "fullscreenInPage"],

@@ -6475,7 +6475,14 @@ function calculateEmphasizeParams(options) {
   }
   amount = Math.min(1.2, amount);
   blur = Math.min(0.8, blur);
+  let floatScale = 1.4;
+  if (options.fitWord) {
+    // The last letter finishes when the word ends. Strength keeps its usual value.
+    du = duration / (1 + (characterElements.length - 1) / 2.5 / anchorCharCount);
+    floatScale = 1;
+  }
   return {
+    floatScale,
     amount,
     blur,
     du,
@@ -6539,7 +6546,7 @@ function createCharGlowAnimations(el, charIndex, totalChars, wordDelay, params) 
 function createCharFloatAnimation(el, wordDelay, isBG, params) {
   const frames = generateFloatKeyframes(isBG);
   const float = auroraAmllAnimate(el, frames, {
-    duration: params.animateDu * 1.4,
+    duration: params.animateDu * params.floatScale,
     delay: Number.isFinite(wordDelay) ? wordDelay : 0,
     id: "emphasize-word-float",
     iterations: 1,
@@ -7525,7 +7532,8 @@ var LyricLineEl = class extends LyricLineBase {
         delay: merged.startTime - this.lyricLine.startTime,
         rubyCharCount,
         isBG: this.lyricLine.isBG,
-        isLastWord
+        isLastWord,
+        fitWord: this.lyricPlayer.fitWordEffects
       }));
     }
     main.appendChild(wrapperWordEl);
@@ -7727,6 +7735,17 @@ var DomLyricPlayer = class extends LyricPlayerBase {
     if (next === this.nativeLineMotion) return;
     this.nativeLineMotion = next;
     for (const group of this.currentLyricGroups) group.isUiDirty = true;
+  }
+  fitWordEffects = false;
+  /** Ends long word effects with the word instead of letting them run past it. */
+  setFitWordEffects(enable) {
+    const next = Boolean(enable);
+    if (next === this.fitWordEffects) return;
+    this.fitWordEffects = next;
+    if (!this.currentLyricGroups.length) return;
+    this.rebuildLyricView();
+    this.calcLayout(LayoutReason.ContinuousScroll);
+    this.update(0);
   }
   onResize() {
     const computedStyles = getComputedStyle(this.element);
