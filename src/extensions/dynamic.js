@@ -1195,8 +1195,8 @@
     if (!currentSettings.audioReactive) {
       if (audioContext || audioSource || audioAnalyser) stopAudioReactive();
       // Belt and braces: the instance may have been left on an audio-derived
-      // speed by a tick that ran before the switch flipped.
-      setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
+      // speed by a tick that ran before the switch flipped. Paused stays slow.
+      applyKawarpSpeed();
       return;
     }
     if (!kawarpInstance || editorOwnsBackdrop()) {
@@ -1550,6 +1550,9 @@
       sizeKawarpCanvas();
       if (!kawarpInstance) {
         kawarpInstance = new Kawarp(kawarpCanvas, KAWARP_OPTIONS);
+        // It starts at the paused speed. Recording that lets the next sync raise it
+        // when the song was already playing, as it is after a page refresh.
+        appliedAnimationSpeed = KAWARP_OPTIONS.animationSpeed;
         try { kawarpInstance.setMaxFps(kawarpFpsForPerformance()); } catch (_) {}
       }
       // Music videos: feed the live <video> so the backdrop moves with the
