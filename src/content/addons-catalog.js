@@ -232,15 +232,6 @@ const AVAILABLE = [
           { key: "wordRenderer", value: "braccato" },
           { key: "lineRenderer", value: "braccato" },
         ] },
-      // OFF by default: the engine's own face is what the lyrics have always
-      // used, so nothing changes for anyone who does not ask. On, the lines
-      // take Satoshi - the add-ons panel's face - through a class on the
-      // panel (syncBraccatoPanelFlags).
-      { key: "braccatoSatoshi", label: "Satoshi font", type: "toggle", default: false,
-        visibleWhen: [
-          { key: "wordRenderer", value: "braccato" },
-          { key: "lineRenderer", value: "braccato" },
-        ] },
       // Off by default, which is how Apple Music style has always looked: the
       // wave on a long word runs on after the word is over.
       { key: "amllFitWaves", label: "Quick word waves", note: "Long words finish their wave on time", type: "toggle", default: false,

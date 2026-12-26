@@ -1953,9 +1953,6 @@
     // that the halos were the cost; A/B/A then measured glow-on FASTER than
     // glow-off, so the cost is inside the noise and this is purely the look.
     braccatoGlow: true,
-    // "Satoshi font": OFF, so the Better Lyrics lines keep the engine's own
-    // face unless the panel is asked to match its chrome.
-    braccatoSatoshi: false,
     // Apple Music: end long word waves with the word instead of after it.
     amllFitWaves: false,
     amllWordTracks: false,
@@ -2181,10 +2178,6 @@
       currentSettings.braccatoGlow,
       DEFAULT_SETTINGS.braccatoGlow === true
     );
-    currentSettings.braccatoSatoshi = booleanValue(
-      currentSettings.braccatoSatoshi,
-      DEFAULT_SETTINGS.braccatoSatoshi === true
-    );
     currentSettings.amllFitWaves = booleanValue(
       currentSettings.amllFitWaves,
       DEFAULT_SETTINGS.amllFitWaves
@@ -2280,7 +2273,7 @@
       }
     } catch (e) {}
     adaptiveLayoutLastAt = 0;
-    // The glow and font flags are classes on the panel, so they have to land on
+    // The glow flag is a class on the panel, so it has to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
     amllSyncWaveSetting();
@@ -34692,15 +34685,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // it. Edit the setting to hide the glow, not this CSS.
     const GLOW_FLAG_CSS =
       "#ym-sl-panel.ym-sl-no-glow .blyrics-sweep-glow{display:none}";
-    // "Satoshi font": the panel's face, for anyone who wants the lyrics to match
-    // the chrome. The engine reads --blyrics-font-family off its own container
-    // (see #ym-sl-panel .ym-sl-braccato in 05-styles), so the flag only has to
-    // outrank that one rule - the id plus the flag class does it.
-    const FONT_FLAG_CSS =
-      '#ym-sl-panel.ym-sl-satoshi .ym-sl-braccato{--blyrics-font-family:"Satoshi",Avenir,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}';
     const style = document.createElement("style");
     style.id = "ym-sl-braccato-css";
-    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + FONT_FLAG_CSS;
+    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS;
     (document.head || document.documentElement).appendChild(style);
   }
 
@@ -35088,13 +35075,12 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
   }
 
-  // Both look switches are classes on the panel, so they are cheap, idempotent
+  // The glow switch is a class on the panel, so it is cheap, idempotent
   // and safe to run on mount and on every content pass - which is also every
   // settings change that reaches the renderer.
   function syncBraccatoPanelFlags() {
     if (!panelEl) return;
     panelEl.classList.toggle("ym-sl-no-glow", currentSettings.braccatoGlow !== true);
-    panelEl.classList.toggle("ym-sl-satoshi", currentSettings.braccatoSatoshi === true);
   }
 
   function braccatoApplyContent(content) {

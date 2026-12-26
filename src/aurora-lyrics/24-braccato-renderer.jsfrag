@@ -98,15 +98,9 @@
     // it. Edit the setting to hide the glow, not this CSS.
     const GLOW_FLAG_CSS =
       "#ym-sl-panel.ym-sl-no-glow .blyrics-sweep-glow{display:none}";
-    // "Satoshi font": the panel's face, for anyone who wants the lyrics to match
-    // the chrome. The engine reads --blyrics-font-family off its own container
-    // (see #ym-sl-panel .ym-sl-braccato in 05-styles), so the flag only has to
-    // outrank that one rule - the id plus the flag class does it.
-    const FONT_FLAG_CSS =
-      '#ym-sl-panel.ym-sl-satoshi .ym-sl-braccato{--blyrics-font-family:"Satoshi",Avenir,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}';
     const style = document.createElement("style");
     style.id = "ym-sl-braccato-css";
-    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + FONT_FLAG_CSS;
+    style.textContent = scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS;
     (document.head || document.documentElement).appendChild(style);
   }
 
@@ -494,13 +488,12 @@
     }
   }
 
-  // Both look switches are classes on the panel, so they are cheap, idempotent
+  // The glow switch is a class on the panel, so it is cheap, idempotent
   // and safe to run on mount and on every content pass - which is also every
   // settings change that reaches the renderer.
   function syncBraccatoPanelFlags() {
     if (!panelEl) return;
     panelEl.classList.toggle("ym-sl-no-glow", currentSettings.braccatoGlow !== true);
-    panelEl.classList.toggle("ym-sl-satoshi", currentSettings.braccatoSatoshi === true);
   }
 
   function braccatoApplyContent(content) {

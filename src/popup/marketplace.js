@@ -454,7 +454,6 @@ const settingsLayout = {
       "lineRenderer",
       "braccatoLetterWave",
       "braccatoGlow",
-      "braccatoSatoshi",
       "amllFitWaves",
     ],
     "Text & readability": ["size", "legibilityBackdrop", "fadePreviousLines", "autoTranslate"],

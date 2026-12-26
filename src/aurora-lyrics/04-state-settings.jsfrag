@@ -519,9 +519,6 @@
     // that the halos were the cost; A/B/A then measured glow-on FASTER than
     // glow-off, so the cost is inside the noise and this is purely the look.
     braccatoGlow: true,
-    // "Satoshi font": OFF, so the Better Lyrics lines keep the engine's own
-    // face unless the panel is asked to match its chrome.
-    braccatoSatoshi: false,
     // Apple Music: end long word waves with the word instead of after it.
     amllFitWaves: false,
     amllWordTracks: false,
@@ -747,10 +744,6 @@
       currentSettings.braccatoGlow,
       DEFAULT_SETTINGS.braccatoGlow === true
     );
-    currentSettings.braccatoSatoshi = booleanValue(
-      currentSettings.braccatoSatoshi,
-      DEFAULT_SETTINGS.braccatoSatoshi === true
-    );
     currentSettings.amllFitWaves = booleanValue(
       currentSettings.amllFitWaves,
       DEFAULT_SETTINGS.amllFitWaves
@@ -846,7 +839,7 @@
       }
     } catch (e) {}
     adaptiveLayoutLastAt = 0;
-    // The glow and font flags are classes on the panel, so they have to land on
+    // The glow flag is a class on the panel, so it has to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
     amllSyncWaveSetting();
