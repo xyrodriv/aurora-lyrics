@@ -28075,7 +28075,12 @@
 
       spicy: async () => {
         try {
-          const attempt = songCall(work, "spicy", () => requestSpicy(track, key, work.controller));
+          let attempt = songCall(work, "spicy", () => requestSpicy(track, key, work.controller));
+          // Lookups for skipped songs can still hold both Spicy slots. This song
+          // is queued behind them, so give it its turn before asking Unison.
+          if (!attempt && spicyLookup.queued?.key === key) {
+            attempt = waitForSpicyTail(key, SPICY_SDK_SOFT_DEADLINE_MS, controller);
+          }
           if (!attempt) {
             alLog("Spicy lookup deferred or backing off; trying the next source.");
             return false;
@@ -28732,9 +28737,14 @@
         return;
       }
 
-      const spicy = await attempt("Spicy", () =>
-        requestSpicy(next, key, controller, { prefetch: true })
-      );
+      const spicyRequest = requestSpicy(next, key, controller, { prefetch: true });
+      if (!spicyRequest && !spicyLookup.disabled && Date.now() >= spicyLookup.retryAt) {
+        // Spicy could not be asked yet. Saving a lower source now would skip it
+        // when the song starts, so leave the whole lookup to that moment.
+        prefetchedLyrics.delete(key);
+        return;
+      }
+      const spicy = await attempt("Spicy", () => spicyRequest);
       if (stale()) return;
       let unison = null;
       if (spicy && spicy.ttml) {

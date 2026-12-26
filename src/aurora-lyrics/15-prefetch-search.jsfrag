@@ -132,9 +132,14 @@
         return;
       }
 
-      const spicy = await attempt("Spicy", () =>
-        requestSpicy(next, key, controller, { prefetch: true })
-      );
+      const spicyRequest = requestSpicy(next, key, controller, { prefetch: true });
+      if (!spicyRequest && !spicyLookup.disabled && Date.now() >= spicyLookup.retryAt) {
+        // Spicy could not be asked yet. Saving a lower source now would skip it
+        // when the song starts, so leave the whole lookup to that moment.
+        prefetchedLyrics.delete(key);
+        return;
+      }
+      const spicy = await attempt("Spicy", () => spicyRequest);
       if (stale()) return;
       let unison = null;
       if (spicy && spicy.ttml) {
