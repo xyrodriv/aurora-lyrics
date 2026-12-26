@@ -50,7 +50,9 @@
     .ym-aa-host {
       position: absolute;
       inset: 0;
-      z-index: 2;
+      /* Over the still cover, but under YouTube Music's hover shade and buttons
+         (#song-media-window, z-index 1). */
+      z-index: 0;
       opacity: 0;
       pointer-events: none;
       transition: opacity .45s ease;
