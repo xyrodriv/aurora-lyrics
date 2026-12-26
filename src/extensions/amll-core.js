@@ -7774,6 +7774,17 @@ var DomLyricPlayer = class extends LyricPlayerBase {
     this.calcLayout(LayoutReason.ContinuousScroll);
     this.update(0);
   }
+  /**
+   * Call after the text size changes. Lines outside the view are not measured
+   * until they mount, so their saved heights are scaled to match.
+   */
+  rescaleText(ratio) {
+    const { layoutCalculator } = this;
+    for (let i = 0; i < layoutCalculator.lyricCount; i++) layoutCalculator.heights[i] *= ratio;
+    layoutCalculator.isPrefixSumDirty = true;
+    this.onResize();
+    this.calcLayout(LayoutReason.Resize);
+  }
   onResize() {
     const computedStyles = getComputedStyle(this.element);
     this._baseFontSize = Number.parseFloat(computedStyles.fontSize);

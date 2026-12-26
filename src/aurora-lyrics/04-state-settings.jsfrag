@@ -843,6 +843,7 @@
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
     amllSyncWaveSetting();
+    amllSyncTextSize();
     auroraSyncSettings();
     if (lineScrollEl) {
       lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));

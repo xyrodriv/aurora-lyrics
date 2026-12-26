@@ -185,6 +185,18 @@
   function amllSyncWaveSetting() {
     try { amllPlayer?.setFitWordEffects(currentSettings.amllFitWaves === true); } catch (e) {}
   }
+  // The host sits beside the built-in line list, so it cannot inherit that
+  // list's size variable. The default slider value keeps AMLL's own text size.
+  let amllTextScale = 1;
+  function amllSyncTextSize() {
+    if (!amllHost) return;
+    const scale = currentSettings.size / DEFAULT_SETTINGS.size;
+    if (scale === amllTextScale) return;
+    const ratio = scale / amllTextScale;
+    amllTextScale = scale;
+    amllHost.style.setProperty("--ym-sl-amll-scale", String(scale));
+    try { amllPlayer?.rescaleText(ratio); } catch (e) {}
+  }
   function amllSyncAlignPosition() {
     const position = amllTargetAlignPosition();
     if (amllHost) amllHost.style.setProperty("--amll-align-y", (position * 100) + "%");
@@ -588,7 +600,7 @@
   /* 700 = LyricsBold.woff2 — the same weight the built-in renderer uses for
      lyric lines, so Simple lyrics doesn't look lighter than the other modes. */
   font-weight: 700;
-  --amll-lp-font-size: clamp(12px, min(5vh, 7.5cqw), 64px);
+  --amll-lp-font-size: calc(clamp(12px, min(5vh, 7.5cqw), 64px) * var(--ym-sl-amll-scale, 1));
   color: var(--amll-lp-color, #fff);
   line-height: 1.2;
 }
@@ -1105,6 +1117,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
       amllHost = document.createElement("div");
       amllHost.id = "ym-sl-amll-host";
+      amllTextScale = 1;
+      amllSyncTextSize();
       const alignPosition = amllTargetAlignPosition();
       // Keep the skeleton on the same focal line as the real lines.
       amllHost.style.setProperty("--amll-align-y", (alignPosition * 100) + "%");

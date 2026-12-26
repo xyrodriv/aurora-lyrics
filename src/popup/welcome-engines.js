@@ -379,7 +379,7 @@ export const AMLL_CSS = `.amll-lyric-player {
   /* 700 = LyricsBold.woff2 — the same weight the built-in renderer uses for
      lyric lines, so Simple lyrics doesn't look lighter than the other modes. */
   font-weight: 700;
-  --amll-lp-font-size: clamp(12px, min(5vh, 7.5cqw), 64px);
+  --amll-lp-font-size: calc(clamp(12px, min(5vh, 7.5cqw), 64px) * var(--ym-sl-amll-scale, 1));
   color: var(--amll-lp-color, #fff);
   line-height: 1.2;
 }
