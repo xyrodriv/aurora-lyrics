@@ -72,29 +72,6 @@ const AVAILABLE = [
     jsUrl: chrome.runtime.getURL("src/extensions/collection-pages.js"),
     settings: [],
   },
-  {
-    id: "ytmod-winter",
-    name: "Winter",
-    author: "Aurora Lyrics",
-    category: "Themes",
-    stars: 5,
-    tags: ["effect", "winter", "snow", "seasonal"],
-    description: "Add snowfall to YouTube Music and fullscreen lyrics. Adjust the wind and intensity independently of your theme.",
-    version: "0.2.5",
-    lastUpdated: "2026-12-02",
-    jsUrl: chrome.runtime.getURL("src/extensions/winter.js"),
-    settings: [
-      { type: "header", label: "Snow" },
-      { key: "pageSnow", label: "Snow on the page", note: "Falls behind YouTube Music and in fullscreen, with a soft blur behind the lyrics so they stay readable.", type: "toggle", default: true },
-      { key: "intensity", label: "Snowfall intensity", min: 0, max: 1, step: 0.01, default: 0.5, display: "percent" },
-      { key: "wind", label: "Wind", min: 0, max: 1, step: 0.01, default: 0.2, display: "percent" },
-      { key: "accumulation", label: "Snow accumulation", note: "Let snow settle on the cover or video and blow loose in gusts.", type: "toggle", default: true, childOf: "pageSnow" },
-      { key: "frostCorners", label: "Frosted artwork", note: "Add delicate ice crystals to the corners of album covers.", type: "toggle", default: true, childOf: "pageSnow" },
-      { type: "header", label: "Lyrics" },
-      { key: "coldLyrics", label: "Cold Lyrics", note: "Gives the Spicy Lyrics renderer an icy blue glow. Applies to Christmas songs by default.", type: "toggle", default: true },
-      { key: "coldLyricsAllSongs", label: "Show Cold Lyrics for all songs", type: "toggle", default: false, childOf: "coldLyrics" },
-    ],
-  },
   // The Aurora CSS theme lived here. Its four player/chrome levers were
   // YouTube Music tweaks rather than a look, so they moved to the YouTube page
   // and then, with the type and the lyrics column, to the Apple Music card

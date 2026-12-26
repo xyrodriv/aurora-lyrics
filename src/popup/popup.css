@@ -457,13 +457,6 @@ a.btn, a.name { text-decoration: none; }
 }
 .mk-row:hover { background: rgba(255, 255, 255, .04); }
 .mk-row.on { background: rgba(255, 255, 255, .06); }
-.mk-row[data-id="ytmod-winter"] {
-  background-image:
-    radial-gradient(ellipse 42% 135% at 68% 120%, #73e4ff55, transparent),
-    radial-gradient(ellipse 38% 150% at 92% -45%, #aba5ff66, transparent),
-    linear-gradient(112deg, #25334bbd, #174273b0 60%, #362f63aa);
-}
-.mk-row[data-id="ytmod-winter"] .mk-line { color: #d1e5ff; }
 .mk-row-main {
   flex: 1;
   min-width: 0;
@@ -1120,27 +1113,6 @@ body:not(.market) button.choice{font-size:12px;padding:6px 9px}
     repeating-radial-gradient(circle, #0004 0 1px, transparent 1px 2px),
     repeating-conic-gradient(#09090e, #595764 42deg, #0e0c11 80deg, #09090e 180deg);
 }
-.detail-intro:has(.mini-snow) {
-  background-position:
-    center,
-    center 34%;
-}
-.mini-snow b {
-  position: absolute;
-  left: 3%;
-  top: 54%;
-  font-size: 12px;
-}
-.mini-snow b:nth-child(2) {
-  left: 72%;
-  top: 41%;
-  font-size: 26px;
-}
-.mini-snow b:last-child {
-  left: 44%;
-  top: 75%;
-  font-size: 9px;
-}
 .detail-intro .mini-lyrics {
   flex-direction: column;
   align-items: flex-start;
@@ -1245,7 +1217,7 @@ body:not(.market) button.choice{font-size:12px;padding:6px 9px}
 .mini-npv i {
   width: 67px;
   height: 67px;
-  background-image: url(art/winter.webp);
+  background-image: url(art/dawn.webp);
 }
 .detail-intro .mini-seek {
   flex-direction: column;

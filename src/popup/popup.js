@@ -799,7 +799,6 @@ const quickIcons = {
   "snippet-gapless-playback": "M3 10v4M7 6v12M11 3v18M15 8v8M19 5v14M22 11v2",
   "ytmod-spicy-lyrics": "M9 4a3 3 0 0 1 6 0v8a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v4M8 23h8",
   "ytmod-animated-art": "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM10 8l6 4-6 4Z",
-  "ytmod-winter": "M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3",
   "ytmod-playlists": "M3 5h17M3 10h10M3 15h6M17 19v-8l5-1M17 19a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0",
   "ytmod-albums": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   "ytmod-artist-profiles": "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
@@ -809,7 +808,7 @@ const quickIcons = {
 // Use clean backdrops behind the miniature controls, never a second copy of the UI.
 const demoBackdrops = {
   "apple-music": "swirl", "ytmod-artist-profiles": "art", "ytmod-playlists": "kawarp",
-  "ytmod-albums": "flow", "ytmod-winter": "winter", "ytmod-spicy-lyrics": "kw-waveform",
+  "ytmod-albums": "flow", "ytmod-spicy-lyrics": "kw-waveform",
   "ytmod-smooth-motion": "kw-npv", "ytmod-animated-art": "matchlight", "ytmod-sleep-timer": "kw-timer",
   "ytmod-pip-lyrics": "kw-pip", "ytmod-next-up": "kw-queue", "ytmod-song-notes": "kw-paper",
   "snippet-track-toast": "kw-toast", "snippet-centered-home": "kawarp", "snippet-npv-panel": "kw-npv",
@@ -934,7 +933,7 @@ function mkInstall(ext) {
   const enabled = mkDefaultEnabled(ext);
   mkWithTab((tab) => {
     if (tab) {
-      // Install and enable/disable in the content script so a seasonal add-on
+      // Install and enable/disable in the content script so an add-on
       // can arrive off instead of flashing its effect first.
       mkBroadcast({ type: "ytmod-install", id: ext.id });
       window.setTimeout(loadMarketplace, 500);

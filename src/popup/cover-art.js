@@ -7,7 +7,6 @@ const visuals = {
   ],
   "ytmod-albums": ["sun", "disc", "See the full track list under artwork from the album."],
   "ytmod-playlists": ["kawarp", "playlist", "Bring playlist artwork and tracks together."],
-  "ytmod-winter": ["winter", "", "Let snow drift across YouTube Music."],
   "ytmod-dynamic": ["kawarp", "waves", "Turn album art into a moving backdrop that responds to the music."],
   "apple-music": ["kawarp", "waves", "Customize your player, lyrics layout and Kawarp background."],
   "ytmod-smooth-motion": ["flow", "motion", "Smooth out page changes and player transitions."],
@@ -17,7 +16,7 @@ const visuals = {
   "ytmod-next-up": ["kawarp", "queue", "See the next song in your player bar."],
   "ytmod-song-notes": ["sun", "paper", "Save private notes for each song."],
   "snippet-track-toast": ["art", "toast", "See a notification when the track changes."],
-  "snippet-centered-home": ["winter", "center", "Center your YouTube Music home feed."],
+  "snippet-centered-home": ["kawarp", "center", "Center your YouTube Music home feed."],
   "snippet-npv-panel": ["kawarp", "npv", "Keep the current track beside your library."],
   "snippet-lyric-preview": ["dawn", "seek", "Find a lyric on the progress bar."],
   "snippet-arrow-seek": ["flow", "keys", "Seek with the left and right arrow keys."],
@@ -57,7 +56,6 @@ const clips = {
   "ytmod-animated-art": "after-hours",
   "ytmod-spicy-lyrics": "synced",
   "apple-music": "swirl",
-  "ytmod-winter": "snowfall",
   "ytmod-smooth-motion": "drawer",
 };
 const shots = {

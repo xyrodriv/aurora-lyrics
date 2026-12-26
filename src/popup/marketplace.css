@@ -316,9 +316,6 @@ h1 {
 .kawarp {
   background-image: url(art/kawarp.webp);
 }
-.winter {
-  background-image: url(art/winter.webp);
-}
 .cover:after {
   content: "";
   position: absolute;

@@ -265,7 +265,6 @@ function collection() {
   const order = [
     "ytmod-spicy-lyrics",
     APPLE_THEME_ID,
-    "ytmod-winter",
     "ytmod-artist-profiles",
     "ytmod-playlists",
     "ytmod-albums",
@@ -466,10 +465,6 @@ const settingsLayout = {
     "Movement & texture": ["warpIntensity", "blurPasses", "dithering"],
     "Audio reaction": ["audioReactive", "audioReactiveThreshold"],
   },
-  "ytmod-winter": {
-    Snowfall: ["pageSnow", "intensity", "wind", "accumulation", "frostCorners"],
-    "Cold Lyrics": ["coldLyrics", "coldLyricsAllSongs"],
-  },
   "ytmod-next-up": { "Queue preview": ["showArt"] },
   "ytmod-playlists": { Background: ["playlistColors"] },
   "ytmod-artist-profiles": { Banner: ["artistParallax", "artistDim", "artistColors"] },
@@ -563,11 +558,7 @@ function detail(ext) {
     "</small><h2>" +
     escapeHTML(ext.name) +
     "</h2><p>" +
-    escapeHTML(
-      ext.id === "ytmod-winter"
-        ? "Bring snowfall to YouTube Music and fullscreen lyrics. Adjust the snow intensity and wind to suit your setup."
-        : ext.description,
-    ) +
+    escapeHTML(ext.description) +
     "</p>" +
     actions +
     (ext.disclaimer ? '<p class="disclaimer">' + escapeHTML(ext.disclaimer) + "</p>" : "") +

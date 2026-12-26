@@ -22612,7 +22612,6 @@
 
   function refreshTrack() {
     const track = getCurrentTrack();
-    spicyLiveRefreshWinterGlow(track);
     const label = track ? track.title + (track.artist ? " — " + track.artist : "") : "Synced Lyrics";
     const trackEl = document.getElementById("ym-sl-track");
     if (trackEl) trackEl.textContent = label;
@@ -31868,7 +31867,6 @@
   }
 
   function teardown() {
-    stopSpicyWinterGlow?.();
     if (editorPreviewDraft) endDraftPreview(editorPreviewDraft.videoId, false);
     // Immediate: teardown is removing this script's UI, so a 220ms fade could
     // leave the overlay behind if the context goes away first.
@@ -35954,66 +35952,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   let spicyLiveToken = 0;
   let spicyLiveStyleAdded = false;
   let spicyLiveTranslationTimer = 0;
-  let spicyWinterGlowMode = "off";
-  let spicyLiveColdGlow = false;
-  let stopSpicyWinterGlow = null;
-
-  const CHRISTMAS_CLASSICS = new Set([
-    "carol of the bells",
-    "deck the halls",
-    "frosty the snowman",
-    "here comes santa claus",
-    "its the most wonderful time of the year",
-    "jingle bell rock",
-    "jingle bells",
-    "joyeux noel",
-    "let it snow",
-    "let it snow let it snow let it snow",
-    "little drummer boy",
-    "o come all ye faithful",
-    "o holy night",
-    "rudolph the red nosed reindeer",
-    "santa baby",
-    "santa claus is coming to town",
-    "santa tell me",
-    "silent night",
-    "silver bells",
-    "sleigh ride",
-    "the first noel",
-    "the little drummer boy",
-    "winter wonderland",
-  ]);
-
-  function normalizeHolidayText(value) {
-    return String(value || "").normalize("NFKD").toLowerCase()
-      .replace(/\p{M}/gu, "").replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  }
-
-  function isChristmasTrack(track) {
-    if (!track?.title) return false;
-    const title = normalizeHolidayText(track.title);
-    const song = normalizeHolidayText(String(track.title).split(/\s*[(\[]|\s+[-–—|]\s+/u, 1)[0]);
-    if (song === "christmas kids") return false;
-    return /\b(?:christmas|xmas|yuletide|navidad)\b/.test(title) ||
-      CHRISTMAS_CLASSICS.has(song) ||
-      (song === "snowman" && /\bsia\b/.test(normalizeHolidayText(track.artist))) ||
-      (song === "mistletoe" && /\bjustin bieber\b/.test(normalizeHolidayText(track.artist)));
-  }
-
-  function spicyLiveRefreshWinterGlow(track) {
-    const next = spicyWinterGlowMode === "all" ||
-      (spicyWinterGlowMode === "christmas" && isChristmasTrack(track));
-    if (next === spicyLiveColdGlow) return;
-    spicyLiveColdGlow = next;
-    spicyLiveSyncSettings();
-  }
-
-  function spicyLiveBindWinterGlow() {
-    stopSpicyWinterGlow = window.YTMod?.bus?.on("winter:cold-lyrics", (mode) => {
-      spicyWinterGlowMode = mode;
-      spicyLiveRefreshWinterGlow(getCurrentTrack());
-    }, { replay: true });
-  }
 
   // SCRIPT_URL is resolved at the top of this bundle from document.currentScript.
   // The page world has no chrome.runtime, so this sibling URL is the only way to
@@ -36292,7 +36230,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       scrollLeadEnabled: currentSettings.scrollLeadEnabled === true,
       scrollLeadMs: Number(currentSettings.scrollLeadMs) || 0,
       fadePreviousLines: currentSettings.fadePreviousLines !== false,
-      coldGlow: spicyLiveColdGlow,
       portraitFullscreen: fsUsesPortraitCoverLayout(),
       size: Number(currentSettings.size) || DEFAULT_SETTINGS.size,
     };
@@ -36359,7 +36296,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
 
     spicyLiveClear();
-    spicyLiveRefreshWinterGlow(getCurrentTrack());
     spicyLiveEnsureStyle();
 
     const token = ++spicyLiveToken;
@@ -36625,7 +36561,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // by the time the first track resolves — otherwise the very first lookup
     // pays a storage round-trip on the critical path.
     loadSpicyCache().then(() => sweepSpicyCache(Date.now())).catch(() => {});
-    spicyLiveBindWinterGlow();
     buildUI();
     // YTM's own video fullscreen button now opens OUR fullscreen instead, so
     // the control feels native. Registered after buildUI() because the redirect
