@@ -11,7 +11,8 @@
 
 @font-face {
   font-family: "Satoshi";
-  src: url("../extensions/fonts/Satoshi-Variable.woff2") format("woff2");
+  /* A relative path here resolves against music.youtube.com, not the extension. */
+  src: url("chrome-extension://__MSG_@@extension_id__/src/extensions/fonts/Satoshi-Variable.woff2") format("woff2");
   font-weight: 300 900;
   font-style: normal;
   font-display: swap;
