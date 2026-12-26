@@ -360,8 +360,8 @@ const AVAILABLE = [
     stars: 5,
     tags: ["notification", "toast", "track change", "now playing"],
     description: "Shows a notification with the song, artist and cover art whenever a new track starts.",
-    version: "0.1.0",
-    lastUpdated: "2026-10-08",
+    version: "0.2.0",
+    lastUpdated: "2026-12-26",
     jsUrl: chrome.runtime.getURL("src/extensions/snippet-track-toast.js"),
     // No art: the card falls back to its monogram tile.
     settings: [],

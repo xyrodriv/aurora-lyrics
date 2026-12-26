@@ -1,7 +1,7 @@
 /*
  * Snippet — "Track-change notification".
  *
- * v0.1.0.
+ * v0.2.0.
  *
  * A real Windows notification on every track change, with the cover art. That
  * is reachable directly from the page: `new Notification(title, opts)`
@@ -11,9 +11,10 @@
  * rather than chrome.notifications.
  *
  * WHAT IT DOES
- *   - watches the watch URL's `v=` param (same signal the pages module already
- *     polls) and fires on change;
- *   - reads the title, artist and artwork out of the player bar;
+ *   - asks the player which track is loaded and fires when that changes. The
+ *     URL cannot be used for this: it only has `v=` while the player page is
+ *     open, so on Home, Library or an album page it says nothing;
+ *   - takes the title, artist and artwork from that same lookup;
  *   - raises one notification per change.
  *
  * DELIBERATE CHOICES
@@ -36,50 +37,30 @@
   window.__ym_track_toast_loaded__ = true;
 
   const EXT_ID = "snippet-track-toast";
-  const POLL_MS = 900;
+  const POLL_MS = 500;
 
   let armed = false;
   let poll = 0;
   let lastId = "";
+  let lastName = "";
+  let pendingId = "";
   let lastNotification = null;
 
-  function currentId() {
+  function currentTrack() {
+    // An ad loads as its own video; it is not a track change.
+    const holder = document.getElementById("movie_player");
+    if (holder && holder.classList.contains("ad-showing")) return null;
     try {
-      return new URL(location.href).searchParams.get("v") || "";
+      const track = window.YTMod.player.getTrack();
+      return track && track.videoId ? track : null;
     } catch (e) {
-      return "";
+      return null; // The host or the player is not ready yet.
     }
   }
 
-  function trackInfo() {
-    const mini = document.querySelector("ytmusic-miniplayer");
-    if (mini) {
-      const pick = (sel) => {
-        const el = mini.querySelector(sel);
-        return el ? (el.textContent || "").trim() : "";
-      };
-      const byline = mini.querySelector(".ytmusicTrackInfoByline");
-      const firstLink = byline && byline.querySelector("a");
-      const img = mini.querySelector("img");
-      return {
-        title: pick(".ytmusicTrackInfoTitle"),
-        artist: (firstLink && firstLink.textContent.trim()) || pick(".ytmusicTrackInfoByline").split("•")[0].trim(),
-        art: img && img.src ? img.src : "",
-      };
-    }
-    const bar = document.querySelector("ytmusic-player-bar");
-    if (!bar) return null;
-    const pick = (sel) => {
-      const el = bar.querySelector(sel);
-      return el ? (el.textContent || "").trim() : "";
-    };
-    const img = bar.querySelector("img");
-    return {
-      title: pick(".title"),
-      artist: pick(".byline"),
-      art: img && img.src ? img.src : "",
-    };
-  }
+  // Switching between the song and its music video changes the video id, but it
+  // is still the same track to the listener.
+  const nameOf = (track) => (track.title + "\n" + track.artist).toLowerCase();
 
   // Chrome only shows the permission prompt from a real user gesture. Injection
   // is not one, so the request waits for the first click or key press on the
@@ -123,7 +104,7 @@
       }
       const n = new Notification(info.title || "Now playing", {
         body: info.artist || "",
-        icon: info.art || undefined,
+        icon: info.artworkUrl || undefined,
       });
       lastNotification = n;
       n.onclick = () => {
@@ -133,17 +114,27 @@
   }
 
   function sync() {
-    const id = currentId();
-    if (!id || id === lastId) return;
-    const first = !lastId;
-    lastId = id;
-    if (first) {
-      // Baseline only — do not announce whatever was already playing.
+    const track = currentTrack();
+    if (!track) return;
+    if (track.videoId === lastId) {
+      pendingId = "";
       return;
     }
-    const info = trackInfo();
-    if (!info) return;
-    notify(info);
+    // Wait for a second matching read, so a half-loaded track or one skipped
+    // straight past is not announced.
+    if (track.videoId !== pendingId) {
+      pendingId = track.videoId;
+      return;
+    }
+    const first = !lastId;
+    const name = nameOf(track);
+    const sameName = name === lastName;
+    pendingId = "";
+    lastId = track.videoId;
+    lastName = name;
+    // Baseline only: do not announce whatever was already playing.
+    if (first || sameName) return;
+    notify(track);
   }
 
   function arm() {
@@ -164,7 +155,7 @@
       try { lastNotification.close(); } catch (e) {}
       lastNotification = null;
     }
-    lastId = "";
+    lastId = lastName = pendingId = "";
     // Cleared last: the host re-injects the script on the next enable.
     window.__ym_track_toast_loaded__ = false;
   }
