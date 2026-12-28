@@ -453,9 +453,15 @@
     // One queue position per recording. Premium puts the Song and Video
     // versions in one wrapper, often leaving Song selected during Video.
     // null means no known position; [] means we reached the end.
-    getUpcomingQueue(limit = 4) {
+    //
+    // YouTube's own next button uses selectedItemIndex, so this does too. The
+    // rows' `selected` flags are not reliable: the Video half of the previous
+    // track can stay selected, which made the current song look like the next one.
+    getUpcomingQueue(limit = 4, includeAutoplay = true) {
       try {
-        const rows = $("ytmusic-player-queue")?.data;
+        const queue = $("ytmusic-player-queue");
+        const state = (queue?.queue?.store?.getState?.() || queue?.getState?.())?.queue;
+        const rows = Array.isArray(state?.items) && state.items.length ? state.items : queue?.data;
         if (!Array.isArray(rows) || !rows.length) return null;
         const primary = row => row?.playlistPanelVideoRenderer ||
           row?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
@@ -465,19 +471,26 @@
           return Array.isArray(variants) &&
             variants.some(item => test(item?.counterpartRenderer?.playlistPanelVideoRenderer));
         };
-        const selected = item => item?.selected === true;
-        let index = rows.findIndex(row => matches(row, selected));
-        if (index < 0) {
+        let index = state?.selectedItemIndex;
+        if (!Number.isInteger(index) || index < 0 || index >= rows.length) {
           const id = $("#movie_player")?.getVideoData?.()?.video_id ||
             playerResponseVideo(playerResponse())?.videoId;
-          if (!id) return null;
-          const playing = item => item?.videoId === id;
-          index = rows.findIndex(row => matches(row, playing));
+          const selected = item => item?.selected === true;
+          const playing = item => !!id && item?.videoId === id;
+          index = rows.findIndex(row => matches(row, selected) && matches(row, playing));
+          if (index < 0) index = rows.findIndex(row => matches(row, playing));
+          if (index < 0) index = rows.findIndex(row => matches(row, selected));
         }
         if (index < 0) return null;
+        let upcoming = rows.slice(index + 1);
+        if (state?.repeatMode === "ALL") upcoming = upcoming.concat(rows.slice(0, index + 1));
+        else if (includeAutoplay && state?.autoplay && Array.isArray(state.automixItems)) {
+          upcoming = upcoming.concat(state.automixItems);
+        }
         const result = [];
-        for (let i = index + 1; i < rows.length && result.length < limit; i++) {
-          const item = primary(rows[i]);
+        for (const row of upcoming) {
+          if (result.length >= limit) break;
+          const item = primary(row);
           if (item && rendererText(item.title)) result.push(item);
         }
         return result;
@@ -489,7 +502,9 @@
     // falling back to autoplay recommendations or the visible player rows.
     getNextTrack() {
       try {
-        const item = player.getUpcomingQueue(1)?.[0];
+        const queue = player.getUpcomingQueue(1);
+        if (queue && !queue.length) return null;
+        const item = queue?.[0];
         if (item) {
           const rawTitle = rendererText(item.title);
           const artist = cleanArtist(rendererText(item.shortBylineText || item.longBylineText));
@@ -531,11 +546,13 @@
         }
       } catch (e) {}
       try {
-        const rows = $$("ytmusic-player-queue-item:not([hidden])");
+        // The Video half of a Song/Video pair is a second row for the same track.
+        const rows = $$("ytmusic-player-queue-item:not([hidden])")
+          .filter((row) => !row.closest("#counterpart-renderer"));
         if (rows.length) {
-          let idx = rows.findIndex((row) => row.hasAttribute("selected") || row.selected === true);
-          if (idx < 0) idx = 0;
-          const next = rows[idx + 1];
+          let idx = rows.findIndex((row) => /^(playing|paused|loading)$/.test(row.getAttribute("play-button-state") || ""));
+          if (idx < 0) idx = rows.findIndex((row) => row.hasAttribute("selected") || row.selected === true);
+          const next = idx < 0 ? null : rows[idx + 1];
           if (next) {
             // The real row uses .song-title / .byline; .title/.subtitle never
             // existed here (see next-up.js).

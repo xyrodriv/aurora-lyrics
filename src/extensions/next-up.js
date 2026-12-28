@@ -47,14 +47,15 @@
        with a real mix loaded, so that API is a dead end here.
      - The queue DOM is NOT virtualized (all 50 items were present), so scraping is
        a usable FALLBACK.
-     - The playing row carries the `selected` attribute.
+     - `selected` is NOT unique: the Video half of the previous track can keep it.
+       The shared reader uses the store's selectedItemIndex, like YouTube's own
+       next button.
      - There is NO `video-id` attribute on the row and no `.title` element inside
        it — the real class is `.song-title`. public-api.js's getNextTrack() DOM
        fallback originally looked for `.title` and therefore never matched.
 
-   NOTE this shows the QUEUE's next item, not `playerResponse.upcoming` —
-   `upcoming` is the AUTOPLAY recommendation, which is what plays after the queue
-   runs out, not the next track in it.
+   After the last queue item the shared reader continues into the autoplay list,
+   or back to the first item when repeat is set to all.
    --------------------------------------------------------------------------- */
 (() => {
   "use strict";
@@ -282,33 +283,13 @@ html.ym-yt-compact #${CHIP_ID}.ym-nu-artonly,
     return list[list.length - 1].url || "";
   }
 
-  // DOM fallback, used only when the queue model is unavailable. Selectors taken
-  // from a live dump of a real row: .song-title / .byline / img inside
-  // yt-img-shadow.thumbnail. NOTE `.title` does NOT exist — the real class is
-  // `.song-title`; public-api's fallback originally looked for the wrong one.
-  function nextFromDom() {
-    try {
-      const rows = Array.from(document.querySelectorAll("ytmusic-player-queue-item"));
-      if (!rows.length) return null;
-      const idx = rows.findIndex((r) => r.hasAttribute("selected") || r.selected === true);
-      // No selected row means we cannot tell which item is playing; guessing 0
-      // showed row 2 as "up next" while the real playing row sat elsewhere.
-      if (idx < 0) return null;
-      const next = rows[idx + 1];
-      if (!next) return null;
-      const titleEl = next.querySelector(".song-title") || next.querySelector("yt-formatted-string");
-      const img = next.querySelector("yt-img-shadow.thumbnail img") || next.querySelector("img");
-      const title = titleEl && titleEl.textContent ? titleEl.textContent.trim() : "";
-      if (!title) return null;
-      return { title, artist: "", thumb: (img && (img.currentSrc || img.src)) || "" };
-    } catch (_) {
-      return null;
-    }
-  }
-
   function readNext() {
-    const list = window.YTMod?.player?.getUpcomingQueue?.(1);
-    if (!list) return nextFromDom();
+    const player = window.YTMod?.player;
+    const list = player?.getUpcomingQueue?.(1);
+    if (!list) {
+      const track = player?.getNextTrack?.();
+      return track ? { title: track.title, artist: track.artist, thumb: track.artworkUrl || "" } : null;
+    }
     const r = list[0];
     if (!r) return null;
     return { title: textOf(r.title), artist: textOf(r.shortBylineText || r.longBylineText), thumb: thumbnailOf(r) };

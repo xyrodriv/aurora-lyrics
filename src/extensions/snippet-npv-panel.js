@@ -3158,7 +3158,8 @@ function syncLyricsDock() {
       const idx = list.findIndex((entry) => {
         if (!entry) return false;
         if (entry.videoId === id) return true;
-        const r = entry.playlistPanelVideoRenderer || entry;
+        const r = entry.playlistPanelVideoRenderer ||
+          entry.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer || entry;
         return !!(r && r.videoId === id);
       });
       if (idx < 0) return false;
@@ -3245,8 +3246,11 @@ function syncLyricsDock() {
   // still fall back to the full staggered cascade.
   function renderQueue(force) {
     if (!queueEl || !queueListEl || !queueMoreEl) return;
-    const list = queueRenderers();
-    const upcoming = [];
+    // Autoplay tracks are left out: they are not in the queue yet, so a click
+    // could not select them.
+    const shared = window.YTMod?.player?.getUpcomingQueue?.(Infinity, false);
+    const list = shared ? null : queueRenderers();
+    const upcoming = shared || [];
     if (list) {
       const idx = queuePlayingIndex(list);
       const start = idx >= 0 ? idx + 1 : 0;
