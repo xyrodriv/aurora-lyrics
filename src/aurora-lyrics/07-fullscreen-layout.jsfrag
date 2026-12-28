@@ -67,6 +67,9 @@
   // blurred one, which is what makes a deep blur read as a tint instead of a
   // frost. The fade in/out still runs through the opacity transition.
   const FS_LYRICS_SHADE_ON = 1;
+  // Aurora sky limits its own brightness, so it needs far less. A full shade would
+  // turn the white sky of a white cover black.
+  const FS_LYRICS_SHADE_SKY = 0.3;
 
   function setFullscreenLyricsShadeTarget(target) {
     // Do not smooth this in JavaScript: the CSS opacity transition already
@@ -100,7 +103,8 @@
   function syncFullscreenLyricsShade() {
     const visible = currentSettings.fullscreenLyricsGradient &&
       !!fsActive && !!fsOverlay && fsLayoutMode === "side";
-    setFullscreenLyricsShadeTarget(visible ? FS_LYRICS_SHADE_ON : 0);
+    const strength = fsKawarpActive && fsKawarpStyle === "sky" ? FS_LYRICS_SHADE_SKY : FS_LYRICS_SHADE_ON;
+    setFullscreenLyricsShadeTarget(visible ? strength : 0);
   }
 
   // Paint the live <video> into the ambient backdrop canvas at ~1/6 overlay

@@ -1304,7 +1304,7 @@
     addCss("shell", fontFaces() + CSS);
 
     const root = makeEl(doc, "div", "pip");
-    const canvas = makeEl(doc, "canvas", "pip-kawarp");
+    let canvas = makeEl(doc, "canvas", "pip-kawarp");
     const media = makeEl(doc, "div", "pip-media");
     const cover = makeEl(doc, "div", "pip-cover");
     const mirror = makeEl(doc, "video", "pip-video");
@@ -1860,7 +1860,46 @@
 
     // ---- backdrop
     let kawarp = null;
+    let kawarpStyle = "";
     let backdropKey = "";
+    const backdropSettings = () => {
+      try { return window.__ymAuroraDynamic.getSettings(); } catch (e) { return {}; }
+    };
+    // Follows the background style picked for the page. A canvas cannot change
+    // its kind of WebGL context, so a new style gets a new canvas.
+    async function syncBackdropStyle() {
+      if (!engines) return;
+      const settings = backdropSettings();
+      const style = settings.backgroundStyle === "sky" ? "sky" : "kawarp";
+      if (style !== kawarpStyle) {
+        kawarpStyle = style;
+        const module = await engines[style]();
+        if (closed || style !== kawarpStyle) return;
+        if (kawarp) {
+          kawarp.dispose();
+          const fresh = makeEl(doc, "canvas", "pip-kawarp");
+          canvas.replaceWith(fresh);
+          canvas = fresh;
+          backdropKey = "";
+        }
+        const Backdrop = module.default || module.Kawarp;
+        kawarp = new Backdrop(canvas, KAWARP_OPTIONS);
+        sizeBackdrop();
+      }
+      if (style !== "sky" || !kawarp) return;
+      const look = {
+        brightness: settings.brightness,
+        contrast: settings.contrast,
+        outputSaturation: settings.saturation,
+        dithering: settings.dithering,
+        speed: settings.skySpeed,
+        wave: settings.skyWave,
+        softness: settings.skySoftness,
+        animationSpeed: playerPaused() ? 0 : KAWARP_OPTIONS.animationSpeed,
+      };
+      const now = kawarp.getOptions();
+      if (Object.keys(look).some((key) => look[key] !== now[key])) kawarp.setOptions(look);
+    }
     const sizeBackdrop = () => {
       // The picture is all blur, so it never needs the window's full pixels.
       const scale = Math.min(1, 640 / Math.max(win.innerWidth, win.innerHeight, 1));
@@ -2035,6 +2074,7 @@
       const p = player();
       if (!p) return;
       paused = playerPaused();
+      syncBackdropStyle().catch((error) => alWarn("PiP could not change its background.", error));
       pipSetPlayMorph(play, paused ? "play" : "pause", false);
       const duration = Number(p.getDurationMs?.()) || 0;
       const position = Number(p.getPositionMs?.()) || 0;
@@ -2088,11 +2128,8 @@
       if (closed) return;
       engines = loaded;
       syncLyrics();
-      return loaded.kawarp().then((module) => {
+      return syncBackdropStyle().then(() => {
         if (closed) return;
-        const Kawarp = module.default || module.Kawarp;
-        kawarp = new Kawarp(canvas, KAWARP_OPTIONS);
-        sizeBackdrop();
         on(win, "resize", sizeBackdrop);
         syncBackdrop();
       });

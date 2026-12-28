@@ -91,10 +91,17 @@ const AVAILABLE = [
     website: "https://kawarp.vercel.app/",
     jsUrl: chrome.runtime.getURL("src/extensions/dynamic.js"),
     settings: [
+      { key: "backgroundStyle", label: "Background style", note: "Kawarp flows the cover itself. Aurora sky draws curtains of light in its colors.", type: "select", default: "kawarp", options: [
+        { value: "kawarp", label: "Kawarp" },
+        { value: "sky", label: "Aurora sky" },
+      ] },
+      { key: "skySpeed", label: "Speed", min: 0.25, max: 3, step: 0.05, default: 1, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
+      { key: "skyWave", label: "Wave height", min: 0, max: 2, step: 0.05, default: 1, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
+      { key: "skySoftness", label: "Glow softness", min: 0.5, max: 2, step: 0.05, default: 1, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
       { key: "brightness", label: "Brightness", min: 0.5, max: 1.2, step: 0.01, default: 0.75, display: "decimal" },
       { key: "saturation", label: "Saturation", min: 0.5, max: 2.5, step: 0.05, default: 1.25, display: "decimal" },
-      { key: "blurPasses", label: "Blur passes", min: 2, max: 8, step: 1, default: 8, display: "passes" },
-      { key: "warpIntensity", label: "Warp intensity", min: 0.2, max: 1, step: 0.05, default: 0.60, display: "decimal" },
+      { key: "blurPasses", label: "Blur passes", min: 2, max: 8, step: 1, default: 8, display: "passes", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
+      { key: "warpIntensity", label: "Warp intensity", min: 0.2, max: 1, step: 0.05, default: 0.60, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
       // Grain in Kawarp's final output pass. 0 turns it off; 0.1 is the shader's
       // maximum. 0.05 is the value the backdrop used before it became adjustable.
       { key: "dithering", label: "Dithering", min: 0, max: 0.1, step: 0.01, default: 0.02, display: "decimal" },

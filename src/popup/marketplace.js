@@ -460,9 +460,10 @@ const settingsLayout = {
     Scrolling: ["smoothScrolling", "scrollLeadEnabled", "scrollLeadMs"],
   },
   "ytmod-dynamic": {
+    Style: ["backgroundStyle"],
     Artwork: ["kawarpCoverArtOnly", "artworkAccent"],
     "Color & light": ["brightness", "contrast", "saturation"],
-    "Movement & texture": ["warpIntensity", "blurPasses", "dithering"],
+    "Movement & texture": ["skySpeed", "skyWave", "skySoftness", "warpIntensity", "blurPasses", "dithering"],
     "Audio reaction": ["audioReactive", "audioReactiveThreshold"],
   },
   "ytmod-next-up": { "Queue preview": ["showArt"] },
@@ -511,7 +512,7 @@ function renderTheme(controls) {
     for (const button of nav.children)
       button.setAttribute("aria-pressed", button.textContent === themeSection);
     if (themeSection === "Background") {
-      body.innerHTML = '<section class="section theme-bg"><div><h2>Kawarp</h2><span>Animate the background with colors from the current track.</span></div>' +
+      body.innerHTML = '<section class="section theme-bg"><div><h2>Moving background</h2><span>Animate the background with colors from the current track.</span></div>' +
         action(bg) + '</section>';
       if (installed(bg)) body.append(settingsSections(bg));
     } else {

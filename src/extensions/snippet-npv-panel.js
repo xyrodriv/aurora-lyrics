@@ -2487,6 +2487,21 @@ function syncLyricsDock() {
   // backdrop, so the rail's Kawarp matches it instead of using hard-coded values
   //. Cheap: only writes when a value actually changed.
   let kawarpApplied = "";
+  let kawarpStyle = "kawarp";
+  function wantedStyle() {
+    const api = window.__ymAuroraDynamic;
+    try { return api.getSettings().backgroundStyle === "sky" ? "sky" : "kawarp"; } catch (e) { return "kawarp"; }
+  }
+  // The other style needs its own kind of WebGL context, and so a new canvas.
+  function changeKawarpStyle() {
+    try { bgKawarp.dispose(); } catch (e) {}
+    bgKawarp = null;
+    const canvas = bgCanvas.cloneNode(false);
+    if (bgResizeObserver) { bgResizeObserver.unobserve(bgCanvas); bgResizeObserver.observe(canvas); }
+    bgCanvas.replaceWith(canvas);
+    bgCanvas = canvas;
+    startKawarp();
+  }
   function syncKawarpSettings() {
     if (!bgKawarp) return;
     const api = window.__ymAuroraDynamic;
@@ -2494,7 +2509,8 @@ function syncLyricsDock() {
     let s;
     try { s = api.getSettings(); } catch (e) { return; }
     if (!s) return;
-    const sig = [s.warpIntensity, s.blurPasses, s.saturation, s.brightness].join("|");
+    const paused = kawarpStyle === "sky" && !!window.YTMod?.player?.isPaused?.();
+    const sig = [paused, s.warpIntensity, s.blurPasses, s.saturation, s.brightness, s.contrast, s.skySpeed, s.skyWave, s.skySoftness].join("|");
     if (sig === kawarpApplied) return;
     kawarpApplied = sig;
     try {
@@ -2505,6 +2521,7 @@ function syncLyricsDock() {
         // Graded in the shader. A CSS filter would cost another pass per frame.
         outputSaturation: s.saturation,
         brightness: s.brightness,
+        ...(kawarpStyle === "sky" && { contrast: s.contrast, speed: s.skySpeed, wave: s.skyWave, softness: s.skySoftness, animationSpeed: paused ? 0 : 0.55 }),
       });
     } catch (e) {}
   }
@@ -2513,13 +2530,16 @@ function syncLyricsDock() {
     if (bgKawarp || !bgCanvas) return;
     const canvas = bgCanvas;
     try {
-      const { Kawarp } = await import(KAWARP_CORE_URL);
+      const style = wantedStyle();
+      const module = await import(style === "sky" ? KAWARP_CORE_URL.replace("kawarp-core.js", "aurora-sky.js") : KAWARP_CORE_URL);
+      const Kawarp = module.default || module.Kawarp;
       // The rail can be rebuilt or switched off while the module loads.
       if (bgKawarp || bgCanvas !== canvas || !kawarpOn) return;
       // Seed from dynamic.js so the first frame already matches the page
       // backdrop; syncKawarpSettings() keeps it in step afterwards.
       const api = window.__ymAuroraDynamic;
       const s = api && typeof api.getSettings === "function" ? api.getSettings() : null;
+      kawarpStyle = style;
       bgKawarp = new Kawarp(canvas, {
         warpIntensity: s ? s.warpIntensity : 1.0,
         blurPasses: s ? s.blurPasses : 6,
@@ -2596,6 +2616,7 @@ function syncLyricsDock() {
   // changes.
   function updateKawarpSource(force) {
     if (!bgKawarp) return;
+    if (wantedStyle() !== kawarpStyle) { changeKawarpStyle(); return; }
     syncKawarpSettings();
     // Dynamic's "Cover art only" toggle applies to the rail's Kawarp too: skip
     // the held video and fall through to the cover image.
@@ -3774,6 +3795,7 @@ function syncLyricsDock() {
     artistMoreEl = null;
     artistCurrentId = "";
     window.removeEventListener("message", onMessage);
+    for (const type of ["play", "pause"]) document.removeEventListener(type, onPlayback, true);
     window.__ym_npv_loaded__ = false;
     document.body.style.removeProperty("--ym-npv-w");
     document.body.style.removeProperty("--ym-npv-offset");
@@ -3783,6 +3805,12 @@ function syncLyricsDock() {
   function onMessage(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
+    if (data && data.type === "ytmod-settings" && data.id === "ytmod-dynamic") {
+      // The Kawarp add-on gets this same message and has to read it first. The
+      // track tick does not run while nothing is playing.
+      setTimeout(updateKawarpSource, 0);
+      return;
+    }
     if (!data || data.id !== EXT_ID) return;
     if (data.type === "ytmod-settings") {
       // "Ambient background" lives in the add-on's Settings panel; the content
@@ -3810,6 +3838,10 @@ function syncLyricsDock() {
     if (data.action === "disable") teardown();
   }
   window.addEventListener("message", onMessage);
+  // The track tick is too slow for the background to stop together with the song.
+  // The player's own flag changes just after the event.
+  function onPlayback() { setTimeout(syncKawarpSettings, 100); }
+  for (const type of ["play", "pause"]) document.addEventListener(type, onPlayback, true);
 
   // Ask for the saved settings BEFORE building, so a disabled ambient
   // background can arrive before the panel is first expanded.

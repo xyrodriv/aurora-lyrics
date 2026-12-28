@@ -133,7 +133,6 @@
   // Kawarp WebGL backdrop for song fullscreen (handed off from the Dynamic add-on).
   let fsKawarpCanvas = null;
   let fsKawarp = null;
-  let fsKawarpModulePromise = null;
   let fsKawarpArtUrl = ""; // artwork currently loaded into the Kawarp instance
   let fsKawarpVideoEl = null; // live <video> currently feeding the Kawarp instance
   let fsKawarpVideoIsArt = false; // ...and it is the Animated Artwork loop, not the MV

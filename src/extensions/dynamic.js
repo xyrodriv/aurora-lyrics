@@ -13,6 +13,8 @@
   const KAWARP_MODULE_URL = EXTENSION_SCRIPT_URL
     ? new URL("kawarp-core.js", EXTENSION_SCRIPT_URL).href
     : "";
+  // The other background style. It has the same methods as Kawarp.
+  const SKY_MODULE_URL = KAWARP_MODULE_URL.replace("kawarp-core.js", "aurora-sky.js");
   // Keep these in step with the Kawarp defaults in addons-catalog.js; they are
   // the values used until the first settings message arrives.
   const KAWARP_OPTIONS = {
@@ -31,6 +33,10 @@
     transitionDuration: 1000,
     tintIntensity: 0,
     scale: 1,
+    // Aurora sky only.
+    speed: 1,
+    wave: 1,
+    softness: 1,
   };
 
   // Default kawarp backdrop shown when no track is playing (or the current
@@ -48,6 +54,10 @@
   // will refuse to decode it.
   const DEFAULT_KAWARP_DATA_URL = "data:image/webp;base64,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";
   const DEFAULT_SETTINGS = {
+    backgroundStyle: "kawarp",
+    skySpeed: 1,
+    skyWave: 1,
+    skySoftness: 1,
     brightness: 0.75,
     saturation: 1.25,
     blurPasses: 8,
@@ -106,7 +116,6 @@
   let resizeObserver = null;
   let kawarpCanvas = null;
   let kawarpInstance = null;
-  let kawarpModulePromise = null;
   let kawarpArtworkUrl = "";
   let requestedKawarpArtworkUrl = "";
   let kawarpRequestSeq = 0;
@@ -200,6 +209,11 @@
     currentSettings.saturation = Math.min(2.5, Math.max(0.5, Number(currentSettings.saturation) || DEFAULT_SETTINGS.saturation));
     currentSettings.blurPasses = Math.round(Math.min(8, Math.max(2, Number(currentSettings.blurPasses) || DEFAULT_SETTINGS.blurPasses)));
     currentSettings.warpIntensity = Math.min(1, Math.max(0.2, Number(currentSettings.warpIntensity) || DEFAULT_SETTINGS.warpIntensity));
+    currentSettings.backgroundStyle = currentSettings.backgroundStyle === "sky" ? "sky" : "kawarp";
+    currentSettings.skySpeed = Math.min(3, Math.max(0.25, Number(currentSettings.skySpeed) || DEFAULT_SETTINGS.skySpeed));
+    currentSettings.skySoftness = Math.min(2, Math.max(0.5, Number(currentSettings.skySoftness) || DEFAULT_SETTINGS.skySoftness));
+    const wave = Number(currentSettings.skyWave);
+    currentSettings.skyWave = Number.isFinite(wave) ? Math.min(2, Math.max(0, wave)) : DEFAULT_SETTINGS.skyWave;
     // Unlike the other sliders, 0 is a meaningful dithering value (off), so it
     // cannot use `Number(value) || default` here.
     const dithering = Number(currentSettings.dithering);
@@ -237,6 +251,9 @@
     KAWARP_OPTIONS.blurPasses = currentSettings.blurPasses;
     KAWARP_OPTIONS.saturation = currentSettings.saturation;
     KAWARP_OPTIONS.dithering = currentSettings.dithering;
+    KAWARP_OPTIONS.speed = currentSettings.skySpeed;
+    KAWARP_OPTIONS.wave = currentSettings.skyWave;
+    KAWARP_OPTIONS.softness = currentSettings.skySoftness;
     // Grade the backdrop inside the shader. This used to be a CSS filter on the
     // canvas, which made the compositor run a second full-screen pass over a
     // texture that repaints every frame; kawarp-core now applies the same
@@ -257,6 +274,9 @@
         contrast: gradeContrast,
         outputSaturation: gradeSaturation,
         dithering: currentSettings.dithering,
+        speed: currentSettings.skySpeed,
+        wave: currentSettings.skyWave,
+        softness: currentSettings.skySoftness,
       });
       try { kawarpInstance.setMaxFps(kawarpFpsForPerformance()); } catch (_) {}
     }
@@ -547,6 +567,10 @@
       mask-image: none;
     }
     .ym-dynamic-page-bg-host .ym-dynamic-kawarp-bg.ready { opacity: .88; }
+    /* The sky limits its own brightness, so it needs no dimming on top. */
+    .ym-dynamic-page-bg-host.ym-dynamic-sky .ym-dynamic-kawarp-bg.ready { opacity: 1; }
+    .ym-dynamic-page-bg-host .ym-dynamic-kawarp-shade { transition: opacity .65s ease; }
+    .ym-dynamic-page-bg-host.ym-dynamic-sky .ym-dynamic-kawarp-shade { opacity: 0; }
     .ym-dynamic-page-bg-host .ym-dynamic-custom-img {
       position: absolute;
       inset: 0;
@@ -973,20 +997,37 @@
       : null;
   }
 
-  function getKawarpConstructor() {
-    if (!KAWARP_MODULE_URL) {
+  function getKawarpConstructor(style) {
+    const url = style === "sky" ? SKY_MODULE_URL : KAWARP_MODULE_URL;
+    if (!url) {
       return Promise.reject(new Error("Kawarp module URL is unavailable."));
     }
-    if (!kawarpModulePromise) {
-      kawarpModulePromise = import(KAWARP_MODULE_URL).then((module) => {
-        const Kawarp = module.default || module.Kawarp;
-        if (typeof Kawarp !== "function") {
-          throw new Error("Kawarp module did not export a constructor.");
-        }
-        return Kawarp;
-      });
+    return import(url).then((module) => {
+      if (typeof module.default !== "function" && typeof module.Kawarp !== "function") {
+        throw new Error("Background module did not export a constructor.");
+      }
+      return module.default || module.Kawarp;
+    });
+  }
+
+  // A canvas keeps the kind of WebGL context it was first given, so the other
+  // style needs a new one. The old picture stays until the new one has faded in.
+  function changeBackgroundStyle(style) {
+    if (kawarpInstance) {
+      try { kawarpInstance.dispose(); } catch (_) {}
+      kawarpInstance = null;
+      const old = kawarpCanvas;
+      kawarpCanvas = old.cloneNode(false);
+      kawarpCanvas.classList.remove("ready");
+      old.after(kawarpCanvas);
+      watchKawarpContext(kawarpCanvas);
+      setTimeout(() => old.remove(), 1200);
+      kawarpArtworkUrl = "";
+      followingVideo = null;
+      // Starts the fade from transparent.
+      void kawarpCanvas.offsetWidth;
     }
-    return kawarpModulePromise;
+    kawarpStyle = style;
   }
 
   function sizeKawarpCanvas() {
@@ -1017,7 +1058,7 @@
 
   function setKawarpAnimationSpeed(speed) {
     if (!kawarpInstance) return;
-    const next = Math.max(0.05, Math.min(16, Number(speed) || AUDIO_BASE_SPEED));
+    const next = speed === 0 ? 0 : Math.max(0.05, Math.min(16, Number(speed) || AUDIO_BASE_SPEED));
     if (Math.abs(next - appliedAnimationSpeed) < 0.01) return;
     try {
       kawarpInstance.setOptions({ animationSpeed: next });
@@ -1038,7 +1079,8 @@
   }
 
   function currentKawarpSpeed(paused) {
-    if (paused === true) return 0.1;
+    // Aurora sky glides to a full stop. Kawarp keeps drifting slowly.
+    if (paused === true) return currentSettings.backgroundStyle === "sky" ? 0 : 0.1;
     if (!currentSettings.audioReactive || !audioReady) return AUDIO_BASE_SPEED;
     return audioReactiveSpeed();
   }
@@ -1207,7 +1249,7 @@
     if (paused === true) {
       audioLevel = 0;
       audioReady = false;
-      setKawarpAnimationSpeed(0.1);
+      setKawarpAnimationSpeed(currentKawarpSpeed(true));
       return;
     }
     const media = findAudioMedia();
@@ -1368,6 +1410,8 @@
   }
 
   let followingVideo = null;
+  // The style the current canvas was made for.
+  let kawarpStyle = "kawarp";
 
   // Keeps the backdrop on the live video while one is playing, and hands it
   // back to the artwork the moment it stops (track change, MV -> audio).
@@ -1540,15 +1584,18 @@
     }
 
     try {
-      const Kawarp = await getKawarpConstructor();
+      const style = currentSettings.backgroundStyle;
+      const Kawarp = await getKawarpConstructor(style);
       if (
         requestId !== kawarpRequestSeq ||
         !kawarpCanvas ||
         !pageBgHost ||
         !pageBgHost.isConnected
       ) return;
+      if (style !== kawarpStyle) changeBackgroundStyle(style);
       sizeKawarpCanvas();
       if (!kawarpInstance) {
+        pageBgHost.classList.toggle("ym-dynamic-sky", style === "sky");
         kawarpInstance = new Kawarp(kawarpCanvas, KAWARP_OPTIONS);
         // It starts at the paused speed. Recording that lets the next sync raise it
         // when the song was already playing, as it is after a page refresh.

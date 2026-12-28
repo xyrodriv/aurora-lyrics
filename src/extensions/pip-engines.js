@@ -15,6 +15,7 @@ window.auroraPipEngines = {
   amll: () => import("./amll-core.js"),
   braccato: () => import("./braccato-core.js"),
   kawarp: () => import("./kawarp-core.js"),
+  sky: () => import("./aurora-sky.js"),
   // The Spicy frame only accepts messages sent by its own parent window. A
   // message posted from the page realm carries the page as its source.
   post(frame, message) {

@@ -1567,7 +1567,6 @@
   // Kawarp WebGL backdrop for song fullscreen (handed off from the Dynamic add-on).
   let fsKawarpCanvas = null;
   let fsKawarp = null;
-  let fsKawarpModulePromise = null;
   let fsKawarpArtUrl = ""; // artwork currently loaded into the Kawarp instance
   let fsKawarpVideoEl = null; // live <video> currently feeding the Kawarp instance
   let fsKawarpVideoIsArt = false; // ...and it is the Animated Artwork loop, not the MV
@@ -12286,6 +12285,9 @@
   // blurred one, which is what makes a deep blur read as a tint instead of a
   // frost. The fade in/out still runs through the opacity transition.
   const FS_LYRICS_SHADE_ON = 1;
+  // Aurora sky limits its own brightness, so it needs far less. A full shade would
+  // turn the white sky of a white cover black.
+  const FS_LYRICS_SHADE_SKY = 0.3;
 
   function setFullscreenLyricsShadeTarget(target) {
     // Do not smooth this in JavaScript: the CSS opacity transition already
@@ -12319,7 +12321,8 @@
   function syncFullscreenLyricsShade() {
     const visible = currentSettings.fullscreenLyricsGradient &&
       !!fsActive && !!fsOverlay && fsLayoutMode === "side";
-    setFullscreenLyricsShadeTarget(visible ? FS_LYRICS_SHADE_ON : 0);
+    const strength = fsKawarpActive && fsKawarpStyle === "sky" ? FS_LYRICS_SHADE_SKY : FS_LYRICS_SHADE_ON;
+    setFullscreenLyricsShadeTarget(visible ? strength : 0);
   }
 
   // Paint the live <video> into the ambient backdrop canvas at ~1/6 overlay
@@ -15308,16 +15311,17 @@
   let fsKawarpAudioTimer = 0;
   let fsKawarpAppliedAudioSpeed = 0;
 
+  // Kawarp or Aurora sky, whichever the page backdrop uses. Both have the same
+  // methods.
+  let fsKawarpStyle = "kawarp";
   function getKawarpConstructor() {
     if (!KAWARP_CORE_URL) return Promise.reject(new Error("Kawarp module URL unavailable."));
-    if (!fsKawarpModulePromise) {
-      fsKawarpModulePromise = import(KAWARP_CORE_URL).then((module) => {
-        const Kawarp = module.default || module.Kawarp;
-        if (typeof Kawarp !== "function") throw new Error("Kawarp module did not export a constructor.");
-        return Kawarp;
-      });
-    }
-    return fsKawarpModulePromise;
+    const file = fsKawarpStyle === "sky" ? "aurora-sky.js" : "kawarp-core.js";
+    return import(KAWARP_CORE_URL.replace("kawarp-core.js", file)).then((module) => {
+      const Kawarp = module.default || module.Kawarp;
+      if (typeof Kawarp !== "function") throw new Error("Background module did not export a constructor.");
+      return Kawarp;
+    });
   }
 
   function sizeFullscreenKawarp() {
@@ -15353,6 +15357,7 @@
     fsKawarpVideoIsArt = false;
     fsKawarpSoftWarp = false;
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-has-kawarp");
+    syncFullscreenLyricsShade();
   }
 
   function bloomSettings() {
@@ -15380,9 +15385,30 @@
       dithering: clampOption(s.dithering, 0, 0.1, defaults.dithering),
       warpIntensity: fsKawarpSoftWarp ? Math.min(warp, FS_KAWARP_VIDEO_WARP) : warp,
       blurPasses: Math.round(clampOption(s.blurPasses, 2, 8, defaults.blurPasses)),
+      // Aurora sky only.
+      speed: clampOption(s.skySpeed, 0.25, 3, 1),
+      wave: clampOption(s.skyWave, 0, 2, 1),
+      softness: clampOption(s.skySoftness, 0.5, 2, 1),
     };
   }
+  // Starts again with the other style, on whatever the backdrop was showing.
+  function restartFullscreenKawarp() {
+    if (!fsKawarpActive) return;
+    const video = fsKawarpVideoEl;
+    const isArt = fsKawarpVideoIsArt;
+    const track = getCurrentTrack();
+    const art = fsKawarpArtUrl || hiResArt((track && track.artworkUrl) || getDomArtworkUrl() || "");
+    startFullscreenKawarp(art, isArt ? null : video).then(() => {
+      if (isArt) adoptFullscreenKawarpArt(video);
+    });
+  }
   function applyFullscreenKawarpLook(changes) {
+    if (changes && changes.backgroundStyle && changes.backgroundStyle !== fsKawarpStyle) {
+      // The Kawarp add-on gets this same message, and the restart reads the new
+      // settings from it.
+      setTimeout(restartFullscreenKawarp, 0);
+      return;
+    }
     if (!fsKawarp) return;
     try { fsKawarp.setOptions(fullscreenKawarpOptions(changes)); } catch (_) {}
   }
@@ -15406,7 +15432,8 @@
     if (!Number.isFinite(speed)) speed = 1;
     // Dynamic already clamps its target; let the core's setter own the absolute
     // bounds so this copy cannot drift from the page's audio mapping.
-    const next = Math.max(0.1, speed);
+    // 0 is a pause, and only Aurora sky gets it.
+    const next = speed === 0 ? 0 : Math.max(0.1, speed);
     if (Math.abs(next - fsKawarpAppliedAudioSpeed) < 0.01) return;
     try {
       fsKawarp.setOptions({ animationSpeed: next });
@@ -15522,6 +15549,7 @@
     // fsOverlay.firstChild, so a restart that left the old one in place put the
     // stale canvas LATER in document order - where it painted over the new art.
     if (fsKawarpCanvas || fsKawarp) stopFullscreenKawarp();
+    fsKawarpStyle = (bloomSettings() || {}).backgroundStyle === "sky" ? "sky" : "kawarp";
     // A live video is a whole frame of motion; still artwork is not.
     fsKawarpSoftWarp = !!videoEl;
     fsKawarpActive = true;
@@ -15529,6 +15557,7 @@
     fsKawarpCanvas = h("canvas", { class: "ym-sl-fs-kawarp", "aria-hidden": "true" });
     fsOverlay.insertBefore(fsKawarpCanvas, fsOverlay.firstChild);
     fsOverlay.classList.add("ym-sl-fs-has-kawarp");
+    syncFullscreenLyricsShade();
     if (typeof ResizeObserver === "function") {
       fsKawarpResizeObserver = new ResizeObserver(() => sizeFullscreenKawarp());
       fsKawarpResizeObserver.observe(fsOverlay);
@@ -15549,7 +15578,7 @@
         // Animated artwork may have taken over while its poster was loading.
         if (!fsKawarpVideoEl) fsKawarpArtUrl = artUrl;
       }
-      fsKawarp.setOptions({ animationSpeed: isPlaybackPaused() ? 0.1 : 1 });
+      fsKawarp.setOptions({ animationSpeed: !isPlaybackPaused() ? 1 : fsKawarpStyle === "sky" ? 0 : 0.1 });
       fsKawarp.setMaxFps(kawarpFpsForPerformance());
       fsKawarp.start();
       syncFullscreenKawarpAudioSpeed();
