@@ -1,0 +1,419 @@
+/* The credits footer. buildCreditsFooter() in 16-lyric-dom makes the markup and
+   this is its only stylesheet, for every renderer: the build puts it in the
+   panel's styles, and the Spicy iframe imports it.
+
+   The slot is the outer box a renderer places. The card inside starts from
+   "all: initial" so no lyric style reaches it, and it sizes itself from its own
+   width, so it looks the same wherever it is drawn. */
+:is(#ym-sl-panel, #SpicyLyricsPage) .ym-sl-credits-slot.ym-sl-credits-slot.ym-sl-credits-slot {
+  container: ym-sl-credits / inline-size;
+  display: flow-root;
+  width: 100%;
+  margin: 0;
+  /* Better Lyrics pads every row of its list, also with an important rule. */
+  padding: 0 !important;
+  opacity: 1;
+  filter: none;
+  transform: none;
+
+  /* The Spicy frame marks its lyric font and weight as important, and Better
+     Lyrics can carry a custom font. Weights are set through --weight. */
+  & * {
+    font-family: "Satoshi", system-ui, sans-serif !important;
+    font-weight: var(--weight) !important;
+  }
+
+  & .ym-sl-credits {
+    all: initial;
+    --weight: 500;
+    --avatar: 64px;
+    --label: 12.5px;
+    --note: 10px;
+    --names: 12.5px;
+    --quiet: rgba(255, 255, 255, .62);
+    --people-gap: 8px 18px;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    grid: "provider button" "artist artist" "writers writers" / minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 24px;
+    box-sizing: border-box;
+    margin: 48px 0 22px;
+    padding: 18px 22px 16px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .015) 58%), rgba(34, 34, 40, .55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+    backdrop-filter: blur(14px) saturate(1.2);
+    color: #fff;
+    font-size: 17px;
+    text-align: left;
+    pointer-events: none;
+    user-select: none;
+  }
+  & .ym-sl-credits:has(> .ym-sl-credit-people) {
+    grid-template-areas: "people provider" "artist artist" "writers writers" "button button";
+  }
+
+  & .ym-sl-credit-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  & :is(.ym-sl-credits-label, .ym-sl-provider-label, .ym-sl-uploader-label) {
+    font-size: var(--label);
+    line-height: 1.25;
+    letter-spacing: .005em;
+    color: var(--quiet);
+  }
+
+  /* Provided by */
+  & .ym-sl-credit-provider { grid-area: provider; }
+  & .ym-sl-provider {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & .ym-sl-provider-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+  }
+  & .ym-sl-provider-name {
+    --weight: 600;
+    color: #fff;
+    text-decoration: none;
+  }
+  & a.ym-sl-provider-name {
+    pointer-events: auto;
+    cursor: pointer;
+    &:hover { text-decoration: underline; }
+  }
+  & .ym-sl-provider-date {
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, .42);
+  }
+
+  /* Artist, and Written by */
+  & .ym-sl-credit-artist { grid-area: artist; }
+  & .ym-sl-credit-writers { grid-area: writers; }
+  & :is(.ym-sl-credit-artist, .ym-sl-credit-writers) {
+    gap: 3px;
+    margin-top: 10px;
+    & .ym-sl-credits-label {
+      font-size: var(--note);
+      color: rgba(255, 255, 255, .48);
+    }
+    & .ym-sl-credits-names {
+      font-size: var(--names);
+      line-height: 1.4;
+      letter-spacing: -.015em;
+      color: rgba(255, 255, 255, .68);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /* Made by, and Uploaded by: a picture with two rows of text beside it. */
+  & .ym-sl-credit-people {
+    grid-area: people;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--people-gap);
+  }
+  & .ym-sl-uploader {
+    --picture: 1;
+    --text: 2;
+    display: grid;
+    grid: 1fr 1fr / var(--avatar) minmax(0, max-content);
+    gap: 2px 10px;
+    width: max-content;
+    max-width: 100%;
+    min-height: var(--avatar);
+    &:not(:has(.ym-sl-uploader-avatar)) {
+      --text: 1;
+      grid-template-columns: minmax(0, max-content);
+      min-height: 0;
+      &::before, &::after { display: none; }
+    }
+    /* The arrow that appears over the picture. */
+    &::after {
+      content: "";
+      grid-area: 1 / var(--picture) / span 2;
+      width: var(--avatar);
+      height: var(--avatar);
+      border-radius: 50%;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 17 17 7M9 7h8v8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat, rgba(6, 10, 14, .42);
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+    &:has(a[href] .ym-sl-uploader-avatar:hover)::after { opacity: 1; }
+    /* The Unison level. */
+    &[data-level]::before {
+      content: attr(data-level);
+      grid-area: 1 / var(--picture);
+      place-self: start center;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      width: 19px;
+      height: 19px;
+      margin-top: -8px;
+      border: 2px solid rgba(27, 15, 18, .9);
+      border-radius: 50%;
+      background: #f20c32;
+      font: 700 9px/1 "Satoshi", system-ui, sans-serif;
+    }
+  }
+  & .ym-sl-uploader-link {
+    display: contents;
+    color: #fff;
+    &[href] > * {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+  }
+  & .ym-sl-uploader-avatar {
+    grid-area: 1 / var(--picture) / span 2;
+    box-sizing: border-box;
+    width: var(--avatar);
+    height: var(--avatar);
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .12);
+    object-fit: cover;
+  }
+  & .ym-sl-uploader-name {
+    --weight: 600;
+    grid-area: 1 / var(--text);
+    align-self: end;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    line-height: 1.1;
+    transform: translateY(2px);
+  }
+  & .ym-sl-uploader-label {
+    grid-area: 2 / var(--text);
+    align-self: start;
+    white-space: nowrap;
+    color: rgba(255, 255, 255, .52);
+    transform: translateY(2px);
+  }
+
+  & .ym-lr-button {
+    --weight: 700;
+    grid-area: button;
+    justify-self: end;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 22px;
+    background: #ffffff24;
+    color: #fff;
+    font-size: 14px;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: background .18s;
+    &:hover { background: #ffffff3d; }
+  }
+
+  /* Cards with people keep a line above the writers. */
+  & :is(.ym-sl-credits--spicy, .ym-sl-credits--aurora, .ym-sl-credits--unison) > .ym-sl-credit-writers {
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, .09);
+    & .ym-sl-credits-names { color: var(--quiet); }
+  }
+  & .align-right .ym-sl-uploader:has(.ym-sl-uploader-avatar) {
+    --picture: 2;
+    --text: 1;
+    grid-template-columns: minmax(0, max-content) var(--avatar);
+  }
+
+  @container ym-sl-credits (max-width: 600px) {
+    & .ym-sl-credits {
+      --avatar: 40px;
+      --label: 10px;
+      --people-gap: 6px 12px;
+      column-gap: 14px;
+      margin: 32px 0 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+    }
+    & .ym-sl-credit-provider { gap: 3px; }
+    & :is(.ym-sl-credits-label, .ym-sl-provider-label, .ym-sl-uploader-label) { line-height: 1.2; }
+    & .ym-sl-provider { flex-wrap: wrap; gap: 4px; }
+    & .ym-sl-provider-icon { width: 15px; height: 15px; }
+    & .ym-sl-provider-name { font-size: 14px; }
+    & .ym-sl-provider-date { font-size: 9.5px; line-height: 1.2; }
+    & :is(.ym-sl-credit-artist, .ym-sl-credit-writers) { margin-top: 8px; }
+    & .ym-sl-uploader { gap: 1px 8px; }
+    & .ym-sl-uploader-name { max-width: 150px; font-size: 14px; }
+    & :is(.ym-sl-uploader-name, .ym-sl-uploader-label) { transform: translateY(1px); }
+    & .ym-sl-uploader-label { color: rgba(255, 255, 255, .58); }
+    & .ym-sl-uploader[data-level]::before { width: 16px; height: 16px; margin-top: -6px; font-size: 8px; }
+  }
+
+  /* Spicy Lyrics: its own banner picture. */
+  & .ym-sl-credits--spicy {
+    border: 0;
+    background: linear-gradient(180deg, rgba(24, 18, 40, .34), rgba(24, 18, 40, .46)), var(--ym-sl-spicy-banner-image, none) center / cover no-repeat;
+    backdrop-filter: none;
+  }
+
+  /* Apple Music: a large mark in front, and a soft copy of it behind. */
+  & .ym-sl-credits--apple {
+    --names: 12.5px;
+    border-color: rgba(255, 255, 255, .28);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .035) 58%), rgba(20, 22, 26, .28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+    backdrop-filter: blur(22px) saturate(1.1);
+    & .ym-sl-provider-label { font-size: 13px; }
+    & .ym-sl-provider-name { font-size: 20px; }
+    & .ym-sl-provider .ym-sl-provider-icon {
+      order: -1;
+      width: 72px;
+      height: 72px;
+      margin-right: 10px;
+      border-radius: 18px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, .14);
+    }
+    & > .ym-sl-credit-brand {
+      position: absolute;
+      z-index: -1;
+      top: 50%;
+      left: -38px;
+      width: 220px;
+      height: 220px;
+      transform: translateY(-50%);
+      border-radius: 26%;
+      opacity: .13;
+      filter: blur(22px) brightness(1.15);
+      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
+    }
+  }
+
+  /* LRCLIB: plain text, no card. */
+  & .ym-sl-credits--lrclib {
+    padding: 14px 20px 13px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    & .ym-sl-provider-label { font-size: 12px; }
+  }
+
+  @container ym-sl-credits (max-width: 600px) {
+    & :is(.ym-sl-credits--apple, .ym-sl-credits--lrclib) {
+      --note: 9.5px;
+      --names: 12px;
+      & .ym-sl-provider { gap: 3px; }
+      & .ym-sl-provider-label { font-size: 10px; }
+      & .ym-sl-credit-writers { margin-top: 16px; }
+    }
+    & .ym-sl-credits--apple {
+      & .ym-sl-provider-name { font-size: 15px; }
+      & .ym-sl-provider .ym-sl-provider-icon { width: 44px; height: 44px; margin-right: 7px; border-radius: 11px; }
+      & > .ym-sl-credit-brand { left: -28px; width: 150px; height: 150px; }
+    }
+    & .ym-sl-credits--lrclib {
+      padding: 10px 12px;
+      & .ym-sl-provider-name { font-size: 13px; }
+    }
+  }
+
+  /* Aurora Community and Unison: the coloured community banner. */
+  & :is(.ym-sl-credits--aurora, .ym-sl-credits--unison) {
+    --angle: 109deg;
+    --colors: #301324 5%, #77153f 53%, #d91b56;
+    --avatar: 49px;
+    --label: 13px;
+    --note: 13px;
+    --names: 14px;
+    --quiet: #e1bfc9;
+    --people-gap: 12px 30px;
+    column-gap: 18px;
+    padding: 23px 25px;
+    border: 0;
+    border-radius: 17px;
+    background: linear-gradient(var(--angle), var(--colors));
+    box-shadow: none;
+    backdrop-filter: none;
+
+    & .ym-sl-provider-label { display: none; }
+    & .ym-sl-provider-name { --weight: 800; font-size: 16px; letter-spacing: -.025em; }
+    & .ym-sl-provider-date { font-size: 12px; color: #efcfd8; }
+    & .ym-sl-credit-provider { gap: 4px; }
+    &:has(> .ym-sl-credit-people) > .ym-sl-credit-provider { align-items: flex-end; }
+    & .ym-sl-uploader { column-gap: 12px; }
+    & .ym-sl-uploader-name { --weight: 800; font-size: 19px; letter-spacing: -.025em; }
+    & :is(.ym-sl-uploader-label, .ym-sl-credits-label) { --weight: 600; color: var(--quiet); }
+    & > .ym-sl-credit-writers {
+      gap: 2px;
+      width: 64%;
+      margin-top: 18px;
+      border-color: #ffffff24;
+      & .ym-sl-credits-names { --weight: 700; color: #fff; }
+    }
+    &.align-right {
+      --angle: 251deg;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "provider people" "artist artist" "writers writers" "button button";
+      &:has(> .ym-sl-credit-people) > .ym-sl-credit-provider { align-items: flex-start; }
+      & > .ym-sl-credit-people { flex-direction: row-reverse; text-align: right; }
+      & > .ym-sl-credit-writers { justify-self: end; text-align: right; }
+    }
+  }
+  & .ym-sl-credits--unison {
+    --colors: #301414 5%, #571616 55%, #901b1b;
+    & .ym-sl-provider { gap: 7px; }
+    & .ym-sl-provider-icon { width: 1.35em; height: 1.35em; }
+  }
+  & .ym-sl-credits--aurora::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    right: 0;
+    width: min(310px, 44cqi);
+    aspect-ratio: 1;
+    transform: translate(12%, -50%) rotate(12deg);
+    opacity: .22;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3Cpath id='star' d='M50 2 C55.5 34.5 65.5 44.5 98 50 C65.5 55.5 55.5 65.5 50 98 C44.5 65.5 34.5 55.5 2 50 C34.5 44.5 44.5 34.5 50 2 Z'/%3E%3C/defs%3E%3Cg fill='%23ff9eae'%3E%3Cuse href='%23star' transform='translate(23 22) rotate(8) scale(0.18) translate(-50 -50)'/%3E%3Cuse href='%23star' transform='translate(78 78) rotate(8) scale(0.18) translate(-50 -50)'/%3E%3C/g%3E%3Cg transform='translate(0 -0.6) rotate(8 50 50)'%3E%3Cpath fill='%23ff9eae' fill-rule='evenodd' d='M33 30.5a17 17 0 0 1 34 0v12a17 17 0 0 1-34 0zM41 23.5h18a2 2 0 0 1 0 4H41a2 2 0 0 1 0-4zM41 32.5h18a2 2 0 0 1 0 4H41a2 2 0 0 1 0-4zM41 41.5h18a2 2 0 0 1 0 4H41a2 2 0 0 1 0-4z'/%3E%3Cpath d='M25.5 38v6.5a24.5 24.5 0 0 0 49 0V38' fill='none' stroke='%23ff9eae' stroke-width='6' stroke-linecap='round'/%3E%3Crect x='47' y='66' width='6' height='17' rx='1' fill='%23ff9eae'/%3E%3Crect x='37' y='80' width='26' height='6.5' rx='3.25' fill='%23ff9eae'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  & .ym-sl-credits--aurora.align-right::before {
+    right: auto;
+    left: 0;
+    transform: translate(-12%, -50%) scaleX(-1) rotate(12deg);
+  }
+
+  @container ym-sl-credits (max-width: 600px) {
+    & :is(.ym-sl-credits--aurora, .ym-sl-credits--unison) {
+      --avatar: 38px;
+      --label: 11px;
+      --note: 11px;
+      --people-gap: 10px 16px;
+      column-gap: 10px;
+      padding: 16px;
+      border-radius: 13px;
+      & .ym-sl-provider-name { font-size: 14px; }
+      & .ym-sl-uploader { column-gap: 8px; }
+      & .ym-sl-uploader-name { font-size: 15px; }
+      & > .ym-sl-credit-writers { width: 85%; margin-top: 12px; padding-top: 10px; }
+    }
+  }
+  @container ym-sl-credits (max-width: 400px) {
+    & :is(.ym-sl-credits--aurora, .ym-sl-credits--unison):has(> .ym-sl-credit-people) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "provider" "people" "artist" "writers" "button";
+      & > .ym-sl-credit-provider { margin-bottom: 12px; }
+      & > .ym-sl-credit-writers { width: 100%; }
+    }
+  }
+}

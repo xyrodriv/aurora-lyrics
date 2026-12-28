@@ -1047,7 +1047,7 @@
       list?.querySelectorAll(":scope > .blyrics-credits").forEach((el) => el.remove());
       const credits = list && bridge.credits(content);
       if (credits) {
-        credits.classList.add("ym-sl-credits--braccato", "blyrics-credits");
+        credits.classList.add("blyrics-credits");
         list.appendChild(credits);
       }
       renderer.relayout();

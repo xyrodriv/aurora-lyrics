@@ -373,11 +373,8 @@
       }
     });
 
-    // The provider counts on its own: a non-community source (apple_music,
-    // spotify) has no credited people, and the provider must still be shown.
-    if (currentSongwriters.length || currentLyricsfileArtist || currentProvider || currentUploader || currentMaker) {
-      linesRoot.appendChild(buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)));
-    }
+    const credits = buildCreditsFooter(content);
+    if (credits) linesRoot.appendChild(credits);
     // The fullscreen credit lists the writers too.
     if (fsActive) syncFsTitleWriters();
     // The offset panel's sharing controls depend on this provider. It is only

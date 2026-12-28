@@ -46,11 +46,7 @@
     css: () => CSS + "\n" + (customFontStyleEl?.textContent || ""),
     customFont: () => !!customFontStyleEl?.textContent,
     // A new element on every call: a node lives in one document at a time.
-    credits(content) {
-      const has = currentSongwriters.length || currentLyricsfileArtist ||
-        currentProvider || currentUploader || currentMaker;
-      return has ? buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)) : null;
-    },
+    credits: buildCreditsFooter,
     singerLabel,
     translation: (lineIndex) => autoTranslateAmllText(lineIndex, -1) || "",
     adActive: () => !!adBreakOverlayEl && !adBreakOverlayEl.classList.contains("hidden"),

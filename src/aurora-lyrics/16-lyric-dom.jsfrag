@@ -284,122 +284,18 @@
     showWordSyncQualityNotice();
   }
 
-  // Three segments hard against each other: songwriters, provider, and the two
-  // people. The rail's radius rounds the outer edges, and hairline dividers do
-  // the separating, so there is no gap to read as a fourth empty cell.
-  function buildCreditsFooter(names, alignRight) {
-    const footer = h("div", { class: "ym-sl-credits" });
-    const baseAlignRight = !!alignRight;
-    const hasWriters = !!(names && names.length);
-    // The two community banners keep the date with the provider.
-    if (currentProvider === "Unison") {
-      footer.classList.add("ym-sl-credits--unison");
-      if (!hasWriters) footer.classList.add("ym-sl-credits--no-writers");
-    } else if (currentProvider === "Spicy Lyrics") {
-      footer.classList.add("ym-sl-credits--spicy");
-      if (SCRIPT_URL) {
-        try {
-          footer.style.setProperty(
-            "--ym-sl-spicy-banner-image",
-            `url("${new URL("spicy-lyrics-banner.png", SCRIPT_URL).href}")`
-          );
-        } catch (e) {}
-      }
-    } else if (currentProvider === "Aurora Community") {
-      footer.classList.add("ym-sl-credits--spicy", "ym-sl-credits--aurora");
-    } else if (currentProvider === "Apple Music") {
-      // Apple has no contributor rows, so the provider mark becomes the lead
-      // element and the writers become the footnote.
-      footer.classList.add("ym-sl-credits--apple");
-      const brand = buildProviderIcon("Apple Music");
-      if (brand) {
-        brand.classList.add("ym-sl-credit-brand");
-        footer.appendChild(brand);
-      }
-    } else if (currentProvider === "LRCLIB") {
-      // LRCLIB has no contributor rows either: borrow Apple's icon-led layout,
-      // then replace its frosted skin with the flat deep-blue one below.
-      footer.classList.add("ym-sl-credits--apple", "ym-sl-credits--lrclib");
-    }
-    // A track that ends on a duet line leaves the reader on the right-hand side.
-    // Mirror the credits so the next thing they look at is already in view,
-    // instead of a full-width block they have to travel back left for.
-    if (baseAlignRight) footer.classList.add("align-right");
-    // Lyricsfile metadata names the performing artist, not the writers. It gets
-    // its own label so it can never be mistaken for a songwriting credit.
-    const lyricsfileArtist = typeof currentLyricsfileArtist === "string"
-      ? currentLyricsfileArtist.trim()
-      : "";
-    if (lyricsfileArtist) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-artist" });
-      box.appendChild(h("div", { class: "ym-sl-credits-label", text: "Artist" }));
-      const namesEl = h("div", { class: "ym-sl-credits-names" });
-      namesEl.appendChild(h("span", { class: "ym-sl-credits-name", text: lyricsfileArtist }));
-      box.appendChild(namesEl);
-      footer.appendChild(box);
-    }
-    if (names && names.length) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-writers" });
-      box.appendChild(h("div", { class: "ym-sl-credits-label", text: "Written by" }));
-      const namesEl = h("div", { class: "ym-sl-credits-names" });
-      names.forEach((name, index) => {
-        if (index) namesEl.appendChild(document.createTextNode(", "));
-        namesEl.appendChild(h("span", { class: "ym-sl-credits-name", text: name }));
-      });
-      box.appendChild(namesEl);
-      footer.appendChild(box);
-    }
-    // Order matters: the provider is the credit every source owes, then the
-    // people who made the sync (community syncs only).
-    if (currentProvider) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-provider" });
-      box.appendChild(buildProviderRow(currentProvider, staticLyricsActive));
-      const submitted = formatCreditDate(currentUploader && currentUploader.createdAt);
-      const dateWithProvider = hasWriters || currentProvider === "Aurora Community" || currentProvider === "Unison";
-      if (submitted && dateWithProvider) {
-        box.appendChild(h("span", { class: "ym-sl-provider-date", text: submitted }));
-      }
-      footer.appendChild(box);
-      if (submitted && !dateWithProvider) {
-        footer.appendChild(h("span", { class: "ym-sl-provider-date", text: submitted }));
-      }
-    }
-    // Uploader and maker share the people group: they are one credit (who put
-    // this here), not two separate rows pretending to be different sources.
-    if (currentUploader || currentMaker) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-people" });
-      // A self-upload collapses the uploader and maker rows. Carry the maker's
-      // profile URL into the surviving row so the credit is still clickable.
-      const uploader = currentUploader && isSameCreditPerson(currentMaker, currentUploader)
-        ? Object.assign({}, currentUploader, {
-            url: currentUploader.url || currentMaker.url,
-          })
-        : currentUploader;
-      if (currentMaker && !isSameCreditPerson(currentMaker, currentUploader)) {
-        box.appendChild(buildPersonRow("Made by", currentMaker));
-      }
-      if (uploader) box.appendChild(buildPersonRow("Uploaded by", uploader));
-      footer.appendChild(box);
-    }
-    const info = requestInfo();
-    if (info) footer.appendChild(requestButton(info));
-    return footer;
-  }
-
-  // "Provided by <provider>" — every API source owes this one, so it is
-  // plain text and never conditional on a person existing. A link is the
-  // strongest form of that credit: it lets the user check the source.
+  const PROVIDER_CLASS = {
+    "Unison": "unison",
+    "Spicy Lyrics": "spicy",
+    "Aurora Community": "aurora",
+    "Apple Music": "apple",
+    "LRCLIB": "lrclib",
+  };
   const PROVIDER_URLS = {
     "Spicy Lyrics": "https://spicylyrics.org/",
     "Unison": "https://unison.boidu.dev/",
     "LRCLIB": "https://lrclib.net/",
   };
-  // Sources whose timing is machine-aligned rather than hand-synced get the
-  // warning treatment: red pill + triangle. Persistent, unlike the transient
-  // chip above the lyrics. Empty since lrc.red was retired
-  // ; kept as the hook for any future machine-aligned source.
-  const PROVIDER_WARN = {};
-
   // Provider marks ship beside the renderer so the page can load them from the
   // extension origin without a network request. SCRIPT_URL is the injected
   // script's own URL; the files sit next to it in src/extensions.
@@ -407,109 +303,78 @@
     "Apple Music": "provider-apple-music.png",
     "Spicy Lyrics": "provider-spicy-lyrics.png",
     "Unison": "provider-unison.svg",
-    "Aurora Community": "provider-aurora-crimson.png",
-    "LRCLIB": "provider-lrclib.png",
   };
+  function creditAssetUrl(file) {
+    try { return file && SCRIPT_URL ? new URL(file, SCRIPT_URL).href : ""; } catch (e) { return ""; }
+  }
   function buildProviderIcon(provider) {
-    const file = PROVIDER_ICON_FILES[provider];
-    if (!file || !SCRIPT_URL) return null;
-    let src = "";
-    try { src = new URL(file, SCRIPT_URL).href; } catch (e) { return null; }
-    const img = h("img", {
-      class: "ym-sl-provider-icon",
-      src,
-      alt: "",
-      "aria-hidden": "true",
-      width: "17",
-      height: "17",
-      decoding: "async",
-    });
-    // A missing asset must not leave a broken-image glyph in the credit row.
-    img.addEventListener("error", () => { try { img.remove(); } catch (e) {} });
-    return img;
+    const src = creditAssetUrl(PROVIDER_ICON_FILES[provider]);
+    return src && h("img", { class: "ym-sl-provider-icon", src, alt: "", "aria-hidden": "true", decoding: "async" });
   }
 
-  // Red triangle, white exclamation. Drawn as SVG so it stays crisp at any size.
-  function buildProviderWarnIcon() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-provider-warn-icon");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const tri = document.createElementNS(NS, "path");
-    tri.setAttribute("d", "M12 2.6 22.6 21.2H1.4Z");
-    tri.setAttribute("fill", "#e5484d");
-    const bar = document.createElementNS(NS, "rect");
-    bar.setAttribute("x", "11.05");
-    bar.setAttribute("y", "8.3");
-    bar.setAttribute("width", "1.9");
-    bar.setAttribute("height", "6.5");
-    bar.setAttribute("rx", "0.95");
-    bar.setAttribute("fill", "#ffffff");
-    const dot = document.createElementNS(NS, "circle");
-    dot.setAttribute("cx", "12");
-    dot.setAttribute("cy", "17.5");
-    dot.setAttribute("r", "1.15");
-    dot.setAttribute("fill", "#ffffff");
-    svg.append(tri, bar, dot);
-    return svg;
-  }
+  // The credits footer, for every renderer and for picture in picture. The Spicy
+  // iframe receives this same element as markup. credits.css is its stylesheet.
+  // Returns null when there is nobody to credit.
+  function buildCreditsFooter(content) {
+    const provider = currentProvider;
+    const artist = typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist.trim() : "";
+    const writers = (currentSongwriters || []).filter(Boolean);
+    if (!provider && !artist && !writers.length && !currentUploader && !currentMaker) return null;
 
-  function buildProviderRow(provider, isStatic) {
-    // The red pill/triangle means "these timings are machine-aligned". A static
-    // (unsynced) set has no timings at all, so the warning is meaningless and
-    // reads as a defect — show the normal credit instead.
-    const warn = !!PROVIDER_WARN[provider] && !isStatic;
-    const row = h("div", { class: "ym-sl-provider" + (warn ? " ym-sl-provider-warn" : "") });
-    if (warn) row.appendChild(buildProviderWarnIcon());
-    row.appendChild(h("span", { class: "ym-sl-provider-label", text: "Provided by" }));
-    const icon = provider === "Aurora Community" ? null : buildProviderIcon(provider);
-    if (icon) row.appendChild(icon);
-    const url = PROVIDER_URLS[provider] || "";
-    if (url) {
-      row.appendChild(h("a", {
-        class: "ym-sl-provider-name",
-        href: url,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        text: provider,
-      }));
-    } else {
-      row.appendChild(h("span", { class: "ym-sl-provider-name", text: provider }));
+    const footer = h("div", { class: "ym-sl-credits" });
+    if (PROVIDER_CLASS[provider]) footer.classList.add("ym-sl-credits--" + PROVIDER_CLASS[provider]);
+    // A song that ends on a duet line leaves the reader on the right-hand side,
+    // so the credits follow the last line there.
+    if (contentEndsOnDuet(content)) footer.classList.add("align-right");
+    if (provider === "Spicy Lyrics") {
+      footer.style.setProperty("--ym-sl-spicy-banner-image", `url("${creditAssetUrl("spicy-lyrics-banner.png")}")`);
     }
-    if (!warn) return row;
-    // Explain WHY it is flagged, so the red pill is not just alarm without
-    // context. Static — it lives as long as the lyrics do.
-    return h("div", { class: "ym-sl-provider-block" },
-      row,
-      h("div", {
-        class: "ym-sl-provider-note",
-        text: "Timing may have felt off — this source aligns the lyrics automatically.",
-      })
-    );
-  }
+    if (provider === "Apple Music") {
+      const brand = buildProviderIcon(provider);
+      if (brand) {
+        brand.classList.add("ym-sl-credit-brand");
+        footer.appendChild(brand);
+      }
+    }
 
-  // Small up-right arrow for the two people credits: those rows open a profile
-  // in a new tab, so the caption reads as a destination rather than a label.
-  function buildCreditArrow() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-uploader-arrow");
-    svg.setAttribute("width", "9");
-    svg.setAttribute("height", "9");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", "M7 17 17 7M9 7h8v8");
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "2.2");
-    path.setAttribute("stroke-linecap", "round");
-    path.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(path);
-    return svg;
+    const box = (name, ...children) => footer.appendChild(h("div", { class: "ym-sl-credit-box ym-sl-credit-" + name }, ...children));
+    const names = (label, text) => [
+      h("div", { class: "ym-sl-credits-label", text: label }),
+      h("div", { class: "ym-sl-credits-names", text }),
+    ];
+    // Lyricsfile metadata names the performing artist, not the writers, so it
+    // has its own label.
+    if (artist) box("artist", ...names("Artist", artist));
+    if (writers.length) box("writers", ...names("Written by", writers.join(", ")));
+    // Every source owes a provider credit. A link lets the reader check it.
+    if (provider) {
+      const url = PROVIDER_URLS[provider];
+      const submitted = formatCreditDate(currentUploader && currentUploader.createdAt);
+      box("provider",
+        h("div", { class: "ym-sl-provider" },
+          h("span", { class: "ym-sl-provider-label", text: "Provided by" }),
+          buildProviderIcon(provider),
+          url
+            ? h("a", { class: "ym-sl-provider-name", href: url, target: "_blank", rel: "noopener noreferrer", text: provider })
+            : h("span", { class: "ym-sl-provider-name", text: provider })),
+        submitted && h("span", { class: "ym-sl-provider-date", text: submitted }));
+    }
+    // A self-upload collapses the maker and uploader into one row. Carry the
+    // maker's profile URL into it so the credit is still clickable.
+    const same = currentUploader && currentMaker && isSameCreditPerson(currentMaker, currentUploader);
+    const people = [
+      currentMaker && !same && buildPersonRow("Made by", currentMaker),
+      currentUploader && buildPersonRow("Uploaded by", same
+        ? Object.assign({}, currentUploader, { url: currentUploader.url || currentMaker.url })
+        : currentUploader),
+    ].filter(Boolean);
+    if (people.length) box("people", ...people);
+    const info = requestInfo();
+    if (info) footer.appendChild(requestButton(info));
+    // A missing picture must not leave a broken-image mark. The iframe does the
+    // same for its copy, because listeners do not travel with markup.
+    footer.addEventListener("error", (event) => event.target.remove(), true);
+    return h("div", { class: "ym-sl-credits-slot" }, footer);
   }
 
   // Unison's createdAt is Unix seconds; accept milliseconds too so a future
@@ -530,52 +395,25 @@
     }
   }
 
-  // "<label> <avatar> <username>" — the whole pill links when the source
-  // supplied a profile URL; otherwise it stays plain text so it never looks like
-  // a dead link.
-  function buildPersonRow(label, uploader) {
-    const row = h("div", { class: "ym-sl-uploader" });
-    const level = Number(uploader && uploader.level);
-    const hasLevel = Number.isFinite(level) && level > 0;
-    if (hasLevel) row.setAttribute("data-level", String(level));
-    if (!uploader || !uploader.avatar) row.classList.add("ym-sl-uploader--no-avatar");
-    row.appendChild(h("span", { class: "ym-sl-uploader-label", text: label }));
-
-    const link = h("a", {
-      class: "ym-sl-uploader-link",
-      // Open the uploader's profile in a NEW TAB so YT Music stays put. Without
-      // target="_blank" the browser navigates THIS tab away from music.youtube.com,
-      // which unloads the SPA and trips the host's "Leave site?" prompt — exactly
-      // the reported bug. rel guards the referrer/opener; the URL is already
-      // validated as http(s) at parse time (parseSpicyLyrics attribution).
-      target: "_blank",
-      rel: "noopener noreferrer",
-      title: uploader.url ? `Open ${uploader.username || "maker"}'s ${uploader.profileLabel || "Aurora"} profile` : "",
-    });
-    if (uploader.url) link.href = uploader.url;
-
-    if (uploader.avatar) {
-      const img = h("img", { class: "ym-sl-uploader-avatar", alt: "" });
-      img.src = uploader.avatar;
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      // A dead/blocked avatar must not leave a broken-image glyph in the panel.
-      img.addEventListener("error", () => {
-        try { img.remove(); } catch (e) {}
-        row.classList.add("ym-sl-uploader--no-avatar");
-      });
-      link.appendChild(img);
+  // "<name> / <label>" beside a picture. Only a person with a profile URL is a
+  // link. It opens a new tab: navigating this one would unload YouTube Music and
+  // show its "Leave site?" prompt.
+  function buildPersonRow(label, person) {
+    const name = person.username || person.creditLabel || "";
+    const link = h("a", { class: "ym-sl-uploader-link" });
+    if (person.url) {
+      link.href = person.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.title = `Open ${name || "maker"}'s ${person.profileLabel || "Aurora"} profile`;
     }
-    link.appendChild(h("span", { class: "ym-sl-uploader-name", text: uploader.username }));
-    if (uploader.url) link.appendChild(buildCreditArrow());
-
-    // If there is nowhere to go, render as plain (non-interactive) content so
-    // it does not look like a dead link.
-    if (!uploader.url) {
-      link.removeAttribute("href");
-      link.classList.add("no-link");
+    if (person.avatar) {
+      link.appendChild(h("img", { class: "ym-sl-uploader-avatar", src: person.avatar, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }));
     }
-    row.appendChild(link);
+    link.appendChild(h("span", { class: "ym-sl-uploader-name", text: name }));
+    const row = h("div", { class: "ym-sl-uploader" }, h("span", { class: "ym-sl-uploader-label", text: label }), link);
+    const level = Number(person.level);
+    if (level > 0) row.setAttribute("data-level", String(level));
     return row;
   }
 

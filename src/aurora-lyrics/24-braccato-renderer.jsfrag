@@ -484,24 +484,17 @@
       try { engineCredits.remove(); } catch (e) {}
     }
     if (!Array.isArray(content) || content.length === 0) return;
-    const hasCredits = currentSongwriters.length > 0 ||
-      !!currentLyricsfileArtist || !!currentProvider || !!currentUploader || !!currentMaker;
-    if (!hasCredits) return;
-    try {
-      braccatoCreditsEl = buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content));
-      // The engine's scroll plan only includes items it recognizes through its
-      // own classes: :scope > .blyrics-credits and :scope > .blyrics-footer.
-      // Without this class the card is outside Nr()'s line list, so it stays
-      // still while every lyric line translates smoothly and then jumps when
-      // scrollTop catches up. Treated as credits, it rides the same transform.
-      braccatoCreditsEl.classList.add("ym-sl-credits--braccato", "blyrics-credits");
-      container.appendChild(braccatoCreditsEl);
-      // setLyrics() ran before the card existed, so its cached credits item is
-      // stale. Re-measure once so the next scroll plan includes the footer.
-      braccatoScheduleRelayout();
-    } catch (error) {
-      braccatoCreditsEl = null;
-    }
+    braccatoCreditsEl = buildCreditsFooter(content);
+    if (!braccatoCreditsEl) return;
+    // The engine's scroll plan only includes items it recognizes through its
+    // own classes: :scope > .blyrics-credits and :scope > .blyrics-footer.
+    // Without this class the footer stays still while every lyric line
+    // translates smoothly, then jumps when scrollTop catches up.
+    braccatoCreditsEl.classList.add("blyrics-credits");
+    container.appendChild(braccatoCreditsEl);
+    // setLyrics() ran before the footer existed, so its cached credits item is
+    // stale. Re-measure once so the next scroll plan includes the footer.
+    braccatoScheduleRelayout();
   }
 
   // The glow switch is a class on the panel, so it is cheap, idempotent

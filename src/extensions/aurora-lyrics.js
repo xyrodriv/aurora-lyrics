@@ -2292,12 +2292,12 @@
   }
 
   const CSS = `
-    .ym-lr-button,dialog.ym-lr :is(button,a){
+    dialog.ym-lr :is(button,a){
       display:inline-flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;
       color:#fafafa;background:rgba(128,128,140,.2);font:700 14px/1.3 Satoshi,system-ui,sans-serif;
       padding:10px 16px;border:0;border-radius:22px;text-decoration:none;transition:background .18s,transform .18s;
     }
-    .ym-lr-button:hover,dialog.ym-lr :is(button,a):hover{background:#48484e;transform:translateY(-1px)}
+    dialog.ym-lr :is(button,a):hover{background:#48484e;transform:translateY(-1px)}
     dialog.ym-lr{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(420px,94vw);padding:26px;
       color:#fafafa;background:#19191e;border:1px solid #ffffff12;border-radius:24px;text-align:left;
       box-shadow:0 24px 100px #0008;font:500 15px/1.45 Satoshi,system-ui,sans-serif;color-scheme:dark;
@@ -6688,24 +6688,6 @@
     #ym-sl-panel.BraccatoRenderer .blyrics--line {
       content-visibility: visible !important;
     }
-    /* The shared credits card is normally the last child of the lyric
-       container. Braccato's generic "direct child" rule gives every line a
-       large padding and a 0.95 scale; the footer is a direct child too, so
-       undo those here. The engine's own bottom spacer stays AFTER the footer,
-       which is what keeps the credits against the last line instead of a
-       viewport away from it. */
-    #ym-sl-panel.BraccatoRenderer .blyrics-container > .ym-sl-credits.blyrics-credits {
-      margin: 48px 0 22px;
-      padding: 18px 22px 16px !important;
-      transform: none;
-      cursor: default;
-      /* The .blyrics-credits class opts the card into Braccato's line-scroll
-         plan. Its stock credit styling dims the row and the focused-credit
-         rule changes opacity again; Aurora's card is a static footer, so keep
-         it fully opaque. */
-      opacity: 1 !important;
-      color: inherit;
-    }
     /* Music-video off-sync notice (see syncMvSyncNotice). A pill at the top of
        the panel with a shrinking timer bar: no pointer events, no layout shift,
        fades and removes itself after the 5s countdown. */
@@ -7902,1360 +7884,423 @@
       text-align: center;
       padding: 20px 6%;
     }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      width: 100%;
-      max-width: 100%;
-      box-sizing: border-box;
-      gap: 10px 24px;
-      padding: 18px 22px 16px;
-      margin: 48px 0 22px;
-      border: 1px solid rgba(255,255,255,.16);
-      border-radius: 14px;
-      background:
-        linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.015) 58%),
-        rgba(34,34,40,.55);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.10);
-      -webkit-backdrop-filter: blur(14px) saturate(1.2);
-      backdrop-filter: blur(14px) saturate(1.2);
-      pointer-events: none;
-      user-select: none;
-      text-align: left;
-      /* Credits are chrome, not lyrics: use the add-ons panel face even though
-         the footer sits inside .LyricsContent (which carries the custom lyric
-         font). Covers Written by / Provided by / Uploaded by / Made by. */
-      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
-        "Segoe UI", Roboto, sans-serif;
+    /* The credits footer. buildCreditsFooter() in 16-lyric-dom makes the markup and
+   this is its only stylesheet, for every renderer: the build puts it in the
+   panel's styles, and the Spicy iframe imports it.
+
+   The slot is the outer box a renderer places. The card inside starts from
+   "all: initial" so no lyric style reaches it, and it sizes itself from its own
+   width, so it looks the same wherever it is drawn. */
+:is(#ym-sl-panel, #SpicyLyricsPage) .ym-sl-credits-slot.ym-sl-credits-slot.ym-sl-credits-slot {
+  container: ym-sl-credits / inline-size;
+  display: flow-root;
+  width: 100%;
+  margin: 0;
+  /* Better Lyrics pads every row of its list, also with an important rule. */
+  padding: 0 !important;
+  opacity: 1;
+  filter: none;
+  transform: none;
+
+  /* The Spicy frame marks its lyric font and weight as important, and Better
+     Lyrics can carry a custom font. Weights are set through --weight. */
+  & * {
+    font-family: "Satoshi", system-ui, sans-serif !important;
+    font-weight: var(--weight) !important;
+  }
+
+  & .ym-sl-credits {
+    all: initial;
+    --weight: 500;
+    --avatar: 64px;
+    --label: 12.5px;
+    --note: 10px;
+    --names: 12.5px;
+    --quiet: rgba(255, 255, 255, .62);
+    --people-gap: 8px 18px;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    grid: "provider button" "artist artist" "writers writers" / minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 24px;
+    box-sizing: border-box;
+    margin: 48px 0 22px;
+    padding: 18px 22px 16px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .015) 58%), rgba(34, 34, 40, .55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+    backdrop-filter: blur(14px) saturate(1.2);
+    color: #fff;
+    font-size: 17px;
+    text-align: left;
+    pointer-events: none;
+    user-select: none;
+  }
+  & .ym-sl-credits:has(> .ym-sl-credit-people) {
+    grid-template-areas: "people provider" "artist artist" "writers writers" "button button";
+  }
+
+  & .ym-sl-credit-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  & :is(.ym-sl-credits-label, .ym-sl-provider-label, .ym-sl-uploader-label) {
+    font-size: var(--label);
+    line-height: 1.25;
+    letter-spacing: .005em;
+    color: var(--quiet);
+  }
+
+  /* Provided by */
+  & .ym-sl-credit-provider { grid-area: provider; }
+  & .ym-sl-provider {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & .ym-sl-provider-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+  }
+  & .ym-sl-provider-name {
+    --weight: 600;
+    color: #fff;
+    text-decoration: none;
+  }
+  & a.ym-sl-provider-name {
+    pointer-events: auto;
+    cursor: pointer;
+    &:hover { text-decoration: underline; }
+  }
+  & .ym-sl-provider-date {
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, .42);
+  }
+
+  /* Artist, and Written by */
+  & .ym-sl-credit-artist { grid-area: artist; }
+  & .ym-sl-credit-writers { grid-area: writers; }
+  & :is(.ym-sl-credit-artist, .ym-sl-credit-writers) {
+    gap: 3px;
+    margin-top: 10px;
+    & .ym-sl-credits-label {
+      font-size: var(--note);
+      color: rgba(255, 255, 255, .48);
     }
-    /* Liner notes: writers own the top row; source and people share one
-       metadata line underneath it. No three-column grid. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credit-box {
-      display: flex;
-      flex-direction: column;
-      flex: 0 1 auto;
-      gap: 5px;
-      min-width: 0;
-      padding: 0;
-      border: 0;
-      box-sizing: border-box;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credit-writers {
-      flex: 1 0 100%;
-      padding-bottom: 12px;
-      border-bottom: 1px solid rgba(255,255,255,.09);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credit-writers:last-child {
-      padding-bottom: 0;
-      border-bottom: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credit-provider {
-      /* The provider row is shorter than the people pill. Centre it on the
-         metadata line so "Provided by" sits level with "Submitted by". */
-      align-self: center;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credit-people {
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 18px;
-      max-width: 100%;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits-label,
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-label,
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-label {
-      margin: 0;
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: .005em;
-      line-height: 1.25;
-      color: rgba(255,255,255,.55);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-arrow {
-      display: block;
-      width: 9px;
-      height: 9px;
-      flex: none;
-      margin-left: 1px;
-      color: #ff5a63;
-      opacity: .9;
-      transition: transform .18s ease;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-link:hover .ym-sl-uploader-arrow {
-      transform: translate(1px, -1px);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits-names {
-      font-size: 14px;
-      font-weight: 500;
-      letter-spacing: -.005em;
-      line-height: 1.35;
-      color: #fff;
-      overflow-wrap: anywhere;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credit-writers .ym-sl-credits-names {
-      font-size: 18px;
-      line-height: 1.3;
+    & .ym-sl-credits-names {
+      font-size: var(--names);
+      line-height: 1.4;
       letter-spacing: -.015em;
-    }
-    /* "Uploaded by <avatar> <username>" — only present on Spicy Lyrics API
-       results. The parent .ym-sl-credits is pointer-events:none, so the link
-       opts itself back in; without that the click never reaches it. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader {
-      display: flex;
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      margin: 0;
-      min-width: 0;
-      font-size: 14px;
-    }
-    /* Pill styling lives on the link itself (v8: v7's clip wrapper
-       caused the conic to fill the pill interior; reverting to the direct link). */
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-link {
-      pointer-events: auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      max-width: 100%;
-      min-width: 0;
-      padding: 2px 9px 2px 3px;
-      border: 1px solid rgba(255,255,255,.09);
-      border-radius: 999px;
-      background: rgba(255,255,255,.07);
-      color: #fff;
-      text-decoration: none;
-      position: relative;
-      isolation: isolate;
-      transition: background-color .18s ease, border-color .18s ease, color .18s ease;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-link:hover {
-      background: rgba(255,255,255,.13);
-      border-color: rgba(255,255,255,.16);
-      color: #fff;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-link.no-link {
-      pointer-events: none;
-      background: rgba(255,255,255,.05);
-      border-color: transparent;
-      cursor: default;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-avatar {
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      object-fit: cover;
-      flex: none;
-      background: rgba(255,255,255,.12);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-uploader-name {
-      font-weight: 500;
-      line-height: 1.2;
+      color: rgba(255, 255, 255, .68);
       overflow-wrap: anywhere;
     }
-    /* "Provided by <provider>" — shown for EVERY API source, because
-       developers.spicylyrics.org/md/attribution makes displaying the provider a
-       binding condition (ToS section 6), not a nicety. Plain text: the provider
-       carries no url of its own. */
-    /* Credits on the same side as the final line, when that line is a duet. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits.align-right {
-      text-align: right;
-      justify-content: flex-end;
-      margin-left: auto;
+  }
+
+  /* Made by, and Uploaded by: a picture with two rows of text beside it. */
+  & .ym-sl-credit-people {
+    grid-area: people;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--people-gap);
+  }
+  & .ym-sl-uploader {
+    --picture: 1;
+    --text: 2;
+    display: grid;
+    grid: 1fr 1fr / var(--avatar) minmax(0, max-content);
+    gap: 2px 10px;
+    width: max-content;
+    max-width: 100%;
+    min-height: var(--avatar);
+    &:not(:has(.ym-sl-uploader-avatar)) {
+      --text: 1;
+      grid-template-columns: minmax(0, max-content);
+      min-height: 0;
+      &::before, &::after { display: none; }
     }
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      gap: 6px;
-      margin: 0;
-      min-width: 0;
-      font-size: 14px;
-      color: rgba(255,255,255,.67);
-      /* Same add-ons face as the rail: the custom lyric font is for the lyrics
-         themselves, not attribution. */
-      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
-        "Segoe UI", Roboto, sans-serif;
+    /* The arrow that appears over the picture. */
+    &::after {
+      content: "";
+      grid-area: 1 / var(--picture) / span 2;
+      width: var(--avatar);
+      height: var(--avatar);
+      border-radius: 50%;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 17 17 7M9 7h8v8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat, rgba(6, 10, 14, .42);
+      opacity: 0;
+      transition: opacity .18s ease;
     }
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-name {
-      color: #fff;
-      font-weight: 500;
+    &:has(a[href] .ym-sl-uploader-avatar:hover)::after { opacity: 1; }
+    /* The Unison level. */
+    &[data-level]::before {
+      content: attr(data-level);
+      grid-area: 1 / var(--picture);
+      place-self: start center;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      width: 19px;
+      height: 19px;
+      margin-top: -8px;
+      border: 2px solid rgba(27, 15, 18, .9);
+      border-radius: 50%;
+      background: #f20c32;
+      font: 700 9px/1 "Satoshi", system-ui, sans-serif;
     }
-    .ym-sl-provider-icon {
-      display: block;
-      width: 17px;
-      height: 17px;
-      flex: none;
-      object-fit: contain;
-    }
-    /* The Aurora Community mark is a square tile; soften its corners wherever
-       the shared provider icon appears, not only inside the credits rail. */
-    .ym-sl-provider-icon[src*="provider-aurora"] {
-      border-radius: 5px;
-    }
-    /* Provider name as a link (LRCLIB) — keeps the same
-       weight and colour, underlines only on hover. */
-    #ym-sl-panel.SpicyRenderer a.ym-sl-provider-name {
-      text-decoration: none;
+  }
+  & .ym-sl-uploader-link {
+    display: contents;
+    color: #fff;
+    &[href] > * {
+      pointer-events: auto;
       cursor: pointer;
     }
-    #ym-sl-panel.SpicyRenderer a.ym-sl-provider-name:hover {
-      text-decoration: underline;
-    }
-    /* Machine-aligned sources (lrc.red) get a persistent red warning pill —
-       same family as the transient chip above the lyrics, but it stays. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-warn {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      width: fit-content;
-      padding: 5px 12px 5px 10px;
-      border-radius: 999px;
-      background: rgba(229, 72, 77, .14);
-      border: 1px solid rgba(229, 72, 77, .42);
-      color: rgba(255, 255, 255, .9);
-      font-size: 12px;
-      letter-spacing: .01em;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-warn-icon {
-      width: 14px;
-      height: 14px;
-      flex: 0 0 auto;
-      display: block;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-warn .ym-sl-provider-label {
-      color: rgba(255, 255, 255, .72);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-warn .ym-sl-provider-name {
-      color: #ffffff;
-    }
-    /* Pill + explanation as one block: the block owns the top margin, so the
-       pill sits tight above its note. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-block {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 7px;
-      margin-top: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-block .ym-sl-provider-warn {
-      margin-top: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-provider-note {
-      font-size: 11.5px;
-      line-height: 1.4;
-      color: rgba(255, 255, 255, .42);
-      max-width: 42ch;
-    }
-    /* Unison keeps the shared liner-note rail as a plain dim Better Lyrics red. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison {
-      position: relative;
-      overflow: hidden;
-      background: #8a1420;
-      border: 0;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-box {
-      position: relative;
-      z-index: 1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-brand {
-      position: absolute;
-      left: -36px;
-      top: 50%;
-      width: 190px;
-      height: 190px;
-      flex: none;
-      object-fit: contain;
-      transform: translateY(-50%);
-      opacity: .24;
-      filter: blur(20px) saturate(1.1);
-      -webkit-mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
-      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
-      pointer-events: none;
-      z-index: 0;
-      border-radius: 50%;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-brand {
-      left: auto;
-      right: -36px;
-    }
+  }
+  & .ym-sl-uploader-avatar {
+    grid-area: 1 / var(--picture) / span 2;
+    box-sizing: border-box;
+    width: var(--avatar);
+    height: var(--avatar);
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .12);
+    object-fit: cover;
+  }
+  & .ym-sl-uploader-name {
+    --weight: 600;
+    grid-area: 1 / var(--text);
+    align-self: end;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    line-height: 1.1;
+    transform: translateY(2px);
+  }
+  & .ym-sl-uploader-label {
+    grid-area: 2 / var(--text);
+    align-self: start;
+    white-space: nowrap;
+    color: rgba(255, 255, 255, .52);
+    transform: translateY(2px);
+  }
 
-    /* Spicy uses the same frosted rail and clipped watermark as Unison, but
-       takes the violet from its mark. Layout stays shared. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy {
-      position: relative;
-      overflow: hidden;
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .012) 58%),
-        rgba(46, 27, 72, .28);
-      border-color: rgba(157, 126, 209, .34);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10);
-      -webkit-backdrop-filter: blur(22px) saturate(1.25);
-      backdrop-filter: blur(22px) saturate(1.25);
+  & .ym-lr-button {
+    --weight: 700;
+    grid-area: button;
+    justify-self: end;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 22px;
+    background: #ffffff24;
+    color: #fff;
+    font-size: 14px;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: background .18s;
+    &:hover { background: #ffffff3d; }
+  }
+
+  /* Cards with people keep a line above the writers. */
+  & :is(.ym-sl-credits--spicy, .ym-sl-credits--aurora, .ym-sl-credits--unison) > .ym-sl-credit-writers {
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, .09);
+    & .ym-sl-credits-names { color: var(--quiet); }
+  }
+  & .align-right .ym-sl-uploader:has(.ym-sl-uploader-avatar) {
+    --picture: 2;
+    --text: 1;
+    grid-template-columns: minmax(0, max-content) var(--avatar);
+  }
+
+  @container ym-sl-credits (max-width: 600px) {
+    & .ym-sl-credits {
+      --avatar: 40px;
+      --label: 10px;
+      --people-gap: 6px 12px;
+      column-gap: 14px;
+      margin: 32px 0 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
     }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-box {
-      position: relative;
-      z-index: 1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-brand {
-      position: absolute;
-      left: -36px;
-      top: 50%;
-      width: 190px;
-      height: 190px;
-      flex: none;
-      object-fit: contain;
-      transform: translateY(-50%);
-      opacity: .24;
-      filter: blur(20px) saturate(1.1);
-      -webkit-mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
-      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
-      pointer-events: none;
-      z-index: 0;
-      border-radius: 50%;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-brand {
-      left: auto;
-      right: -36px;
-    }
-    /* The supplied Spicy banner is the card surface, cropped to fit. No blur
-       and no border tint; Aurora keeps its own ring and is excluded. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy:not(.ym-sl-credits--aurora) {
-      border: 0;
-      background:
-        linear-gradient(180deg, rgba(24, 18, 40, .34), rgba(24, 18, 40, .46)),
-        var(--ym-sl-spicy-banner-image, none) center / cover no-repeat;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-    /* Apple Music has no contributor rows. The provider mark is the whole
-       headline, so it gets a large rounded square at the far left and the
-       writers become the quiet bottom footnote. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple {
-      position: relative;
-      overflow: hidden;
-      color: #fff;
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .035) 58%),
-        rgba(20, 22, 26, .28);
-      border-color: rgba(255, 255, 255, .28);
-      /* No outer shadow: the lyrics player clips at its side gutter, which
-         turned both the white halo and the dark drop shadow into a straight
-         cutoff. Keep only the inset top highlight on the rounded border. */
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
-      -webkit-backdrop-filter: blur(22px) saturate(1.1);
-      backdrop-filter: blur(22px) saturate(1.1);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-box {
-      position: relative;
-      z-index: 1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-brand {
-      position: absolute;
-      left: -38px;
-      top: 50%;
-      width: 220px;
-      height: 220px;
-      flex: none;
-      object-fit: contain;
-      transform: translateY(-50%);
-      opacity: .13;
-      filter: blur(22px) saturate(1) brightness(1.15);
-      -webkit-mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
-      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
-      pointer-events: none;
-      z-index: 0;
-      border-radius: 26%;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-provider {
-      order: 1;
-      align-self: flex-start;
-      margin-right: auto;
-      text-align: left;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-writers {
-      order: 2;
-      flex: 1 0 100%;
-      gap: 3px;
-      padding: 0;
-      border: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider {
-      flex-wrap: nowrap;
-      gap: 6px;
-      align-items: center;
-      font-size: 17px;
-      white-space: nowrap;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-icon {
-      order: 1;
+    & .ym-sl-credit-provider { gap: 3px; }
+    & :is(.ym-sl-credits-label, .ym-sl-provider-label, .ym-sl-uploader-label) { line-height: 1.2; }
+    & .ym-sl-provider { flex-wrap: wrap; gap: 4px; }
+    & .ym-sl-provider-icon { width: 15px; height: 15px; }
+    & .ym-sl-provider-name { font-size: 14px; }
+    & .ym-sl-provider-date { font-size: 9.5px; line-height: 1.2; }
+    & :is(.ym-sl-credit-artist, .ym-sl-credit-writers) { margin-top: 8px; }
+    & .ym-sl-uploader { gap: 1px 8px; }
+    & .ym-sl-uploader-name { max-width: 150px; font-size: 14px; }
+    & :is(.ym-sl-uploader-name, .ym-sl-uploader-label) { transform: translateY(1px); }
+    & .ym-sl-uploader-label { color: rgba(255, 255, 255, .58); }
+    & .ym-sl-uploader[data-level]::before { width: 16px; height: 16px; margin-top: -6px; font-size: 8px; }
+  }
+
+  /* Spicy Lyrics: its own banner picture. */
+  & .ym-sl-credits--spicy {
+    border: 0;
+    background: linear-gradient(180deg, rgba(24, 18, 40, .34), rgba(24, 18, 40, .46)), var(--ym-sl-spicy-banner-image, none) center / cover no-repeat;
+    backdrop-filter: none;
+  }
+
+  /* Apple Music: a large mark in front, and a soft copy of it behind. */
+  & .ym-sl-credits--apple {
+    --names: 12.5px;
+    border-color: rgba(255, 255, 255, .28);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .035) 58%), rgba(20, 22, 26, .28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+    backdrop-filter: blur(22px) saturate(1.1);
+    & .ym-sl-provider-label { font-size: 13px; }
+    & .ym-sl-provider-name { font-size: 20px; }
+    & .ym-sl-provider .ym-sl-provider-icon {
+      order: -1;
       width: 72px;
       height: 72px;
       margin-right: 10px;
       border-radius: 18px;
-      flex: none;
       box-shadow: 0 8px 22px rgba(0, 0, 0, .14);
     }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-label {
-      order: 2;
-      font-size: 13px;
-      color: rgba(255, 255, 255, .62);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-name {
-      order: 3;
-      font-size: 20px;
-      font-weight: 600;
-      color: #fff;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-label,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-label {
-      font-size: 10px;
-      color: rgba(255, 255, 255, .48);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-names,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-names {
-      font-size: 12.5px;
-      line-height: 1.4;
-      color: rgba(255, 255, 255, .68);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers a {
-      color: inherit;
-    }
-    /* Artist is metadata, so it sits under the provider as a quiet footnote. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-artist {
-      order: 2;
-      flex: 1 0 100%;
-      gap: 3px;
-      padding: 0 0 8px;
-      border: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple.align-right {
-      text-align: left;
-      justify-content: flex-start;
-      margin-left: 0;
-    }
-    /* LRCLIB has no contributor rows and only its provider name; keep the
-       layout quiet with no card fill and no mark in the lyrics footer. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--lrclib {
-      border: 0;
-      padding: 14px 20px 13px;
-      background: transparent;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-icon {
-      display: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-name {
-      font-size: 17px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-label {
-      font-size: 12px;
-    }
-    /* Better Lyrics hierarchy for Unison: the source and uploader are the
-       headline row; the songwriters become the quiet footnote underneath. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-people {
-      order: 1;
-      align-self: flex-start;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-provider {
+    & > .ym-sl-credit-brand {
       position: absolute;
-      top: 18px;
-      right: 22px;
-      left: auto;
-      z-index: 2;
-      text-align: left;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison > .ym-sl-credit-writers {
-      order: 3;
-      flex: 1 0 100%;
-      gap: 3px;
-      padding: 0;
-      border: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right > .ym-sl-credit-provider {
-      left: 22px;
-      right: auto;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right > .ym-sl-credit-people {
-      order: 2;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider {
-      font-size: 17px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider-label,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-label {
-      font-size: 12.5px;
-      color: rgba(255, 255, 255, .62);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider-name {
-      font-size: 17px;
-      font-weight: 600;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-provider .ym-sl-provider-icon {
-      width: 20px;
-      height: 20px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader {
-      position: relative;
-      display: grid;
-      grid-template-columns: 64px minmax(0, max-content);
-      grid-template-rows: 1fr 1fr;
-      column-gap: 10px;
-      row-gap: 2px;
-      align-items: center;
-      width: max-content;
-      max-width: 100%;
-      min-height: 64px;
-      font-size: 17px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link {
-      display: contents;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-name {
-      grid-column: 2;
-      grid-row: 1;
-      align-self: end;
-      max-width: 180px;
-      margin: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 18px;
-      font-weight: 600;
-      line-height: 1.1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-avatar {
-      grid-column: 1;
-      grid-row: 1 / span 2;
-      box-sizing: border-box;
-      width: 64px;
-      height: 64px;
-      border: 1px solid rgba(255, 255, 255, .16);
-      transition: filter .18s ease;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-label {
-      grid-column: 2;
-      grid-row: 2;
-      align-self: start;
-      position: static;
-      margin: 0;
-      font-size: 12.5px;
-      color: rgba(255, 255, 255, .52);
-      white-space: nowrap;
-      pointer-events: none;
-    }
-    /* The two text rows sit a hair above the 64px avatar's centre because the
-       name is end-aligned and the label is start-aligned. Nudge the pair as a
-       unit so the block reads centred without moving the badge or date. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-name,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-label {
-      transform: translateY(2px);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
-      content: attr(data-level);
-      position: absolute;
-      left: 22px;
-      top: -8px;
-      bottom: auto;
-      width: 19px;
-      height: 19px;
-      box-sizing: border-box;
-      display: grid;
-      place-items: center;
-      border: 2px solid rgba(27, 15, 18, .9);
-      border-radius: 50%;
-      background: #f20c32;
-      color: #fff;
-      font: 700 9px/1 "Satoshi", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      pointer-events: none;
-      z-index: 3;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-provider-date {
-      margin: 0;
-      font-size: 10.5px;
-      line-height: 1.2;
-      letter-spacing: .01em;
-      color: rgba(255, 255, 255, .38);
-      white-space: nowrap;
-      text-align: left;
-      pointer-events: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-credit-provider {
+      z-index: -1;
       top: 50%;
+      left: -38px;
+      width: 220px;
+      height: 220px;
       transform: translateY(-50%);
+      border-radius: 26%;
+      opacity: .13;
+      filter: blur(22px) brightness(1.15);
+      mask-image: radial-gradient(ellipse at center, #000 42%, transparent 72%);
     }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-provider-date {
-      position: absolute;
-      right: 22px;
-      bottom: 16px;
-      z-index: 2;
-      text-align: right;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers.align-right > .ym-sl-provider-date {
-      left: 22px;
-      right: auto;
-      text-align: left;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 50%;
-      width: 64px;
-      height: 64px;
-      border-radius: 50%;
-      background:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 17 17 7M9 7h8v8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat,
-        rgba(6, 10, 14, .42);
-      opacity: 0;
-      transform: translateY(-50%);
-      transition: opacity .18s ease;
-      pointer-events: none;
-      z-index: 2;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader::after {
-      left: auto;
-      right: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
-      left: auto;
-      right: 22px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader:has(.ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover)::after {
-      opacity: 1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover {
-      filter: brightness(.72);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-arrow {
-      display: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-name {
-      cursor: pointer;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader {
-      grid-template-columns: minmax(0, max-content) 64px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader-avatar {
-      grid-column: 2;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader-name,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people .ym-sl-uploader-label {
-      grid-column: 1;
-    }
-    /* No portrait: collapse the avatar column and drop the level badge and
-       hover overlay that would otherwise float over empty space. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar {
-      grid-template-columns: minmax(0, max-content);
-      min-height: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar .ym-sl-uploader-name,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar .ym-sl-uploader-label {
-      grid-column: 1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar[data-level]::before,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar::after {
-      display: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.align-right .ym-sl-credit-people {
-      text-align: left;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-writers .ym-sl-credits-label {
-      font-size: 10px;
-      color: rgba(255, 255, 255, .48);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison .ym-sl-credit-writers .ym-sl-credits-names {
-      font-size: 12.5px;
-      line-height: 1.4;
-      color: rgba(255, 255, 255, .62);
-    }
-    /* Spicy mirrors the Unison hierarchy: provider and people on top, writers
-       as the quiet bottom footnote. Keep these layout rules in step with the
-       Unison block above. */
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-people {
-      order: 1;
-      align-self: flex-start;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-provider {
-      position: absolute;
-      top: 18px;
-      right: 22px;
-      left: auto;
-      z-index: 2;
-      text-align: left;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy > .ym-sl-credit-writers {
-      order: 3;
-      flex: 1 0 100%;
-      gap: 3px;
-      padding: 0;
-      border: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-provider {
-      left: 22px;
-      right: auto;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right > .ym-sl-credit-people {
-      order: 2;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider {
-      font-size: 17px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-label,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
-      font-size: 12.5px;
-      color: rgba(255, 255, 255, .62);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-name {
-      font-size: 17px;
-      font-weight: 600;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-provider .ym-sl-provider-icon {
-      width: 20px;
-      height: 20px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader {
-      position: relative;
-      display: grid;
-      grid-template-columns: 64px minmax(0, max-content);
-      grid-template-rows: 1fr 1fr;
-      column-gap: 10px;
-      row-gap: 2px;
-      align-items: center;
-      width: max-content;
-      max-width: 100%;
-      min-height: 64px;
-      font-size: 17px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link {
-      display: contents;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name {
-      grid-column: 2;
-      grid-row: 1;
-      align-self: end;
-      max-width: 180px;
-      margin: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 18px;
-      font-weight: 600;
-      line-height: 1.1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-avatar {
-      grid-column: 1;
-      grid-row: 1 / span 2;
-      box-sizing: border-box;
-      width: 64px;
-      height: 64px;
-      border: 1px solid rgba(255, 255, 255, .16);
-      transition: filter .18s ease;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
-      grid-column: 2;
-      grid-row: 2;
-      align-self: start;
-      position: static;
-      margin: 0;
-      font-size: 12.5px;
-      color: rgba(255, 255, 255, .52);
-      white-space: nowrap;
-      pointer-events: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-name,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-label {
-      transform: translateY(2px);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 50%;
-      width: 64px;
-      height: 64px;
-      border-radius: 50%;
-      background:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 17 17 7M9 7h8v8' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px 18px no-repeat,
-        rgba(6, 10, 14, .42);
-      opacity: 0;
-      transform: translateY(-50%);
-      transition: opacity .18s ease;
-      pointer-events: none;
-      z-index: 2;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader::after {
-      left: auto;
-      right: 0;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader:has(.ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover)::after {
-      opacity: 1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar:hover {
-      filter: brightness(.72);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-arrow {
-      display: none;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-avatar,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-people .ym-sl-uploader-link:not(.no-link) .ym-sl-uploader-name {
-      cursor: pointer;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader {
-      grid-template-columns: minmax(0, max-content) 64px;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-avatar {
-      grid-column: 2;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-name,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people .ym-sl-uploader-label {
-      grid-column: 1;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy.align-right .ym-sl-credit-people {
-      text-align: left;
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-writers .ym-sl-credits-label {
-      font-size: 10px;
-      color: rgba(255, 255, 255, .48);
-    }
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--spicy .ym-sl-credit-writers .ym-sl-credits-names {
-      font-size: 12.5px;
-      line-height: 1.4;
-      color: rgba(255, 255, 255, .62);
-    }
-    /* Compact credit rail. The wide rail is built around a
-       roomy pane: 64px people avatars, a 72px Apple mark, and a provider pinned
-       to the right. On a small monitor the lyric pane is narrower than those
-       pieces, so the credits collide and the card wraps mid-credit. The query
-       measures the panel instead of the viewport, because YTM's side panel can
-       be narrow even on a wide screen. Every provider keeps its own
-       skin; only geometry, type scale and wrapping change. The hierarchy stays
-       the one in the reference: people left, provider right, writers as the
-       quiet bottom note. */
-    @container ym-sl-credit-rail (max-width: 600px) {
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits {
-        gap: 8px 14px;
-        padding: 12px 14px;
-        margin: 32px 0 16px;
-        border-radius: 12px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credit-box { gap: 3px; }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credit-writers {
-        order: 3;
-        flex: 1 0 100%;
-        padding: 8px 0 0;
-        border-bottom: 0;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credit-provider {
-        order: 2;
-        align-self: flex-start;
-        margin-left: auto;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credit-people {
-        order: 1;
-        align-self: flex-start;
-        gap: 6px 12px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits-label,
-      #ym-sl-panel.SpicyRenderer .ym-sl-provider-label,
-      #ym-sl-panel.SpicyRenderer .ym-sl-uploader-label {
-        font-size: 10px;
-        line-height: 1.2;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits-names {
-        font-size: 12.5px;
-        line-height: 1.3;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credit-writers .ym-sl-credits-names {
-        font-size: 14px;
-        line-height: 1.3;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-provider {
-        gap: 4px;
-        font-size: 12px;
-        flex-wrap: wrap;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-provider-icon {
-        width: 14px;
-        height: 14px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-provider-name { font-size: 13px; }
-      #ym-sl-panel.SpicyRenderer .ym-sl-provider-date {
-        font-size: 9.5px;
-        line-height: 1.2;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-uploader {
-        gap: 4px;
-        font-size: 12px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-uploader-link {
-        gap: 4px;
-        padding: 1px 7px 1px 2px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-uploader-avatar {
-        width: 16px;
-        height: 16px;
-      }
-      /* Unison, Spicy and Aurora share the portrait people block. Shrink the
-         avatar grid as one unit so the level badge, arrow overlay and the two
-         text rows stay aligned to the same 40px circle. */
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-provider {
-        position: static;
-        top: auto;
-        right: auto;
-        left: auto;
-        order: 2;
-        margin-right: 0;
-        margin-left: auto;
-        align-self: flex-start;
-        text-align: left;
-        transform: none;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-provider {
-        position: static;
-        top: auto;
-        right: auto;
-        left: auto;
-        order: 2;
-        margin-right: 0;
-        margin-left: auto;
-        align-self: flex-start;
-        text-align: left;
-        transform: none;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-credit-provider {
-        position: static;
-        top: auto;
-        transform: none;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-people {
-        order: 1;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider {
-        gap: 4px;
-        font-size: 13px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider-label,
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-label {
-        font-size: 10px;
-        color: rgba(255, 255, 255, .58);
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider-name {
-        font-size: 14px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-provider .ym-sl-provider-icon {
-        width: 15px;
-        height: 15px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader {
-        grid-template-columns: 40px minmax(0, max-content);
-        column-gap: 8px;
-        row-gap: 1px;
-        min-height: 40px;
-        font-size: 13px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-people .ym-sl-uploader {
-        grid-template-columns: minmax(0, max-content) 40px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar,
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader.ym-sl-uploader--no-avatar {
-        grid-template-columns: minmax(0, max-content);
-        min-height: 0;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-avatar {
-        width: 40px;
-        height: 40px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-name {
-        max-width: 150px;
-        font-size: 14px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-label {
-        font-size: 10px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-name,
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader-label {
-        transform: translateY(1px);
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader::after {
-        width: 40px;
-        height: 40px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
-        left: 14px;
-        top: -6px;
-        width: 16px;
-        height: 16px;
-        font-size: 8px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-people .ym-sl-uploader[data-level]::before {
-        left: auto;
-        right: 14px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-provider-date {
-        font-size: 9.5px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).ym-sl-credits--no-writers > .ym-sl-provider-date {
-        right: 14px;
-        bottom: 10px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).ym-sl-credits--no-writers.align-right > .ym-sl-provider-date {
-        left: 14px;
-        right: auto;
-      }
-      /* A source with no writers puts the submitted date straight into the
-         rail. Keep it after the provider instead of letting flex order 0 pull
-         it above the credit it belongs to. */
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits > .ym-sl-provider-date {
-        order: 3;
-        flex: 1 0 100%;
-        margin-top: 2px;
-      }
-      /* Apple and LRCLIB have no people block. Keep the provider as the lead
-         line, but replace the oversized 72px mark with a compact one and let
-         the writers close the card underneath. */
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-provider {
-        order: 1;
-        margin-right: auto;
-        margin-left: 0;
-        align-self: flex-start;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-writers {
-        order: 3;
-        flex: 1 0 100%;
-        padding: 8px 0 0;
-        border: 0;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple > .ym-sl-credit-artist {
-        order: 3;
-        flex: 1 0 100%;
-        padding: 8px 0 0;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider {
-        gap: 3px;
-        font-size: 13px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-icon {
-        width: 44px;
-        height: 44px;
-        margin-right: 7px;
-        border-radius: 11px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-label {
-        font-size: 10px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-provider .ym-sl-provider-name {
-        font-size: 15px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-label,
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-label {
-        font-size: 9.5px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-writers .ym-sl-credits-names,
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-artist .ym-sl-credits-names {
-        font-size: 12px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--lrclib {
-        padding: 10px 12px;
-        border: 0;
-        background: transparent;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-name {
-        font-size: 13px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--lrclib .ym-sl-credit-provider .ym-sl-provider-label {
-        font-size: 10px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) .ym-sl-credit-brand {
-        width: 150px;
-        height: 150px;
-        left: -28px;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right .ym-sl-credit-brand {
-        left: auto;
-        right: -28px;
-      }
-      #ym-sl-panel.SpicyRenderer .ym-sl-credits--apple .ym-sl-credit-brand {
-        width: 150px;
-        height: 150px;
-        left: -28px;
-      }
-      /* Legacy compact grid. The final stacked rail below owns the order:
-         people, then provider, then writers. */
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-          "people provider"
-          "writers writers";
-        align-items: end;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-people {
-        grid-area: people;
-        align-self: start;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-writers {
-        grid-area: writers;
-        align-self: end;
-        padding: 0;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-provider {
-        grid-area: provider;
-        position: static;
-        top: auto;
-        right: auto;
-        left: auto;
-        align-self: start;
-        justify-self: end;
-        margin: 0;
-        transform: none;
-      }
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-artist {
-        grid-column: 1 / -1;
-      }
-      /* A source with no writers has no writers row, so the submitted date
-         takes the free cell under the provider and stays next to the credit
-         it belongs to. */
-      #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-provider-date {
-        grid-column: 2;
-        grid-row: 2;
-        position: static;
-        right: auto;
-        bottom: auto;
-        justify-self: end;
-        align-self: start;
-        text-align: right;
-      }
-    }
-    /* Final provider attribution: the people sit at the top left, the provider
-       at the top right of the same row, and the songwriters close the card on a
-       full-width bottom row. The provider skins above keep their surfaces and
-       type; this block owns the order at every width. */
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas:
-        "people provider"
-        "writers writers";
-      align-items: start;
-    }
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right {
-      justify-content: flex-start;
-      margin-left: 0;
-      text-align: left;
-    }
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-people,
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-people {
-      grid-area: people;
-      align-self: start;
-      min-width: 0;
-    }
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-provider,
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison).align-right > .ym-sl-credit-provider,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-credit-provider {
-      grid-area: provider;
-      position: static;
-      top: auto;
-      right: auto;
-      left: auto;
-      align-self: start;
-      justify-self: end;
-      margin: 0;
-      text-align: left;
-      transform: none;
-    }
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-credit-writers {
-      grid-area: writers;
-      width: 100%;
-      padding: 12px 0 0;
-      border-top: 1px solid rgba(255,255,255,.09);
-      border-bottom: 0;
-    }
-    #ym-sl-panel.SpicyRenderer :is(.ym-sl-credits--spicy, .ym-sl-credits--unison) > .ym-sl-provider-date,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers > .ym-sl-provider-date,
-    #ym-sl-panel.SpicyRenderer .ym-sl-credits--unison.ym-sl-credits--no-writers.align-right > .ym-sl-provider-date {
-      grid-column: 2;
-      grid-row: 2;
-      position: static;
-      right: auto;
-      bottom: auto;
-      justify-self: end;
-      align-self: start;
-      margin: 2px 0 0;
-      text-align: right;
-    }
-    .ym-sl-credits > .ym-lr-button {
-  order: 4;
-  margin-left: auto;
-  grid-column: 1 / -1;
-  justify-self: end;
-}
-.ym-sl-credits--apple > .ym-lr-button {
-  order: 1;
-}
-
-/* Better Lyrics owns the lyric font, including when a custom face is selected.
-   Keep the entire footer on the UI face regardless of the provider. */
-#ym-sl-panel.BraccatoRenderer .blyrics-container > .ym-sl-credits.blyrics-credits {
-  --blyrics-font-family: "Satoshi", system-ui, sans-serif;
-  &, & * {
-    font-family: var(--blyrics-font-family) !important;
   }
-}
 
-/* Shared community banners for the host and Spicy iframe. */
-:is(#ym-sl-panel, #SpicyLyricsPage).SpicyRenderer .ym-sl-credits:is(.ym-sl-credits--aurora, .ym-sl-credits--unison) {
-  --angle: 109deg;
-  --avatar: 49px;
-  --mark: min(310px, 44cqi);
-  isolation: isolate;
-  border: 0;
-  border-radius: 17px;
-  box-shadow: none;
-  &, & * {
-    font-family: "Satoshi", system-ui, sans-serif !important;
+  /* LRCLIB: plain text, no card. */
+  & .ym-sl-credits--lrclib {
+    padding: 14px 20px 13px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    & .ym-sl-provider-label { font-size: 12px; }
   }
-  --colors: #301324 5%, #77153f 53%, #d91b56;
-  background: linear-gradient(var(--angle), var(--colors));
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  padding: 23px 25px;
-  gap: 0 18px;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "people provider" "writers writers";
 
-  &.ym-sl-credits--aurora::before {
+  @container ym-sl-credits (max-width: 600px) {
+    & :is(.ym-sl-credits--apple, .ym-sl-credits--lrclib) {
+      --note: 9.5px;
+      --names: 12px;
+      & .ym-sl-provider { gap: 3px; }
+      & .ym-sl-provider-label { font-size: 10px; }
+      & .ym-sl-credit-writers { margin-top: 16px; }
+    }
+    & .ym-sl-credits--apple {
+      & .ym-sl-provider-name { font-size: 15px; }
+      & .ym-sl-provider .ym-sl-provider-icon { width: 44px; height: 44px; margin-right: 7px; border-radius: 11px; }
+      & > .ym-sl-credit-brand { left: -28px; width: 150px; height: 150px; }
+    }
+    & .ym-sl-credits--lrclib {
+      padding: 10px 12px;
+      & .ym-sl-provider-name { font-size: 13px; }
+    }
+  }
+
+  /* Aurora Community and Unison: the coloured community banner. */
+  & :is(.ym-sl-credits--aurora, .ym-sl-credits--unison) {
+    --angle: 109deg;
+    --colors: #301324 5%, #77153f 53%, #d91b56;
+    --avatar: 49px;
+    --label: 13px;
+    --note: 13px;
+    --names: 14px;
+    --quiet: #e1bfc9;
+    --people-gap: 12px 30px;
+    column-gap: 18px;
+    padding: 23px 25px;
+    border: 0;
+    border-radius: 17px;
+    background: linear-gradient(var(--angle), var(--colors));
+    box-shadow: none;
+    backdrop-filter: none;
+
+    & .ym-sl-provider-label { display: none; }
+    & .ym-sl-provider-name { --weight: 800; font-size: 16px; letter-spacing: -.025em; }
+    & .ym-sl-provider-date { font-size: 12px; color: #efcfd8; }
+    & .ym-sl-credit-provider { gap: 4px; }
+    &:has(> .ym-sl-credit-people) > .ym-sl-credit-provider { align-items: flex-end; }
+    & .ym-sl-uploader { column-gap: 12px; }
+    & .ym-sl-uploader-name { --weight: 800; font-size: 19px; letter-spacing: -.025em; }
+    & :is(.ym-sl-uploader-label, .ym-sl-credits-label) { --weight: 600; color: var(--quiet); }
+    & > .ym-sl-credit-writers {
+      gap: 2px;
+      width: 64%;
+      margin-top: 18px;
+      border-color: #ffffff24;
+      & .ym-sl-credits-names { --weight: 700; color: #fff; }
+    }
+    &.align-right {
+      --angle: 251deg;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "provider people" "artist artist" "writers writers" "button button";
+      &:has(> .ym-sl-credit-people) > .ym-sl-credit-provider { align-items: flex-start; }
+      & > .ym-sl-credit-people { flex-direction: row-reverse; text-align: right; }
+      & > .ym-sl-credit-writers { justify-self: end; text-align: right; }
+    }
+  }
+  & .ym-sl-credits--unison {
+    --colors: #301414 5%, #571616 55%, #901b1b;
+    & .ym-sl-provider { gap: 7px; }
+    & .ym-sl-provider-icon { width: 1.35em; height: 1.35em; }
+  }
+  & .ym-sl-credits--aurora::before {
     content: "";
     position: absolute;
+    z-index: -1;
     top: 50%;
     right: 0;
-    width: var(--mark);
+    width: min(310px, 44cqi);
     aspect-ratio: 1;
     transform: translate(12%, -50%) rotate(12deg);
     opacity: .22;
-    pointer-events: none;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3Cpath id='star' d='M50 2 C55.5 34.5 65.5 44.5 98 50 C65.5 55.5 55.5 65.5 50 98 C44.5 65.5 34.5 55.5 2 50 C34.5 44.5 44.5 34.5 50 2 Z'/%3E%3C/defs%3E%3Cg fill='%23ff9eae'%3E%3Cuse href='%23star' transform='translate(23 22) rotate(8) scale(0.18) translate(-50 -50)'/%3E%3Cuse href='%23star' transform='translate(78 78) rotate(8) scale(0.18) translate(-50 -50)'/%3E%3C/g%3E%3Cg transform='translate(0 -0.6) rotate(8 50 50)'%3E%3Cpath fill='%23ff9eae' fill-rule='evenodd' d='M33 30.5a17 17 0 0 1 34 0v12a17 17 0 0 1-34 0zM41 23.5h18a2 2 0 0 1 0 4H41a2 2 0 0 1 0-4zM41 32.5h18a2 2 0 0 1 0 4H41a2 2 0 0 1 0-4zM41 41.5h18a2 2 0 0 1 0 4H41a2 2 0 0 1 0-4z'/%3E%3Cpath d='M25.5 38v6.5a24.5 24.5 0 0 0 49 0V38' fill='none' stroke='%23ff9eae' stroke-width='6' stroke-linecap='round'/%3E%3Crect x='47' y='66' width='6' height='17' rx='1' fill='%23ff9eae'/%3E%3Crect x='37' y='80' width='26' height='6.5' rx='3.25' fill='%23ff9eae'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
   }
-  &.ym-sl-credits--unison {
-    --colors: #301414 5%, #571616 55%, #901b1b;
-    & .ym-sl-provider { gap: 7px; }
-    & .ym-sl-provider-icon {
-      width: 1.35em;
-      height: 1.35em;
-      flex: none;
-    }
-  }
-  &.align-right {
-    --angle: 251deg;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "provider people" "writers writers";
-    text-align: right;
-  }
-  &.ym-sl-credits--aurora.align-right::before {
-    left: 0;
+  & .ym-sl-credits--aurora.align-right::before {
     right: auto;
+    left: 0;
     transform: translate(-12%, -50%) scaleX(-1) rotate(12deg);
   }
-  & > .ym-sl-credit-provider {
-    align-items: flex-end;
-    gap: 4px;
-  }
-  &.align-right > .ym-sl-credit-provider {
-    justify-self: start;
-    align-items: flex-start;
-  }
-  & .ym-sl-provider-label { display: none; }
-  & .ym-sl-credit-provider .ym-sl-provider-name {
-    font-size: 16px !important;
-    font-weight: 800 !important;
-    letter-spacing: -.025em !important;
-    color: white;
-  }
-  & .ym-sl-credit-provider .ym-sl-provider-date {
-    position: static;
-    font-size: 12px !important;
-    color: #efcfd8;
-  }
-  & > .ym-sl-credit-people {
-    gap: 12px 30px;
-    text-align: left;
-  }
-  &.align-right > .ym-sl-credit-people {
-    flex-direction: row-reverse;
-    text-align: right;
-  }
-  & .ym-sl-credit-people .ym-sl-uploader {
-    grid-template-columns: var(--avatar) minmax(0, max-content);
-    column-gap: 12px;
-    min-height: var(--avatar);
-  }
-  &.align-right .ym-sl-credit-people .ym-sl-uploader {
-    grid-template-columns: minmax(0, max-content) var(--avatar);
-  }
-  & .ym-sl-credit-people .ym-sl-uploader-avatar,
-  & .ym-sl-credit-people .ym-sl-uploader::after {
-    width: var(--avatar);
-    height: var(--avatar);
-  }
-  & .ym-sl-credit-people .ym-sl-uploader-name {
-    font-size: 19px !important;
-    font-weight: 800 !important;
-    letter-spacing: -.025em !important;
-  }
-  & .ym-sl-credit-people .ym-sl-uploader-label,
-  & .ym-sl-credit-writers .ym-sl-credits-label {
-    font-size: 13px !important;
-    font-weight: 600 !important;
-    color: #e1bfc9;
-  }
-  & .ym-sl-credit-people .ym-sl-uploader:not(:has(.ym-sl-uploader-avatar)) {
-    grid-template-columns: minmax(0, max-content);
-    &::after { display: none; }
-    & > .ym-sl-uploader-label, & .ym-sl-uploader-name { grid-column: 1; }
-  }
-  & > .ym-sl-credit-writers {
-    margin: 18px 0 0;
-    width: 64%;
-    gap: 2px;
-    border-color: #ffffff24;
-  }
-  &.align-right > .ym-sl-credit-writers {
-    justify-self: end;
-    align-items: flex-end;
-    text-align: right;
-  }
-  & .ym-sl-credit-writers .ym-sl-credits-names {
-    font-size: 14px !important;
-    font-weight: 700 !important;
-    color: white;
-  }
-  @container ym-sl-credit-rail (max-width: 600px) {
-    --avatar: 38px;
-    padding: 16px;
-    border-radius: 13px;
-    gap: 0 10px;
-    & > .ym-sl-credit-people { gap: 10px 16px; }
-    & .ym-sl-credit-people .ym-sl-uploader { column-gap: 8px; }
-    & .ym-sl-credit-people .ym-sl-uploader-name { font-size: 15px !important; }
-    & .ym-sl-credit-provider .ym-sl-provider-name { font-size: 14px !important; }
-    & .ym-sl-credit-people .ym-sl-uploader-label,
-    & .ym-sl-credit-writers .ym-sl-credits-label { font-size: 11px !important; }
-    & > .ym-sl-credit-writers { width: 85%; margin-top: 12px; padding-top: 10px; }
-  }
-  @container ym-sl-credit-rail (max-width: 400px) {
-    &, &.align-right {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "provider" "people" "writers";
+
+  @container ym-sl-credits (max-width: 600px) {
+    & :is(.ym-sl-credits--aurora, .ym-sl-credits--unison) {
+      --avatar: 38px;
+      --label: 11px;
+      --note: 11px;
+      --people-gap: 10px 16px;
+      column-gap: 10px;
+      padding: 16px;
+      border-radius: 13px;
+      & .ym-sl-provider-name { font-size: 14px; }
+      & .ym-sl-uploader { column-gap: 8px; }
+      & .ym-sl-uploader-name { font-size: 15px; }
+      & > .ym-sl-credit-writers { width: 85%; margin-top: 12px; padding-top: 10px; }
     }
-    & > .ym-sl-credit-provider { margin-bottom: 12px; }
-    & > .ym-sl-credit-writers { width: 100%; }
+  }
+  @container ym-sl-credits (max-width: 400px) {
+    & :is(.ym-sl-credits--aurora, .ym-sl-credits--unison):has(> .ym-sl-credit-people) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "provider" "people" "artist" "writers" "button";
+      & > .ym-sl-credit-provider { margin-bottom: 12px; }
+      & > .ym-sl-credit-writers { width: 100%; }
+    }
   }
 }
 
@@ -26164,122 +25209,18 @@
     showWordSyncQualityNotice();
   }
 
-  // Three segments hard against each other: songwriters, provider, and the two
-  // people. The rail's radius rounds the outer edges, and hairline dividers do
-  // the separating, so there is no gap to read as a fourth empty cell.
-  function buildCreditsFooter(names, alignRight) {
-    const footer = h("div", { class: "ym-sl-credits" });
-    const baseAlignRight = !!alignRight;
-    const hasWriters = !!(names && names.length);
-    // The two community banners keep the date with the provider.
-    if (currentProvider === "Unison") {
-      footer.classList.add("ym-sl-credits--unison");
-      if (!hasWriters) footer.classList.add("ym-sl-credits--no-writers");
-    } else if (currentProvider === "Spicy Lyrics") {
-      footer.classList.add("ym-sl-credits--spicy");
-      if (SCRIPT_URL) {
-        try {
-          footer.style.setProperty(
-            "--ym-sl-spicy-banner-image",
-            `url("${new URL("spicy-lyrics-banner.png", SCRIPT_URL).href}")`
-          );
-        } catch (e) {}
-      }
-    } else if (currentProvider === "Aurora Community") {
-      footer.classList.add("ym-sl-credits--spicy", "ym-sl-credits--aurora");
-    } else if (currentProvider === "Apple Music") {
-      // Apple has no contributor rows, so the provider mark becomes the lead
-      // element and the writers become the footnote.
-      footer.classList.add("ym-sl-credits--apple");
-      const brand = buildProviderIcon("Apple Music");
-      if (brand) {
-        brand.classList.add("ym-sl-credit-brand");
-        footer.appendChild(brand);
-      }
-    } else if (currentProvider === "LRCLIB") {
-      // LRCLIB has no contributor rows either: borrow Apple's icon-led layout,
-      // then replace its frosted skin with the flat deep-blue one below.
-      footer.classList.add("ym-sl-credits--apple", "ym-sl-credits--lrclib");
-    }
-    // A track that ends on a duet line leaves the reader on the right-hand side.
-    // Mirror the credits so the next thing they look at is already in view,
-    // instead of a full-width block they have to travel back left for.
-    if (baseAlignRight) footer.classList.add("align-right");
-    // Lyricsfile metadata names the performing artist, not the writers. It gets
-    // its own label so it can never be mistaken for a songwriting credit.
-    const lyricsfileArtist = typeof currentLyricsfileArtist === "string"
-      ? currentLyricsfileArtist.trim()
-      : "";
-    if (lyricsfileArtist) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-artist" });
-      box.appendChild(h("div", { class: "ym-sl-credits-label", text: "Artist" }));
-      const namesEl = h("div", { class: "ym-sl-credits-names" });
-      namesEl.appendChild(h("span", { class: "ym-sl-credits-name", text: lyricsfileArtist }));
-      box.appendChild(namesEl);
-      footer.appendChild(box);
-    }
-    if (names && names.length) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-writers" });
-      box.appendChild(h("div", { class: "ym-sl-credits-label", text: "Written by" }));
-      const namesEl = h("div", { class: "ym-sl-credits-names" });
-      names.forEach((name, index) => {
-        if (index) namesEl.appendChild(document.createTextNode(", "));
-        namesEl.appendChild(h("span", { class: "ym-sl-credits-name", text: name }));
-      });
-      box.appendChild(namesEl);
-      footer.appendChild(box);
-    }
-    // Order matters: the provider is the credit every source owes, then the
-    // people who made the sync (community syncs only).
-    if (currentProvider) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-provider" });
-      box.appendChild(buildProviderRow(currentProvider, staticLyricsActive));
-      const submitted = formatCreditDate(currentUploader && currentUploader.createdAt);
-      const dateWithProvider = hasWriters || currentProvider === "Aurora Community" || currentProvider === "Unison";
-      if (submitted && dateWithProvider) {
-        box.appendChild(h("span", { class: "ym-sl-provider-date", text: submitted }));
-      }
-      footer.appendChild(box);
-      if (submitted && !dateWithProvider) {
-        footer.appendChild(h("span", { class: "ym-sl-provider-date", text: submitted }));
-      }
-    }
-    // Uploader and maker share the people group: they are one credit (who put
-    // this here), not two separate rows pretending to be different sources.
-    if (currentUploader || currentMaker) {
-      const box = h("div", { class: "ym-sl-credit-box ym-sl-credit-people" });
-      // A self-upload collapses the uploader and maker rows. Carry the maker's
-      // profile URL into the surviving row so the credit is still clickable.
-      const uploader = currentUploader && isSameCreditPerson(currentMaker, currentUploader)
-        ? Object.assign({}, currentUploader, {
-            url: currentUploader.url || currentMaker.url,
-          })
-        : currentUploader;
-      if (currentMaker && !isSameCreditPerson(currentMaker, currentUploader)) {
-        box.appendChild(buildPersonRow("Made by", currentMaker));
-      }
-      if (uploader) box.appendChild(buildPersonRow("Uploaded by", uploader));
-      footer.appendChild(box);
-    }
-    const info = requestInfo();
-    if (info) footer.appendChild(requestButton(info));
-    return footer;
-  }
-
-  // "Provided by <provider>" — every API source owes this one, so it is
-  // plain text and never conditional on a person existing. A link is the
-  // strongest form of that credit: it lets the user check the source.
+  const PROVIDER_CLASS = {
+    "Unison": "unison",
+    "Spicy Lyrics": "spicy",
+    "Aurora Community": "aurora",
+    "Apple Music": "apple",
+    "LRCLIB": "lrclib",
+  };
   const PROVIDER_URLS = {
     "Spicy Lyrics": "https://spicylyrics.org/",
     "Unison": "https://unison.boidu.dev/",
     "LRCLIB": "https://lrclib.net/",
   };
-  // Sources whose timing is machine-aligned rather than hand-synced get the
-  // warning treatment: red pill + triangle. Persistent, unlike the transient
-  // chip above the lyrics. Empty since lrc.red was retired
-  // ; kept as the hook for any future machine-aligned source.
-  const PROVIDER_WARN = {};
-
   // Provider marks ship beside the renderer so the page can load them from the
   // extension origin without a network request. SCRIPT_URL is the injected
   // script's own URL; the files sit next to it in src/extensions.
@@ -26287,109 +25228,78 @@
     "Apple Music": "provider-apple-music.png",
     "Spicy Lyrics": "provider-spicy-lyrics.png",
     "Unison": "provider-unison.svg",
-    "Aurora Community": "provider-aurora-crimson.png",
-    "LRCLIB": "provider-lrclib.png",
   };
+  function creditAssetUrl(file) {
+    try { return file && SCRIPT_URL ? new URL(file, SCRIPT_URL).href : ""; } catch (e) { return ""; }
+  }
   function buildProviderIcon(provider) {
-    const file = PROVIDER_ICON_FILES[provider];
-    if (!file || !SCRIPT_URL) return null;
-    let src = "";
-    try { src = new URL(file, SCRIPT_URL).href; } catch (e) { return null; }
-    const img = h("img", {
-      class: "ym-sl-provider-icon",
-      src,
-      alt: "",
-      "aria-hidden": "true",
-      width: "17",
-      height: "17",
-      decoding: "async",
-    });
-    // A missing asset must not leave a broken-image glyph in the credit row.
-    img.addEventListener("error", () => { try { img.remove(); } catch (e) {} });
-    return img;
+    const src = creditAssetUrl(PROVIDER_ICON_FILES[provider]);
+    return src && h("img", { class: "ym-sl-provider-icon", src, alt: "", "aria-hidden": "true", decoding: "async" });
   }
 
-  // Red triangle, white exclamation. Drawn as SVG so it stays crisp at any size.
-  function buildProviderWarnIcon() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-provider-warn-icon");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const tri = document.createElementNS(NS, "path");
-    tri.setAttribute("d", "M12 2.6 22.6 21.2H1.4Z");
-    tri.setAttribute("fill", "#e5484d");
-    const bar = document.createElementNS(NS, "rect");
-    bar.setAttribute("x", "11.05");
-    bar.setAttribute("y", "8.3");
-    bar.setAttribute("width", "1.9");
-    bar.setAttribute("height", "6.5");
-    bar.setAttribute("rx", "0.95");
-    bar.setAttribute("fill", "#ffffff");
-    const dot = document.createElementNS(NS, "circle");
-    dot.setAttribute("cx", "12");
-    dot.setAttribute("cy", "17.5");
-    dot.setAttribute("r", "1.15");
-    dot.setAttribute("fill", "#ffffff");
-    svg.append(tri, bar, dot);
-    return svg;
-  }
+  // The credits footer, for every renderer and for picture in picture. The Spicy
+  // iframe receives this same element as markup. credits.css is its stylesheet.
+  // Returns null when there is nobody to credit.
+  function buildCreditsFooter(content) {
+    const provider = currentProvider;
+    const artist = typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist.trim() : "";
+    const writers = (currentSongwriters || []).filter(Boolean);
+    if (!provider && !artist && !writers.length && !currentUploader && !currentMaker) return null;
 
-  function buildProviderRow(provider, isStatic) {
-    // The red pill/triangle means "these timings are machine-aligned". A static
-    // (unsynced) set has no timings at all, so the warning is meaningless and
-    // reads as a defect — show the normal credit instead.
-    const warn = !!PROVIDER_WARN[provider] && !isStatic;
-    const row = h("div", { class: "ym-sl-provider" + (warn ? " ym-sl-provider-warn" : "") });
-    if (warn) row.appendChild(buildProviderWarnIcon());
-    row.appendChild(h("span", { class: "ym-sl-provider-label", text: "Provided by" }));
-    const icon = provider === "Aurora Community" ? null : buildProviderIcon(provider);
-    if (icon) row.appendChild(icon);
-    const url = PROVIDER_URLS[provider] || "";
-    if (url) {
-      row.appendChild(h("a", {
-        class: "ym-sl-provider-name",
-        href: url,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        text: provider,
-      }));
-    } else {
-      row.appendChild(h("span", { class: "ym-sl-provider-name", text: provider }));
+    const footer = h("div", { class: "ym-sl-credits" });
+    if (PROVIDER_CLASS[provider]) footer.classList.add("ym-sl-credits--" + PROVIDER_CLASS[provider]);
+    // A song that ends on a duet line leaves the reader on the right-hand side,
+    // so the credits follow the last line there.
+    if (contentEndsOnDuet(content)) footer.classList.add("align-right");
+    if (provider === "Spicy Lyrics") {
+      footer.style.setProperty("--ym-sl-spicy-banner-image", `url("${creditAssetUrl("spicy-lyrics-banner.png")}")`);
     }
-    if (!warn) return row;
-    // Explain WHY it is flagged, so the red pill is not just alarm without
-    // context. Static — it lives as long as the lyrics do.
-    return h("div", { class: "ym-sl-provider-block" },
-      row,
-      h("div", {
-        class: "ym-sl-provider-note",
-        text: "Timing may have felt off — this source aligns the lyrics automatically.",
-      })
-    );
-  }
+    if (provider === "Apple Music") {
+      const brand = buildProviderIcon(provider);
+      if (brand) {
+        brand.classList.add("ym-sl-credit-brand");
+        footer.appendChild(brand);
+      }
+    }
 
-  // Small up-right arrow for the two people credits: those rows open a profile
-  // in a new tab, so the caption reads as a destination rather than a label.
-  function buildCreditArrow() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("class", "ym-sl-uploader-arrow");
-    svg.setAttribute("width", "9");
-    svg.setAttribute("height", "9");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", "M7 17 17 7M9 7h8v8");
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "2.2");
-    path.setAttribute("stroke-linecap", "round");
-    path.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(path);
-    return svg;
+    const box = (name, ...children) => footer.appendChild(h("div", { class: "ym-sl-credit-box ym-sl-credit-" + name }, ...children));
+    const names = (label, text) => [
+      h("div", { class: "ym-sl-credits-label", text: label }),
+      h("div", { class: "ym-sl-credits-names", text }),
+    ];
+    // Lyricsfile metadata names the performing artist, not the writers, so it
+    // has its own label.
+    if (artist) box("artist", ...names("Artist", artist));
+    if (writers.length) box("writers", ...names("Written by", writers.join(", ")));
+    // Every source owes a provider credit. A link lets the reader check it.
+    if (provider) {
+      const url = PROVIDER_URLS[provider];
+      const submitted = formatCreditDate(currentUploader && currentUploader.createdAt);
+      box("provider",
+        h("div", { class: "ym-sl-provider" },
+          h("span", { class: "ym-sl-provider-label", text: "Provided by" }),
+          buildProviderIcon(provider),
+          url
+            ? h("a", { class: "ym-sl-provider-name", href: url, target: "_blank", rel: "noopener noreferrer", text: provider })
+            : h("span", { class: "ym-sl-provider-name", text: provider })),
+        submitted && h("span", { class: "ym-sl-provider-date", text: submitted }));
+    }
+    // A self-upload collapses the maker and uploader into one row. Carry the
+    // maker's profile URL into it so the credit is still clickable.
+    const same = currentUploader && currentMaker && isSameCreditPerson(currentMaker, currentUploader);
+    const people = [
+      currentMaker && !same && buildPersonRow("Made by", currentMaker),
+      currentUploader && buildPersonRow("Uploaded by", same
+        ? Object.assign({}, currentUploader, { url: currentUploader.url || currentMaker.url })
+        : currentUploader),
+    ].filter(Boolean);
+    if (people.length) box("people", ...people);
+    const info = requestInfo();
+    if (info) footer.appendChild(requestButton(info));
+    // A missing picture must not leave a broken-image mark. The iframe does the
+    // same for its copy, because listeners do not travel with markup.
+    footer.addEventListener("error", (event) => event.target.remove(), true);
+    return h("div", { class: "ym-sl-credits-slot" }, footer);
   }
 
   // Unison's createdAt is Unix seconds; accept milliseconds too so a future
@@ -26410,52 +25320,25 @@
     }
   }
 
-  // "<label> <avatar> <username>" — the whole pill links when the source
-  // supplied a profile URL; otherwise it stays plain text so it never looks like
-  // a dead link.
-  function buildPersonRow(label, uploader) {
-    const row = h("div", { class: "ym-sl-uploader" });
-    const level = Number(uploader && uploader.level);
-    const hasLevel = Number.isFinite(level) && level > 0;
-    if (hasLevel) row.setAttribute("data-level", String(level));
-    if (!uploader || !uploader.avatar) row.classList.add("ym-sl-uploader--no-avatar");
-    row.appendChild(h("span", { class: "ym-sl-uploader-label", text: label }));
-
-    const link = h("a", {
-      class: "ym-sl-uploader-link",
-      // Open the uploader's profile in a NEW TAB so YT Music stays put. Without
-      // target="_blank" the browser navigates THIS tab away from music.youtube.com,
-      // which unloads the SPA and trips the host's "Leave site?" prompt — exactly
-      // the reported bug. rel guards the referrer/opener; the URL is already
-      // validated as http(s) at parse time (parseSpicyLyrics attribution).
-      target: "_blank",
-      rel: "noopener noreferrer",
-      title: uploader.url ? `Open ${uploader.username || "maker"}'s ${uploader.profileLabel || "Aurora"} profile` : "",
-    });
-    if (uploader.url) link.href = uploader.url;
-
-    if (uploader.avatar) {
-      const img = h("img", { class: "ym-sl-uploader-avatar", alt: "" });
-      img.src = uploader.avatar;
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      // A dead/blocked avatar must not leave a broken-image glyph in the panel.
-      img.addEventListener("error", () => {
-        try { img.remove(); } catch (e) {}
-        row.classList.add("ym-sl-uploader--no-avatar");
-      });
-      link.appendChild(img);
+  // "<name> / <label>" beside a picture. Only a person with a profile URL is a
+  // link. It opens a new tab: navigating this one would unload YouTube Music and
+  // show its "Leave site?" prompt.
+  function buildPersonRow(label, person) {
+    const name = person.username || person.creditLabel || "";
+    const link = h("a", { class: "ym-sl-uploader-link" });
+    if (person.url) {
+      link.href = person.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.title = `Open ${name || "maker"}'s ${person.profileLabel || "Aurora"} profile`;
     }
-    link.appendChild(h("span", { class: "ym-sl-uploader-name", text: uploader.username }));
-    if (uploader.url) link.appendChild(buildCreditArrow());
-
-    // If there is nowhere to go, render as plain (non-interactive) content so
-    // it does not look like a dead link.
-    if (!uploader.url) {
-      link.removeAttribute("href");
-      link.classList.add("no-link");
+    if (person.avatar) {
+      link.appendChild(h("img", { class: "ym-sl-uploader-avatar", src: person.avatar, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }));
     }
-    row.appendChild(link);
+    link.appendChild(h("span", { class: "ym-sl-uploader-name", text: name }));
+    const row = h("div", { class: "ym-sl-uploader" }, h("span", { class: "ym-sl-uploader-label", text: label }), link);
+    const level = Number(person.level);
+    if (level > 0) row.setAttribute("data-level", String(level));
     return row;
   }
 
@@ -26834,11 +25717,8 @@
       }
     });
 
-    // The provider counts on its own: a non-community source (apple_music,
-    // spotify) has no credited people, and the provider must still be shown.
-    if (currentSongwriters.length || currentLyricsfileArtist || currentProvider || currentUploader || currentMaker) {
-      linesRoot.appendChild(buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)));
-    }
+    const credits = buildCreditsFooter(content);
+    if (credits) linesRoot.appendChild(credits);
     // The fullscreen credit lists the writers too.
     if (fsActive) syncFsTitleWriters();
     // The offset panel's sharing controls depend on this provider. It is only
@@ -29141,67 +28021,6 @@ body:not(.amll-active) #ym-sl-amll-host :is(.FmKaba_bgWrapper, .FmKaba_lyricBgLi
      so divide by that to land on the same pixel value the duet line uses. */
   padding-right: calc(.2em / .7) !important;
 }
-/* The host stamps its karaoke face onto EVERYTHING inside it: 700 weight plus a
-   0.6px text stroke, in a 1.2 line box. That is right for the lyrics and wrong
-   for the footer - the built-in renderer draws this same shared markup as a
-   plain footnote at 400/600, so here it read bold and airy.
-   Opt the credits out and give them that footnote's pitch. :is() covers both
-   mountings: the engine's bottom-line slot when it has one, the host when it
-   does not. */
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) {
-  --bright-mask-alpha: 1;
-  --dark-mask-alpha: 1;
-  filter: none !important;
-  -webkit-text-stroke: 0 !important;
-  text-shadow: none !important;
-  font-weight: 400 !important;
-  line-height: 1.35 !important;
-  letter-spacing: 0 !important;
-  opacity: .94 !important;
-  margin: 24px 0 10px !important;
-  padding: 16px 20px !important;
-}
-/* A song that ends on a duet line leaves the reader on the right-hand side, so
-   the credits follow the last line there. Same rule as the built-in renderer. */
-#ym-sl-amll-host .ym-sl-credits.align-right {
-  text-align: right !important;
-  justify-content: flex-end !important;
-  margin-left: auto !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) > * {
-  -webkit-text-stroke: 0 !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-}
-/* The label/name/provider weights are the footer's own; only the gaps differ
-   here, so the writer row and metadata line read as one block instead of
-   drifting apart in the engine's taller line box. */
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-credits-label {
-  margin-bottom: 0 !important;
-  line-height: 1.2 !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-credits-names {
-  line-height: 1.4 !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) :is(.ym-sl-provider, .ym-sl-provider-block, .ym-sl-uploader) {
-  margin-top: 0 !important;
-}
-/* Inside the pill+note block the block owns the gap (flex gap 7px). */
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-provider-block .ym-sl-provider {
-  margin-top: 0 !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-uploader + .ym-sl-uploader {
-  margin-top: 0 !important;
-}
-/* The shared compact rail sets a 12/14 padding, but this host's credit rule
-   above pins the roomy 16/20 values with !important. Restore the compact card
-   geometry while the engine owns the footnotes. */
-@container ym-sl-credit-rail (max-width: 600px) {
-  #ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) {
-    margin: 32px 0 16px !important;
-    padding: 12px 14px !important;
-  }
-}
 #ym-sl-amll-host .FmKaba_bottomLine .FmKaba_lyricMainLine,
 #ym-sl-amll-host .FmKaba_bottomLine .FmKaba_lyricSubLine {
   margin: 0 !important;
@@ -29849,37 +28668,18 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
 
-  // Credits footer. Aurora already builds a full "Written by / Provided by
-  // / Uploaded by / Made by" block for the built-in renderer (buildCreditsFooter
-  // in 16-lyric-dom), and it reads the same shared state, so the
-  // Apple-Music-style panel can simply reuse it rather than duplicating the
-  // markup, the provider links, the warning pill or the avatar-glow theming.
-  // It is pinned to the bottom of the host, over the engine's own scroll area.
+  // The engine's bottom-line slot is laid out as the last item of the scrolling
+  // content, so the credits sit under all the lyrics. Appending also trips the
+  // engine's MutationObserver, which runs its layout again.
   let amllCreditsEl = null;
   function amllSyncCredits() {
     if (!amllHost) return;
-    const hasCredits =
-      (typeof currentSongwriters !== "undefined" && currentSongwriters && currentSongwriters.length) ||
-      (typeof currentProvider !== "undefined" && currentProvider) ||
-      (typeof currentUploader !== "undefined" && currentUploader) ||
-      (typeof currentMaker !== "undefined" && currentMaker);
-    if (!hasCredits) {
-      if (amllCreditsEl) { try { amllCreditsEl.remove(); } catch (e) {} amllCreditsEl = null; }
-      return;
-    }
-    if (amllCreditsEl) { try { amllCreditsEl.remove(); } catch (e) {} amllCreditsEl = null; }
-    try {
-      const names = (typeof currentSongwriters !== "undefined" && currentSongwriters) ? currentSongwriters : [];
-      amllCreditsEl = buildCreditsFooter(names, contentEndsOnDuet(amllLastContent));
-      // The engine's bottom-line slot, not the host: it is laid out as the last
-      // item of the scrollable content, so the credits sit under all the lyrics
-      // exactly like the built-in renderer. Appending (rather than setting
-      // innerHTML) also trips the engine's MutationObserver, which resets the
-      // bottom line's position and re-runs layout.
-      let slot = null;
-      try { slot = amllPlayer.getBottomLineElement(); } catch (e) {}
-      (slot || amllHost).appendChild(amllCreditsEl);
-    } catch (e) {}
+    amllCreditsEl?.remove();
+    amllCreditsEl = buildCreditsFooter(amllLastContent);
+    if (!amllCreditsEl) return;
+    let slot = null;
+    try { slot = amllPlayer.getBottomLineElement(); } catch (e) {}
+    (slot || amllHost).appendChild(amllCreditsEl);
   }
 
   // Returns true when backing lines have to be timed apart from their lead.
@@ -31561,24 +30361,17 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       try { engineCredits.remove(); } catch (e) {}
     }
     if (!Array.isArray(content) || content.length === 0) return;
-    const hasCredits = currentSongwriters.length > 0 ||
-      !!currentLyricsfileArtist || !!currentProvider || !!currentUploader || !!currentMaker;
-    if (!hasCredits) return;
-    try {
-      braccatoCreditsEl = buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content));
-      // The engine's scroll plan only includes items it recognizes through its
-      // own classes: :scope > .blyrics-credits and :scope > .blyrics-footer.
-      // Without this class the card is outside Nr()'s line list, so it stays
-      // still while every lyric line translates smoothly and then jumps when
-      // scrollTop catches up. Treated as credits, it rides the same transform.
-      braccatoCreditsEl.classList.add("ym-sl-credits--braccato", "blyrics-credits");
-      container.appendChild(braccatoCreditsEl);
-      // setLyrics() ran before the card existed, so its cached credits item is
-      // stale. Re-measure once so the next scroll plan includes the footer.
-      braccatoScheduleRelayout();
-    } catch (error) {
-      braccatoCreditsEl = null;
-    }
+    braccatoCreditsEl = buildCreditsFooter(content);
+    if (!braccatoCreditsEl) return;
+    // The engine's scroll plan only includes items it recognizes through its
+    // own classes: :scope > .blyrics-credits and :scope > .blyrics-footer.
+    // Without this class the footer stays still while every lyric line
+    // translates smoothly, then jumps when scrollTop catches up.
+    braccatoCreditsEl.classList.add("blyrics-credits");
+    container.appendChild(braccatoCreditsEl);
+    // setLyrics() ran before the footer existed, so its cached credits item is
+    // stale. Re-measure once so the next scroll plan includes the footer.
+    braccatoScheduleRelayout();
   }
 
   // The glow switch is a class on the panel, so it is cheap, idempotent
@@ -32052,43 +30845,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return copy;
   }
 
-  function spicyLiveAssetUrl(file) {
-    if (!file || !SCRIPT_URL) return "";
-    try { return new URL(file, SCRIPT_URL).href; } catch (e) { return ""; }
-  }
-
-  function spicyLivePerson(person) {
-    if (!person) return null;
-    const name = person.username || person.creditLabel || "";
-    if (!name) return null;
-    return {
-      id: person.id || "",
-      name,
-      url: person.url || "",
-      avatar: person.avatar || "",
-    };
-  }
-
-  // The iframe cannot share Aurora's DOM or stylesheet, so the footer is rebuilt
-  // there from this plain data. Icons/banners point back at the extension origin.
+  // The iframe cannot share this page's elements, so it gets the finished
+  // footer as markup and sends the request button's click back.
   function spicyLiveCredits(content) {
-    const info = requestInfo();
-    const provider = currentProvider || "";
-    return {
-      request: info ? { video: info.video, label: requestLabel(info.video, info.quality) } : null,
-      writers: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
-      artist: typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist : "",
-      provider,
-      providerUrl: PROVIDER_URLS[provider] || "",
-      providerIcon: spicyLiveAssetUrl(PROVIDER_ICON_FILES[provider]),
-      providerBanner: provider === "Spicy Lyrics"
-        ? spicyLiveAssetUrl("spicy-lyrics-banner.png")
-        : "",
-      submitted: formatCreditDate(currentUploader && currentUploader.createdAt),
-      uploader: spicyLivePerson(currentUploader),
-      maker: spicyLivePerson(currentMaker),
-      alignRight: contentEndsOnDuet(content),
-    };
+    return buildCreditsFooter(content)?.outerHTML || "";
   }
 
   function spicyLiveTranslationSnapshot() {
@@ -32483,11 +31243,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     css: () => CSS + "\n" + (customFontStyleEl?.textContent || ""),
     customFont: () => !!customFontStyleEl?.textContent,
     // A new element on every call: a node lives in one document at a time.
-    credits(content) {
-      const has = currentSongwriters.length || currentLyricsfileArtist ||
-        currentProvider || currentUploader || currentMaker;
-      return has ? buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)) : null;
-    },
+    credits: buildCreditsFooter,
     singerLabel,
     translation: (lineIndex) => autoTranslateAmllText(lineIndex, -1) || "",
     adActive: () => !!adBreakOverlayEl && !adBreakOverlayEl.classList.contains("hidden"),

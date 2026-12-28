@@ -470,67 +470,6 @@ body:not(.amll-active) #ym-sl-amll-host :is(.FmKaba_bgWrapper, .FmKaba_lyricBgLi
      so divide by that to land on the same pixel value the duet line uses. */
   padding-right: calc(.2em / .7) !important;
 }
-/* The host stamps its karaoke face onto EVERYTHING inside it: 700 weight plus a
-   0.6px text stroke, in a 1.2 line box. That is right for the lyrics and wrong
-   for the footer - the built-in renderer draws this same shared markup as a
-   plain footnote at 400/600, so here it read bold and airy.
-   Opt the credits out and give them that footnote's pitch. :is() covers both
-   mountings: the engine's bottom-line slot when it has one, the host when it
-   does not. */
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) {
-  --bright-mask-alpha: 1;
-  --dark-mask-alpha: 1;
-  filter: none !important;
-  -webkit-text-stroke: 0 !important;
-  text-shadow: none !important;
-  font-weight: 400 !important;
-  line-height: 1.35 !important;
-  letter-spacing: 0 !important;
-  opacity: .94 !important;
-  margin: 24px 0 10px !important;
-  padding: 16px 20px !important;
-}
-/* A song that ends on a duet line leaves the reader on the right-hand side, so
-   the credits follow the last line there. Same rule as the built-in renderer. */
-#ym-sl-amll-host .ym-sl-credits.align-right {
-  text-align: right !important;
-  justify-content: flex-end !important;
-  margin-left: auto !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) > * {
-  -webkit-text-stroke: 0 !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-}
-/* The label/name/provider weights are the footer's own; only the gaps differ
-   here, so the writer row and metadata line read as one block instead of
-   drifting apart in the engine's taller line box. */
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-credits-label {
-  margin-bottom: 0 !important;
-  line-height: 1.2 !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-credits-names {
-  line-height: 1.4 !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) :is(.ym-sl-provider, .ym-sl-provider-block, .ym-sl-uploader) {
-  margin-top: 0 !important;
-}
-/* Inside the pill+note block the block owns the gap (flex gap 7px). */
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-provider-block .ym-sl-provider {
-  margin-top: 0 !important;
-}
-#ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) .ym-sl-uploader + .ym-sl-uploader {
-  margin-top: 0 !important;
-}
-/* The shared compact rail sets a 12/14 padding, but this host's credit rule
-   above pins the roomy 16/20 values with !important. Restore the compact card
-   geometry while the engine owns the footnotes. */
-@container ym-sl-credit-rail (max-width: 600px) {
-  #ym-sl-amll-host :is(.FmKaba_bottomLine .ym-sl-credits, .ym-sl-credits) {
-    margin: 32px 0 16px !important;
-    padding: 12px 14px !important;
-  }
-}
 #ym-sl-amll-host .FmKaba_bottomLine .FmKaba_lyricMainLine,
 #ym-sl-amll-host .FmKaba_bottomLine .FmKaba_lyricSubLine {
   margin: 0 !important;

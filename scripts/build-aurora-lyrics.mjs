@@ -84,13 +84,13 @@ const source = Buffer.concat(await Promise.all(
   parts.map(async (part) => {
     const file = path.join(sourceDir, part);
     if (part !== "05-styles.jsfrag") return readFile(file);
-    // The host and Spicy iframe share the Crimson banner. Escape literal CSS
-    // before inserting it into the host's template string.
-    const marker = "/* @aurora-credits */";
+    // The panel and the Spicy iframe share one credits stylesheet. Escape it
+    // before inserting it into the panel's template string.
+    const marker = "/* @credits */";
     const host = await readFile(file, "utf8");
-    const banner = await readFile(path.join(sourceDir, "credits-aurora.css"), "utf8");
-    if (!host.includes(marker)) throw new Error("Missing Aurora credits style marker");
-    const escaped = banner.replace(/[\\`$]/g, (ch) => "\\" + ch);
+    const credits = await readFile(path.join(sourceDir, "credits.css"), "utf8");
+    if (!host.includes(marker)) throw new Error("Missing credits style marker");
+    const escaped = credits.replace(/[\\`$]/g, (ch) => "\\" + ch);
     return Buffer.from(host.replace(marker, () => escaped));
   })
 ));

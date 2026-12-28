@@ -83,43 +83,10 @@
     return copy;
   }
 
-  function spicyLiveAssetUrl(file) {
-    if (!file || !SCRIPT_URL) return "";
-    try { return new URL(file, SCRIPT_URL).href; } catch (e) { return ""; }
-  }
-
-  function spicyLivePerson(person) {
-    if (!person) return null;
-    const name = person.username || person.creditLabel || "";
-    if (!name) return null;
-    return {
-      id: person.id || "",
-      name,
-      url: person.url || "",
-      avatar: person.avatar || "",
-    };
-  }
-
-  // The iframe cannot share Aurora's DOM or stylesheet, so the footer is rebuilt
-  // there from this plain data. Icons/banners point back at the extension origin.
+  // The iframe cannot share this page's elements, so it gets the finished
+  // footer as markup and sends the request button's click back.
   function spicyLiveCredits(content) {
-    const info = requestInfo();
-    const provider = currentProvider || "";
-    return {
-      request: info ? { video: info.video, label: requestLabel(info.video, info.quality) } : null,
-      writers: Array.isArray(currentSongwriters) ? currentSongwriters.slice() : [],
-      artist: typeof currentLyricsfileArtist === "string" ? currentLyricsfileArtist : "",
-      provider,
-      providerUrl: PROVIDER_URLS[provider] || "",
-      providerIcon: spicyLiveAssetUrl(PROVIDER_ICON_FILES[provider]),
-      providerBanner: provider === "Spicy Lyrics"
-        ? spicyLiveAssetUrl("spicy-lyrics-banner.png")
-        : "",
-      submitted: formatCreditDate(currentUploader && currentUploader.createdAt),
-      uploader: spicyLivePerson(currentUploader),
-      maker: spicyLivePerson(currentMaker),
-      alignRight: contentEndsOnDuet(content),
-    };
+    return buildCreditsFooter(content)?.outerHTML || "";
   }
 
   function spicyLiveTranslationSnapshot() {

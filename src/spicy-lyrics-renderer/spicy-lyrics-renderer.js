@@ -76,7 +76,7 @@
     PageContainer = element;
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/CSS/Styles.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/CSS/Styles.ts
   function applyStyles(element, styles) {
     if (element) {
       Object.entries(styles).forEach(([key, value]) => {
@@ -108,7 +108,7 @@
   function ClearScrollSimplebar() {
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/ConvertTime.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/ConvertTime.ts
   function ConvertTime(time) {
     return time * 1e3;
   }
@@ -117,7 +117,7 @@
   function ClearLyricsPageContainer() {
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/isRtl.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/isRtl.ts
   function isRtl(text) {
     if (!text || text.length === 0) return false;
     const rtlRegex = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB1D-\uFB4F\uFB50-\uFDFF\uFE70-\uFEFF]/;
@@ -252,7 +252,7 @@
   // src/spicy-lyrics-renderer/shims/d3-ease.ts
   var easeSinOut = (t) => Math.sin(t * Math.PI / 2);
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Shared.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Shared.ts
   var IdleLyricsScale = 0.95;
   var IdleEmphasisLyricsScale = 0.95;
   var timeOffset = 0;
@@ -276,7 +276,7 @@
   function syncDetachedBackgroundLines() {
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/modules/Spring.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/modules/Spring.ts
   var SLEEP_OFFSET_SQ_LIMIT = (1 / 3840) ** 2;
   var SLEEP_VELOCITY_SQ_LIMIT = 0.01 ** 2;
   var EPS = 1e-5;
@@ -389,7 +389,7 @@
   function UpdateRomanizedRow() {
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/CubicBezier.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/CubicBezier.ts
   function cubicBezier(x1, y1, x2, y2) {
     const cx = 3 * x1;
     const bx = 3 * (x2 - x1) - cx;
@@ -423,7 +423,7 @@
     };
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Lyrics/LyricsAnimator.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Lyrics/LyricsAnimator.ts
   var GetSpline = (range) => {
     const times = range.map((value) => value.Time);
     const values = range.map((value) => value.Value);
@@ -2147,7 +2147,7 @@
     flushStyleBatch();
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Lyrics/LyricsSetter.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Lyrics/LyricsSetter.ts
   function TimeSetter(PreCurrentPosition) {
     const CurrentPosition = PreCurrentPosition + timeOffset;
     const CurrentLyricsType = $currentLyricsType.get();
@@ -2161,7 +2161,7 @@
     }
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Main.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/Main.ts
   var Lyrics = {
     Animate,
     TimeSetter
@@ -2187,7 +2187,7 @@
     }
   };
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/AnimationFrameLoop.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/AnimationFrameLoop.ts
   var frameLogger = new Logger("Animation Frame");
   var callbacks = /* @__PURE__ */ new Set();
   var FRAME_SLACK_MS = 1;
@@ -2262,7 +2262,7 @@
     return () => callbacks.delete(callback);
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/lyrics.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/lyrics.ts
   var getLyricsBetweenShow = () => $minimalLyricsMode.get() ? 5 : 3;
   var SimpleLyricsMode_LetterEffectsStrengthConfig = {
     LongerThan: 1500,
@@ -2334,7 +2334,7 @@
   function QueueForceScroll() {
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/CreateLyricsContainer.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/CreateLyricsContainer.ts
   var LyricsContainerInstances = /* @__PURE__ */ new Map();
   var lastMapIndex = -1;
   var CreateLyricsContainer = () => {
@@ -2386,13 +2386,13 @@
     lastMapIndex = -1;
   };
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/StripZeroWidth.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/StripZeroWidth.ts
   var ZeroWidthRegex = /[\u200B\u200E\u200F\u2060\uFEFF]/g;
   function StripZeroWidth(text) {
     return text.replace(ZeroWidthRegex, "");
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/EmptyLines.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/EmptyLines.ts
   var HasLyricsText = (text) => typeof text === "string" && StripZeroWidth(text).trim() !== "";
   var HasRenderableText = (entry) => HasLyricsText(entry?.Text) || HasLyricsText(entry?.TransliteratedText);
   var IsEmptySyllableGroup = (group) => !Array.isArray(group?.Syllables) || !group.Syllables.some((syllable) => HasRenderableText(syllable));
@@ -2404,7 +2404,7 @@
   };
   var RemoveEmptyLyricsLines = (lines) => Array.isArray(lines) ? lines.filter((line) => !IsEmptyLyricsLine(line)) : [];
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/PickDisplayText.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/PickDisplayText.ts
   function PickDisplayText(entry, useRomanized) {
     const original = entry?.Text;
     const romanized = entry?.TransliteratedText;
@@ -2429,7 +2429,7 @@
   function HideLyricsSkeleton() {
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/OnApply.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/OnApply.ts
   var EventPrefix = "lyrics:";
   var EmitNotApplyed = () => {
     global_default.Event.evoke(`${EventPrefix}not-apply`, null);
@@ -2442,7 +2442,7 @@
     global_default.Event.evoke(`${EventPrefix}apply`, { Type, Content });
   };
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Synced/Line.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Synced/Line.ts
   var lineLogger = new Logger("Line Lyrics");
   function ApplyLineLyrics(data, UseRomanized = false) {
     if (!$lyricsContainerExists.get()) return;
@@ -2666,10 +2666,10 @@
     setRomanizedStatus(UseRomanized);
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Addons.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Addons.ts
   var ArabicPersianRegex = /[\u0600-\u06FF]/;
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/Emphasize.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/Emphasize.ts
   var getSubstractions = () => ({
     StartTime: isBloomRenderer() ? -21 : 0,
     EndTime: isBloomRenderer() ? -40 : 250
@@ -2776,7 +2776,7 @@
     }
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/IsLetterCapable.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/IsLetterCapable.ts
   var MinDuration = 1e3;
   var Spring2 = (letterLength, totalDuration) => {
     return totalDuration >= MinDuration;
@@ -2794,7 +2794,7 @@
     return isBloomRenderer() ? Bloom(letterLength, totalDuration, isBackground) : Spring2(letterLength, totalDuration);
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/JoinSplitWords.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/JoinSplitWords.ts
   var MaxJoinGapMs = 100;
   var MaxPaceRatio = 3;
   var HasSpace = (text) => text !== void 0 && /\s/.test(text);
@@ -2857,7 +2857,7 @@
     return joined;
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/SplitLetters.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Utils/SplitLetters.ts
   var segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(void 0, { granularity: "grapheme" }) : null;
   var JoinsNextRegex = /[्্੍્୍்్್്්္្‍]$/;
   function SplitLetters(text) {
@@ -2874,7 +2874,7 @@
     return letters;
   }
 
-  // ../../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Synced/Syllable.ts
+  // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Applyer/Synced/Syllable.ts
   var syllableLogger = new Logger("Syllable Lyrics");
   var renderableSyllables = (syllables, useRomanized) => {
     const words = useRomanized ? syllables.map(
@@ -3300,18 +3300,6 @@
         lineElements.push(musicalLine);
       }
     });
-    // A syllable line is a flex row, so whitespace-only text nodes are not
-    // rendered but remain in textContent for copy and screen readers.
-    lineElements.forEach((lineEl) => {
-      const parts = Array.from(lineEl.children).filter(
-        (child) => child.classList.contains("word")
-          || child.classList.contains("word-group")
-          || child.classList.contains("letterGroup")
-      );
-      parts.forEach((part, index) => {
-        if (index < parts.length - 1) part.after(document.createTextNode(" "));
-      });
-    });
     ApplySongCredits(data, LyricsContainer);
     if (LyricsContainerParent) {
       LyricsContainerInstance.Append(LyricsContainerParent);
@@ -3673,186 +3661,20 @@
     if (text != null) node.textContent = text;
     return node;
   }
-  function creditBox(className) {
-    return makeEl("div", "ym-sl-credit-box " + className);
-  }
-  function personRow(label, person) {
-    const row = makeEl("div", "ym-sl-uploader");
-    row.appendChild(makeEl("span", "ym-sl-uploader-label", label));
-    const link = document.createElement("a");
-    link.className = "ym-sl-uploader-link";
-    if (person.url) {
-      link.href = person.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.title = `Open ${person.name}'s profile`;
-    } else {
-      link.classList.add("no-link");
-    }
-    if (person.avatar) {
-      const img = document.createElement("img");
-      img.className = "ym-sl-uploader-avatar";
-      img.alt = "";
-      img.src = person.avatar;
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      img.addEventListener("error", () => {
-        try {
-          img.remove();
-        } catch (e) {
-        }
-      });
-      link.appendChild(img);
-    }
-    link.appendChild(makeEl("span", "ym-sl-uploader-name", person.name));
-    if (person.url) {
-      const NS = "http://www.w3.org/2000/svg";
-      const svg = document.createElementNS(NS, "svg");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("class", "ym-sl-uploader-arrow");
-      svg.setAttribute("width", "9");
-      svg.setAttribute("height", "9");
-      svg.setAttribute("aria-hidden", "true");
-      svg.setAttribute("focusable", "false");
-      const path = document.createElementNS(NS, "path");
-      path.setAttribute("d", "M7 17 17 7M9 7h8v8");
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke", "currentColor");
-      path.setAttribute("stroke-width", "2.2");
-      path.setAttribute("stroke-linecap", "round");
-      path.setAttribute("stroke-linejoin", "round");
-      svg.appendChild(path);
-      link.appendChild(svg);
-    }
-    row.appendChild(link);
-    return row;
-  }
-  function buildSpicyCredits(credits) {
-    if (!credits || typeof credits !== "object") return null;
-    const writers = Array.isArray(credits.writers) ? credits.writers.filter(Boolean) : [];
-    const artist = typeof credits.artist === "string" ? credits.artist.trim() : "";
-    const provider = typeof credits.provider === "string" ? credits.provider : "";
-    const uploader = credits.uploader || null;
-    const maker = credits.maker || null;
-    const submitted = typeof credits.submitted === "string" ? credits.submitted : "";
-    if (!writers.length && !artist && !provider && !uploader && !maker) return null;
-    const footer = makeEl("div", "ym-sl-credits");
-    if (credits.alignRight) footer.classList.add("align-right");
-    const communityBanner = provider === "Aurora Community" || provider === "Unison";
-    const addBrand = () => {
-      if (!credits.providerIcon) return;
-      const brand = document.createElement("img");
-      brand.className = "ym-sl-provider-icon ym-sl-credit-brand";
-      brand.alt = "";
-      brand.src = credits.providerIcon;
-      brand.loading = "lazy";
-      brand.referrerPolicy = "no-referrer";
-      brand.addEventListener("error", () => {
-        try {
-          brand.remove();
-        } catch (e) {
-        }
-      });
-      footer.appendChild(brand);
-    };
-    if (provider === "Unison") {
-      footer.classList.add("ym-sl-credits--unison");
-      if (!writers.length) footer.classList.add("ym-sl-credits--no-writers");
-    } else if (provider === "Spicy Lyrics") {
-      footer.classList.add("ym-sl-credits--spicy");
-    } else if (provider === "Aurora Community") {
-      footer.classList.add("ym-sl-credits--spicy", "ym-sl-credits--aurora");
-    } else if (provider === "Apple Music") {
-      footer.classList.add("ym-sl-credits--apple");
-      addBrand();
-    } else if (provider === "LRCLIB") {
-      footer.classList.add("ym-sl-credits--apple", "ym-sl-credits--lrclib");
-    }
-    if (provider === "Spicy Lyrics" && credits.providerBanner) {
-      const banner = String(credits.providerBanner).replace(/["\\\n\r]/g, (ch) => "\\" + ch);
-      footer.style.setProperty("--ym-sl-spicy-banner-image", `url("${banner}")`);
-    }
-    if (artist) {
-      const box = creditBox("ym-sl-credit-artist");
-      box.appendChild(makeEl("div", "ym-sl-credits-label", "Artist"));
-      box.appendChild(makeEl("div", "ym-sl-credits-names", artist));
-      footer.appendChild(box);
-    }
-    if (writers.length) {
-      const box = creditBox("ym-sl-credit-writers");
-      box.appendChild(makeEl("div", "ym-sl-credits-label", "Written by"));
-      box.appendChild(makeEl("div", "ym-sl-credits-names", writers.join(", ")));
-      footer.appendChild(box);
-    }
-    if (provider) {
-      const box = creditBox("ym-sl-credit-provider");
-      const row = makeEl("div", "ym-sl-provider");
-      row.appendChild(makeEl("span", "ym-sl-provider-label", "Provided by"));
-      if (provider !== "Aurora Community" && credits.providerIcon) {
-        const icon = document.createElement("img");
-        icon.className = "ym-sl-provider-icon";
-        icon.alt = "";
-        icon.src = credits.providerIcon;
-        icon.width = 17;
-        icon.height = 17;
-        icon.addEventListener("error", () => {
-          try {
-            icon.remove();
-          } catch (e) {
-          }
-        });
-        row.appendChild(icon);
-      }
-      let name;
-      if (credits.providerUrl) {
-        const link = document.createElement("a");
-        link.className = "ym-sl-provider-name";
-        link.href = credits.providerUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = provider;
-        name = link;
-      } else {
-        name = makeEl("span", "ym-sl-provider-name", provider);
-      }
-      row.appendChild(name);
-      box.appendChild(row);
-      if (submitted && (writers.length || communityBanner)) box.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
-      footer.appendChild(box);
-      if (submitted && !writers.length && !communityBanner) {
-        footer.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
-      }
-    } else if (submitted) {
-      footer.appendChild(makeEl("span", "ym-sl-provider-date", submitted));
-    }
-    const samePerson = uploader && maker && (uploader.id && maker.id ? uploader.id === maker.id : uploader.name === maker.name);
-    if (uploader || maker) {
-      const box = creditBox("ym-sl-credit-people");
-      if (maker && !samePerson) box.appendChild(personRow("Made by", maker));
-      const person = uploader || maker;
-      if (person) {
-        box.appendChild(personRow(uploader ? "Uploaded by" : "Made by", samePerson ? Object.assign({}, person, { url: person.url || maker && maker.url || "" }) : person));
-      }
-      footer.appendChild(box);
-    }
-
-    if (credits.request) {
-      const button = makeEl("button", "ym-lr-button", credits.request.label);
-      button.dataset.video = credits.request.video;
-      button.style.cssText = "pointer-events:auto;cursor:pointer;border:0;padding:10px 16px;border-radius:22px;background:#ffffff24;color:#fff;font:700 14px Satoshi,system-ui,sans-serif";
-      button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        window.parent.postMessage({ type: "aurora-spicy:request", video: credits.request.video }, HOST_ORIGIN);
-      });
-      footer.appendChild(button);
-    }
-    return footer;
-  }
-  function appendSpicyFooter(credits) {
+  function appendCredits(markup) {
     const scrollContainer = page.querySelector(".SpicyLyricsScrollContainer");
     if (!scrollContainer) return;
-    const footer = buildSpicyCredits(credits);
-    if (footer) scrollContainer.appendChild(footer);
+    const template = document.createElement("template");
+    template.innerHTML = markup || "";
+    template.content.querySelector(".ym-sl-credits")?.addEventListener("error", (event) => {
+      event.target.remove();
+    }, true);
+    template.content.querySelector("[data-request-video]")?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const video = event.currentTarget.dataset.requestVideo;
+      window.parent.postMessage({ type: "aurora-spicy:request", video }, HOST_ORIGIN);
+    });
+    scrollContainer.appendChild(template.content);
     const tail = document.createElement("div");
     tail.className = "ym-spicy-tail";
     scrollContainer.appendChild(tail);
@@ -4016,6 +3838,12 @@
     lines.length = 0;
     for (const line of rebuilt) lines.push(line);
   }
+  function addWordSpaces() {
+    for (const line of page.querySelectorAll(".VirtualLyricsContainer > .line")) {
+      const parts = Array.from(line.children).filter((child) => child.matches(".word, .word-group, .letterGroup"));
+      for (const part of parts.slice(0, -1)) part.after(" ");
+    }
+  }
   var loadIncomingLyrics = (lyrics, credits, translations) => {
     if (lyricsLoaded) return;
     if (!lyrics || !Array.isArray(lyrics.Content) || !lyrics.Content.length) return;
@@ -4027,6 +3855,7 @@
         appendLineBackgrounds(lyrics);
       } else {
         ApplySyllableLyrics(lyrics, false);
+        addWordSpaces();
       }
       const lineCount = activeLines().length;
       if (!lineCount) throw new Error("Renderer produced no lines");
@@ -4034,7 +3863,7 @@
       tagTranslationKeys(lyrics);
       applySingers(lyrics);
       smoothLayer = page.querySelector(".VirtualLyricsContainer");
-      appendSpicyFooter(credits);
+      appendCredits(credits);
       smoothMax = smoothMaxScroll();
       applyTranslations(translations);
       stopSmoothScroll();
@@ -4056,16 +3885,14 @@
     }
   };
   var HOST_ORIGIN = "https://music.youtube.com";
-  // The same renderer is embedded by the site on its own origin; only the
-  // extension's YouTube host and a same-origin parent may drive it.
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent) return;
     if (event.origin && event.origin !== HOST_ORIGIN && event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
     if (data.type === "aurora-spicy:requested") {
-      for (const button of page.querySelectorAll(".ym-lr-button")) {
-        if (button.getAttribute("data-video") === data.video) button.textContent = data.label;
+      for (const button of page.querySelectorAll("[data-request-video]")) {
+        if (button.dataset.requestVideo === data.video) button.textContent = data.label;
       }
       return;
     }
@@ -4090,11 +3917,10 @@
         setJumpButtonVisible(false);
       }
       position2 = next;
-      // Background tabs suspend requestAnimationFrame, so apply the host clock
-      // once here to keep the active line current while the tab is hidden.
       if (document.hidden) {
         setPlaybackPosition(next);
-        LyricsInterval();
+        Lyrics.TimeSetter(next);
+        Lyrics.Animate(next);
         followActiveLine();
       }
     } else if (data.type === "aurora-spicy:jumpToCurrent") {
@@ -4158,7 +3984,9 @@
       const word = line.Syllables?.Lead?.find((w) => w.HTMLElement?.contains(target));
       window.parent.postMessage({
         type: "aurora-spicy:seek",
-        wordMs: word?.StartTime, wordText: word?.HTMLElement?.textContent, background: !!word?.BGWord,
+        wordMs: word?.StartTime,
+        wordText: word?.HTMLElement?.textContent,
+        background: !!word?.BGWord,
         positionMs: Math.max(0, start)
       }, "*");
     });
