@@ -428,7 +428,7 @@ export const AMLL_CSS = `.amll-lyric-player {
   opacity: .8;
 }
 /* When AMLL owns the panel, hide Aurora's own (glow-free) Simple lines. */
-body.amll-active #ym-sl-panel.SpicyRenderer .VirtualLyricsContainer { display: none !important; }
+body:is(.amll-active, .amll-pending) #ym-sl-panel.SpicyRenderer .VirtualLyricsContainer { display: none !important; }
 #ym-sl-amll-host { visibility: hidden; pointer-events: none; }
 body.amll-active #ym-sl-amll-host { visibility: visible; pointer-events: auto; }
 /* The engine draws every line twice: the real one, plus a blurred backdrop copy

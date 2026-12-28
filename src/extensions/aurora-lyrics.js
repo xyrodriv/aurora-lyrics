@@ -26172,6 +26172,9 @@
     // one it should draw (the previous track may have gone to Spicy, which never
     // starts it) - without that the new track stayed on Spicy until the mode was
     // toggled. See rendererChoiceForContent.
+    // The new player must not start with the previous track's lines; the sync
+    // below hands it this content.
+    amllLastContent = null;
     amllApplyTrackRenderer(content);
     buildRendererLines(content);
     // Feed the parsed content to the AMLL engine when Simple lyrics (Apple-Music
@@ -32403,6 +32406,7 @@
   let amllPlayer = null;              // LyricPlayer instance
   let amllHost = null;                // #ym-sl-amll-host container
   let amllEnginePromise = null;       // cached dynamic-import promise
+  let amllModule = null;              // loaded engine module, reused by every track
   let amllLastContent = null;         // last parsed lyrics (to re-sync on activate)
   let amllLastPositionMs = 0;
   let amllPrevTime = 0;
@@ -33035,7 +33039,7 @@
   opacity: .8;
 }
 /* When AMLL owns the panel, hide Aurora's own (glow-free) Simple lines. */
-body.amll-active #ym-sl-panel.SpicyRenderer .VirtualLyricsContainer { display: none !important; }
+body:is(.amll-active, .amll-pending) #ym-sl-panel.SpicyRenderer .VirtualLyricsContainer { display: none !important; }
 #ym-sl-amll-host { visibility: hidden; pointer-events: none; }
 body.amll-active #ym-sl-amll-host { visibility: visible; pointer-events: auto; }
 /* The engine draws every line twice: the real one, plus a blurred backdrop copy
@@ -33292,6 +33296,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       amllSeedEngineSize();
     }
     document.body.classList.add("amll-active");
+    document.body.classList.remove("amll-pending");
     // Hiding the host must also stop the engine loop; showing it again (after
     // an untimed track or a temporarily parked host) must wake the loop back
     // up, or AMLL would render one frame and then sit frozen.
@@ -33311,7 +33316,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function amllHide() {
-    document.body.classList.remove("amll-active");
+    document.body.classList.remove("amll-active", "amll-pending");
     amllStopAutoScroll();
     // No visible host means no reason to keep recalculating its word masks.
     // amllShow() restarts this when the engine becomes visible again.
@@ -33480,6 +33485,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       if (!mod || typeof mod.LyricPlayer !== "function") {
         throw new Error("AMLL: LyricPlayer export missing");
       }
+      amllModule = mod;
       return mod;
     })();
     return amllEnginePromise;
@@ -33492,7 +33498,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     const myGen = ++amllGen;
     try {
       amllInjectCss();
-      const mod = await amllEnsureEngine();
+      // Every track change builds a new player. Awaiting here lets the browser
+      // paint the built-in lines first, so only wait when the module is not
+      // loaded yet, and keep those lines hidden until the engine is ready.
+      if (!amllModule) document.body.classList.add("amll-pending");
+      const mod = amllModule || await amllEnsureEngine();
       if (myGen !== amllGen) return;          // toggled off during import
       // The panel may not be mounted yet on the very first settings apply; wait
       // briefly (bounded) for the lyrics container to appear.
@@ -33504,7 +33514,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         container = amllLyricsContainer();
         tries++;
       }
-      if (!container) { amllActive = false; return; }
+      if (!container) { amllActive = false; amllHide(); return; }
       if (myGen !== amllGen) return;          // toggled off while waiting
 
       amllHost = document.createElement("div");

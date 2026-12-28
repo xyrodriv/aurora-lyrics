@@ -1130,6 +1130,9 @@
     // one it should draw (the previous track may have gone to Spicy, which never
     // starts it) - without that the new track stayed on Spicy until the mode was
     // toggled. See rendererChoiceForContent.
+    // The new player must not start with the previous track's lines; the sync
+    // below hands it this content.
+    amllLastContent = null;
     amllApplyTrackRenderer(content);
     buildRendererLines(content);
     // Feed the parsed content to the AMLL engine when Simple lyrics (Apple-Music
