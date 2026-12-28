@@ -304,6 +304,9 @@
   let lyricsSkeletonToken = 0;
   let lyricsSkeletonShown = false;
   let currentTrackKey = "";
+  let currentTrackName = "";           // artist and title behind currentTrackKey
+  let videoIdWait = null;              // { key, from, until, cleared } while a new track has no video ID
+  let videoIdWaitTimer = 0;
   // Separate sequence for prefetch so an in-flight next-track lookup can never
   // collide with or abort the current track's lyric request (which uses
   // trackRequestSeq / activeTrackAbort).

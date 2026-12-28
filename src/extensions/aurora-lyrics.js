@@ -1738,6 +1738,9 @@
   let lyricsSkeletonToken = 0;
   let lyricsSkeletonShown = false;
   let currentTrackKey = "";
+  let currentTrackName = "";           // artist and title behind currentTrackKey
+  let videoIdWait = null;              // { key, from, until, cleared } while a new track has no video ID
+  let videoIdWaitTimer = 0;
   // Separate sequence for prefetch so an in-flight next-track lookup can never
   // collide with or abort the current track's lyric request (which uses
   // trackRequestSeq / activeTrackAbort).
@@ -25063,6 +25066,8 @@
     // outside fullscreen.
     showFsSpinnerSoon();
     if (!linesRoot) return;
+    // Already up: rebuilding it would blank the panel for two frames.
+    if (lyricsSkeletonShown && linesRoot.querySelector(".ym-sl-skeleton")) return;
     resetLyricsPanelState();
     // Must be ONLINE: `offline` turns .LyricsContent into a centred flex box,
     // which shrink-wraps its child — and the placeholder rows are empty divs with
@@ -29642,6 +29647,43 @@
     toggleSearchPanel(false);
   }
 
+  /* On a skip YouTube Music publishes the new title before the video ID. Loading
+     lyrics under the title alone means loading them again when the ID arrives,
+     which showed skeleton, lyrics, skeleton, lyrics. Show the skeleton once and
+     wait for the ID; a track that never gets one loads after the time limit. */
+  const VIDEO_ID_WAIT_MS = 1500;
+  function waitForVideoId(track, key, force) {
+    clearTimeout(videoIdWaitTimer);
+    if (force || track.videoId || key === currentTrackKey) return false;
+    const now = performance.now();
+    if (videoIdWait?.key !== key) {
+      videoIdWait = {
+        key,
+        from: videoIdWait?.from || currentTrackKey,
+        until: now + VIDEO_ID_WAIT_MS,
+        cleared: videoIdWait?.cleared === true,
+      };
+    }
+    if (now >= videoIdWait.until) return false;
+    // The same song can lose its ID for a moment; keep its lyrics on screen.
+    if (!videoIdWait.cleared && legacyTrackKey(track) !== currentTrackName) {
+      videoIdWait.cleared = true;
+      if (activeTrackAbort) {
+        activeTrackAbort.abort();
+        activeTrackAbort = null;
+      }
+      ++trackRequestSeq;
+      currentTrackKey = "";
+      manualLyricsTrackKey = "";
+      try { recycleLyricsSurfaceForTrackChange(); } catch (e) {}
+      try { amllRecycleForTrackChange(); } catch (e) {}
+      refreshTrack();
+      showLyricsSkeleton();
+    }
+    videoIdWaitTimer = setTimeout(() => { syncTrackLyrics(); }, 50);
+    return true;
+  }
+
   async function syncTrackLyrics(force) {
     const track = getCurrentTrack();
     if (searchPanelEl?.isConnected && !searchPanelEl.classList.contains("hidden")) {
@@ -29693,6 +29735,10 @@
       if (pendingKey !== key || queuedSongRestarted) flushPendingSongCacheClear();
     }
 
+    if (waitForVideoId(track, key, force)) return;
+    const waited = videoIdWait;
+    videoIdWait = null;
+
     lastObservedTrackKey = key;
     lastObservedPositionMs = positionMs;
 
@@ -29717,10 +29763,11 @@
       songWork.videoKey = pair?.videoKey || songWork.videoKey;
       songWork.borrowing = "";
     }
-    const switchedSong = force ? null : songForSwitch(currentTrackKey, key);
+    const switchedSong = force ? null : songForSwitch(currentTrackKey || waited?.from, key);
     if (!switchedSong && !waitingForPair) songLyrics = null;
     if (key !== spicyDismissedKey) spicyDismissedKey = "";
     currentTrackKey = key;
+    currentTrackName = legacyTrackKey(track);
     // A prefetch belongs to the track that was current when it started. Abort
     // it on a real track change so a slow SDK challenge cannot keep looking up
     // a skipped song or save its winner under the new track's key.
@@ -29735,8 +29782,11 @@
     // AMLL player otherwise lives for the whole page. Doing this before the
     // skeletons means the old player is gone before the new content arrives,
     // and the next renderer choice decides whether a fresh one is built.
-    try { recycleLyricsSurfaceForTrackChange(); } catch (e) {}
-    try { amllRecycleForTrackChange(); } catch (e) {}
+    // The wait for a video ID already did this, and its skeleton is still up.
+    if (!waited?.cleared) {
+      try { recycleLyricsSurfaceForTrackChange(); } catch (e) {}
+      try { amllRecycleForTrackChange(); } catch (e) {}
+    }
     // A new track starts a fresh lookup; the ad notice reports "Looking…"
     // until one of the sources answers.
     adBreakNoteLookup(key);
@@ -32336,6 +32386,9 @@
     // check and the panel would sit empty until the user changed songs. Clearing
     // here guarantees disable -> re-enable reloads lyrics for the current track.
     currentTrackKey = "";
+    currentTrackName = "";
+    videoIdWait = null;
+    clearTimeout(videoIdWaitTimer);
     songLyrics = null;
     clearSongWork();
     playbackPairs.clear();

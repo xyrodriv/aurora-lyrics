@@ -21,6 +21,8 @@
     // outside fullscreen.
     showFsSpinnerSoon();
     if (!linesRoot) return;
+    // Already up: rebuilding it would blank the panel for two frames.
+    if (lyricsSkeletonShown && linesRoot.querySelector(".ym-sl-skeleton")) return;
     resetLyricsPanelState();
     // Must be ONLINE: `offline` turns .LyricsContent into a centred flex box,
     // which shrink-wraps its child — and the placeholder rows are empty divs with
