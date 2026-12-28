@@ -241,8 +241,6 @@
     lastScrollTargetLine = -1;
     modelLines = [];
     lineElements = [];
-    cachedFirstRealLyricStartMs = Infinity;
-    cachedLastRealLyricEndMs = 0;
     pendingAnimationLines.clear();
     scrollCandidateIndices = [];
     manualScrollActive = false;
@@ -280,8 +278,6 @@
     content.forEach((contentLine, index) => {
       const lead = contentLine.Lead;
       if (!lead || !lead.Syllables || !lead.Syllables.length) return;
-      cachedFirstRealLyricStartMs = Math.min(cachedFirstRealLyricStartMs, lead.StartTime * 1000);
-      cachedLastRealLyricEndMs = Math.max(cachedLastRealLyricEndMs, lead.EndTime * 1000);
       // Static (unsynced) lines get the .static class so CSS can paint them at
       // full opacity / alpha-1 regardless of the per-state Sung/NotSung dim
       const lineElement = h("div", {

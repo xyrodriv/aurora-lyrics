@@ -47,8 +47,6 @@
     @property --ym-sl-fs-hits-clear { syntax: "<number>"; inherits: false; initial-value: 0; }
     @property --ym-sl-fs-veil-opacity { syntax: "<number>"; inherits: true; initial-value: 0; }
     @property --ym-sl-fs-mv-feather { syntax: "<number>"; inherits: false; initial-value: 0; }
-    @property --ym-sl-fs-mv-fade-x { syntax: "<number>"; inherits: false; initial-value: 0; }
-    @property --ym-sl-fs-mv-fade-y { syntax: "<number>"; inherits: false; initial-value: 0; }
 
     .ym-sl-panel {
       position: relative !important;
@@ -1243,7 +1241,7 @@
         --ym-sl-fs-nolyr-center: 23vw;
       }
     }
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-hits, .ym-sl-fs-mode-background) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-hits) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
       translate: var(--ym-sl-fs-nolyr-center, 0px) 0;
     }
     .ym-sl-fs-overlay .ym-sl-fs-lyrics .LyricsContainer {
@@ -1302,9 +1300,6 @@
       transition: opacity .27s ease, transform .36s cubic-bezier(.2,.75,.25,1);
     }
     .ym-sl-fs-av[hidden] { display: none; }
-    .ym-sl-fs-mode-background .ym-sl-fs-av {
-      bottom: max(env(safe-area-inset-bottom), 80px);
-    }
     @starting-style {
       .ym-sl-fs-av { opacity: 0; transform: translateY(7px); }
     }
@@ -1388,7 +1383,7 @@
     .ym-sl-fs-volume-group > .ym-sl-fs-av button:focus-visible { outline: 2px solid white; }
     .ym-sl-fs-volume-group > .ym-sl-fs-av svg { width: 48%; height: 48%; }
     /* The left Stage dock shares its bottom row with the switch. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background,.ym-sl-fs-mode-hits):is(.ym-sl-fs-has-video,:not(.ym-sl-fs-cover-left)):has(> .ym-sl-fs-av:not([hidden])) .ym-sl-fs-volume-group {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-hits):is(.ym-sl-fs-has-video,:not(.ym-sl-fs-cover-left)):has(> .ym-sl-fs-av:not([hidden])) .ym-sl-fs-volume-group {
       box-sizing: border-box;
       padding-left: clamp(98px, 7vw, 118px);
     }
@@ -1618,42 +1613,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics {
       padding-left: clamp(18px, 2vw, 36px);
     }
-    /* "Background" layout: media fills the overlay (3% padding = card inset
-       via the video's inline padding-box sizing); lyrics float on the right
-       with a backdrop blur and a left-edge fade. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-media {
-      left: 0;
-      width: 100%;
-      padding: 0;
-      box-sizing: border-box;
-      z-index: 1;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-media > video {
-      border-radius: 0;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-lyrics {
-      left: 61%;
-      width: max(39%, 320px);
-      /* Asymmetric padding so lyric text starts past the left-edge fade.
-         No vertical inset, same as the side layout: the column owns the full
-         screen height and dissolves at the monitor's own edges. */
-      padding: 0 clamp(24px, 4vw, 72px) 0 clamp(80px, 6vw, 120px);
-      box-sizing: border-box;
-      /* No permanent black surface: the shade layer below is the readability
-         layer (shade + blur), and it is always on while the lyrics are. */
-      background: transparent;
-      --ym-sl-fs-mv-fade-x: 1;
-      -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.5) 4%, #000 16%, #000 100%);
-      mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.5) 4%, #000 16%, #000 100%);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      transition:
-        opacity 1.1s ease,
-        left .45s cubic-bezier(.22, .61, .36, 1),
-        width .45s cubic-bezier(.22, .61, .36, 1),
-        transform .45s cubic-bezier(.22, .61, .36, 1),
-        padding .45s cubic-bezier(.22, .61, .36, 1);
-    }
     .ym-sl-fs-lyrics-shade {
       display: none;
       position: absolute;
@@ -1691,10 +1650,6 @@
          torn mask. It is a plain gradient layer (no backdrop-filter over video,
          see the has-video rule), so animating it costs nothing. */
       transition: opacity .22s ease, left .52s cubic-bezier(.22, .61, .36, 1);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-lyrics-shade {
-      display: block;
-      opacity: var(--ym-sl-fs-lyrics-shade-opacity, 0);
     }
     /* Video + Lyrics: the lyric column floats over the ambient backdrop too
        (Kawarp for songs and still uploads, a blurred frame for live MVs), and
@@ -1743,56 +1698,6 @@
     body:has(> .ym-sl-fs-overlay) #nav-bar-background {
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-lyrics > * {
-      position: relative;
-      z-index: 3;
-    }
-    /* The readability layer is constant (see syncFullscreenLyricsShade); only
-       its state - lyrics visible or not - moves its opacity. */
-    /* During a long intro or instrumental gap, dim rather than remove the
-       lyrics so the video remains the visual focus. The hidden-toggle rule
-       below still wins when the user explicitly hides lyrics. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-gap-dim .ym-sl-fs-lyrics {
-      opacity: 0;
-    }
-    /* Let the user preview the hidden lyric area without fully bringing it
-       back. Opacity 0 still participates in hit testing, so hovering the
-       lyric panel can reveal it at a quiet 60% while the gap continues. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-gap-dim .ym-sl-fs-lyrics:hover {
-      opacity: .6;
-    }
-    /* Intro lyrics stay completely hidden until the first real line begins,
-       including on hover. Later instrumental gaps retain the 60% hover preview. */
-    /* TTML credits stay visible while the lyrics auto-hide.
-       The panel is no longer faded out WHOLESALE, because the credits footer lives
-       INSIDE it, after the last line — fading the panel took the attribution with
-       it. Instead only the LINE elements are hidden, so the credits survive.
-       - visibility, not display: the renderer measures line boxes for scrolling,
-         and display:none would collapse them all to zero.
-       - the credits are stuck to the bottom of the scrollport, because their
-         natural position is below the fold while the lines still occupy space. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-intro-dim .ym-sl-fs-lyrics,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-intro-dim .ym-sl-fs-lyrics:hover,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-final-dim .ym-sl-fs-lyrics,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-final-dim .ym-sl-fs-lyrics:hover {
-      opacity: 1;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-intro-dim .VirtualLyricsContainer > *:not(.ym-sl-credits),
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-final-dim .VirtualLyricsContainer > *:not(.ym-sl-credits) {
-      visibility: hidden;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-intro-dim .ym-sl-credits,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-final-dim .ym-sl-credits {
-      position: sticky;
-      bottom: 0;
-    }
-    /* Background-mode toggle state: the live lyrics stay mounted so timing
-       continues, but the whole lyric surface fades away smoothly. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-lyrics-hidden .ym-sl-fs-lyrics {
-      opacity: 0;
-      pointer-events: none;
-      transform: translateX(18px);
     }
     /* Fullscreen playback controls use the same chrome as the layout controls,
        but their placement follows the selected layout. */
@@ -1875,10 +1780,6 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-idle .ym-sl-fs-play-chip {
-      opacity: 0;
-      pointer-events: none;
-    }
     /* The three transport buttons as one group. Spaced 14px to match the chip's
        own gap, so wrapping them changed nothing visually — it exists so the side
        layout can centre THIS group on the title. */
@@ -1886,62 +1787,6 @@
       display: flex;
       align-items: center;
       gap: 14px;
-    }
-    /* Transient "no lyrics" notice — fullscreen Video Background only. The lyrics
-       panel there stays hidden until the first line actually plays, so a track
-       with no lyrics used to fail completely silently. Sits dead
-       centre, non-interactive, and self-dismissing, so it can never block the
-       video it is reporting on. */
-    .ym-sl-fs-notice {
-      position: absolute;
-      /* Right-hand side, aligned with the lyrics column's own right padding so it
-         reads as part of that surface rather than a floating banner, and keeps
-         the middle of the video clear. */
-      top: 50%;
-      right: clamp(24px, 4vw, 72px);
-      z-index: 5;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 13px 20px;
-      border-radius: 14px;
-      background: rgba(10, 11, 14, .74);
-      -webkit-backdrop-filter: blur(14px) saturate(120%);
-      backdrop-filter: blur(14px) saturate(120%);
-      color: #fff;
-      font-size: 15px;
-      font-weight: 600;
-      letter-spacing: .01em;
-      /* The load-failure line is far longer than "No lyrics found.", so wrap
-         instead of running off the screen. */
-      max-width: min(560px, 80vw);
-      line-height: 1.4;
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(-50%) scale(.97);
-      transition: opacity .3s ease, transform .3s cubic-bezier(.22, .61, .36, 1);
-    }
-    .ym-sl-fs-notice.show {
-      opacity: 1;
-      transform: translateY(-50%) scale(1);
-    }
-    /* Dismissal countdown. Tabular figures so the pill does not twitch as the
-       digit's width changes. */
-    .ym-sl-fs-notice-count {
-      flex: 0 0 auto;
-      min-width: 1.1em;
-      text-align: right;
-      font-size: 13px;
-      font-weight: 700;
-      color: rgba(255, 255, 255, .6);
-      font-variant-numeric: tabular-nums;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-notice,
-      .ym-sl-fs-notice.show {
-        transform: translateY(-50%);
-        transition: opacity .3s ease;
-      }
     }
     .ym-sl-fs-options-button {
       white-space: nowrap;
@@ -2632,12 +2477,6 @@
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-player-dislike--edge {
       display: none;
     }
-    /* Video Background layout: the video IS the backdrop, so the edge rating
-       buttons would float over it with nothing to anchor to. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-player-like--edge,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-player-dislike--edge {
-      display: none;
-    }
     .ym-sl-fs-controls {
       position: absolute;
       top: 18px;
@@ -2684,18 +2523,6 @@
       opacity: 0;
       pointer-events: none;
       transform: translateY(-8px);
-    }
-    /* Bright-video controls scrim (QoL). The chrome is
-       surface-less by design, so over a bright / near-white music video it
-       washes out completely — worst once the lyrics (and their readability
-       shade) are hidden. In Video Background only, a high sampled video
-       brightness adds a soft dark fill so the transport stays legible. Toggled
-       from setFullscreenBrightVideo() with hysteresis; the fill is transitioned
-       so crossing the threshold is not a hard pop. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-bright-video .ym-sl-fs-controls,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-bright-video .ym-sl-fs-play-chip,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-bright-video .ym-sl-fs-scrubber {
-      background: rgba(0,0,0,.45);
     }
     /* ===== idle "fill ring" cursor indicator ==============================
        Shown in fullscreen once the pointer STOPS moving: a hollow white ring
@@ -2783,71 +2610,8 @@
     }
     .ym-sl-fs-controls button:hover,
     .ym-sl-fs-controls select:hover { background: rgba(255,255,255,.15); }
-    /* The generic fullscreen button rule has higher specificity than a plain
-       class selector, so keep the hidden state equally specific. */
-    /* The Hide lyrics button is always in the flex row, but collapses to zero
-       width outside Video Background. This makes appearance/disappearance
-       interpolate instead of snapping between display:none and inline-flex. */
-    .ym-sl-fs-controls button.ym-sl-fs-lyrics-toggle {
-      display: inline-flex !important;
-      overflow: hidden;
-      max-width: 0;
-      min-width: 0;
-      width: 0;
-      padding-left: 0 !important;
-      padding-right: 0 !important;
-      border-left-width: 0;
-      border-right-width: 0;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      /* Collapse the gap before the zero-width button, so the visible row is
-         still Exit · Options · Layout when this sits before Layout. */
-      margin-left: -8px;
-      transform: scale(.88) translateY(4px);
-      transition:
-        max-width .32s cubic-bezier(.22,.61,.36,1),
-        width .32s cubic-bezier(.22,.61,.36,1),
-        margin-left .32s cubic-bezier(.22,.61,.36,1),
-        padding .32s cubic-bezier(.22,.61,.36,1),
-        border-width .32s cubic-bezier(.22,.61,.36,1),
-        opacity .22s ease, visibility 0s linear .32s,
-        transform .32s cubic-bezier(.22,.61,.36,1);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-mode-background .ym-sl-fs-lyrics-toggle {
-      max-width: 120px;
-      width: auto;
-      padding-left: 10px !important;
-      padding-right: 10px !important;
-      border-left-width: 1px;
-      border-right-width: 1px;
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-      margin-left: 0;
-      transform: scale(1) translateY(0);
-      transition-delay: 0s;
-    }
-    /* Keep the reverse transition symmetric. The hidden state waits only for
-       opacity/geometry to finish before becoming non-interactive, instead of
-       instantly removing the button from layout. */
-    .ym-sl-fs-controls button.ym-sl-fs-lyrics-toggle:not(:hover) {
-      transition-delay: 0s;
-    }
-    /* ===== no-video fullscreen: icon-pill chrome =====
-       Audio-only tracks get the Ableton-parity look: a pill control row of
-       circular icon buttons plus a pill progress bar. Music videos keep their
-       original text buttons and thin hover-only scrubber; per spec they gain
-       the title and nothing else. So every control carries BOTH a text label
-       and a glyph, and the variant decides which one is visible. */
-    .ym-sl-fs-controls .ym-sl-fs-btn-icon { display: none; }
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-controls .ym-sl-fs-btn-label {
-      display: none;
-    }
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-controls .ym-sl-fs-btn-icon {
-      display: block;
-    }
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-controls button.ym-sl-fs-icon-btn {
+    /* ===== corner buttons ===== */
+    .ym-sl-fs-overlay .ym-sl-fs-controls button.ym-sl-fs-icon-btn {
       width: 36px;
       height: 36px;
       min-width: 36px;
@@ -2862,50 +2626,55 @@
       justify-content: center;
       flex: 0 0 auto;
       cursor: pointer;
-      transition: background .18s ease, color .18s ease, transform .18s ease;
+      transition: background .18s ease, color .18s ease, transform .16s ease;
     }
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-controls button.ym-sl-fs-icon-btn svg {
+    .ym-sl-fs-overlay .ym-sl-fs-controls button.ym-sl-fs-icon-btn svg {
       width: 18px;
       height: 18px;
       display: block;
     }
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-controls button.ym-sl-fs-icon-btn:hover {
+    .ym-sl-fs-overlay .ym-sl-fs-controls button.ym-sl-fs-icon-btn:hover {
       background: rgba(255,255,255,.14);
       color: #fff;
-      transform: scale(1.06);
     }
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-controls button.ym-sl-fs-icon-btn:focus-visible {
+    .ym-sl-fs-overlay .ym-sl-fs-controls button.ym-sl-fs-icon-btn:active { transform: scale(.96); }
+    .ym-sl-fs-overlay .ym-sl-fs-controls button.ym-sl-fs-icon-btn:focus-visible {
       outline: 2px solid rgba(255,255,255,.7);
       outline-offset: 1px;
     }
-    /* Hide-lyrics only expands in Video Background mode, which requires a live
-       video. With no video it stays collapsed, sized for the round icon
-       button; the music-video variant keeps its original text collapse above.
-       NO BACKTICKS IN THIS COMMENT BLOCK - it sits inside a template literal. */
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video)
-      .ym-sl-fs-controls button.ym-sl-fs-icon-btn.ym-sl-fs-lyrics-toggle {
-      width: 0;
-      min-width: 0;
-      max-width: 0;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transform: scale(.88);
-      /* Cancel the pill's 2px flex gap; the hidden slot now sits between
-         Options and Layout rather than after Layout. */
-      margin-left: -2px;
-      transition:
-        width .32s cubic-bezier(.22,.61,.36,1),
-        max-width .32s cubic-bezier(.22,.61,.36,1),
-        margin-left .32s cubic-bezier(.22,.61,.36,1),
-        opacity .22s ease, visibility 0s linear .32s,
-        transform .32s cubic-bezier(.22,.61,.36,1);
-    }
-    /* Pill surface for the control row, no-video only. */
-    .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-controls {
+    .ym-sl-fs-overlay .ym-sl-fs-controls {
       border-radius: 999px;
       padding: 6px 8px;
       gap: 2px;
+    }
+    /* A portrait screen puts them right on the picture, whatever its colour. */
+    .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-controls { gap: 6px; }
+    .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-controls button.ym-sl-fs-icon-btn { background: rgba(0,0,0,.42); color: #fff; }
+    .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-controls button.ym-sl-fs-icon-btn:hover { background: rgba(0,0,0,.6); }
+    .ym-sl-fs-overlay:not(.ym-sl-fs-in-page) .ym-sl-fs-exit-btn.ym-sl-fs-exit-btn.ym-sl-fs-exit-btn { display: none; }
+    /* The layout glyph shows the layout you are on. Pointing at it previews the
+       one a click goes to. */
+    .ym-sl-fs-glyph-art { transform-box: fill-box; transform-origin: left center; }
+    /* Uneven, like lines of a song: three equal ones read as a menu. */
+    .ym-sl-fs-glyph-line { --ym-sl-fs-glyph-w: 20px; }
+    .ym-sl-fs-glyph-line:nth-of-type(3) { --ym-sl-fs-glyph-w: 13px; }
+    .ym-sl-fs-glyph-line:nth-of-type(4) { --ym-sl-fs-glyph-w: 17px; }
+    .ym-sl-fs-hits-layout .ym-sl-fs-glyph-art { opacity: 0; transform: scaleX(.4); }
+    .ym-sl-fs-hits-layout .ym-sl-fs-glyph-line { x: 2px; width: var(--ym-sl-fs-glyph-w); }
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      .ym-sl-fs-glyph-art { transition: opacity .18s ease, transform .24s cubic-bezier(.23, 1, .32, 1); }
+      .ym-sl-fs-glyph-line {
+        transition: x .24s cubic-bezier(.23, 1, .32, 1), width .24s cubic-bezier(.23, 1, .32, 1);
+      }
+      .ym-sl-fs-glyph-line:nth-of-type(3) { transition-delay: .03s; }
+      .ym-sl-fs-glyph-line:nth-of-type(4) { transition-delay: .06s; }
+      .ym-sl-fs-layout-btn:hover .ym-sl-fs-glyph-art { opacity: 0; transform: scaleX(.4); }
+      .ym-sl-fs-layout-btn:hover .ym-sl-fs-glyph-line { x: 2px; width: var(--ym-sl-fs-glyph-w); }
+      .ym-sl-fs-hits-layout:hover .ym-sl-fs-glyph-art { opacity: 1; transform: none; }
+      .ym-sl-fs-hits-layout:hover .ym-sl-fs-glyph-line { x: 15px; width: 7px; }
+      .ym-sl-fs-glyph-knob { transition: transform .24s cubic-bezier(.23, 1, .32, 1); }
+      :is(.ym-sl-fs-options-btn, .ym-sl-fs-hits-options):hover .ym-sl-fs-glyph-knob { transform: translateX(6px); }
+      :is(.ym-sl-fs-options-btn, .ym-sl-fs-hits-options):hover .ym-sl-fs-glyph-knob:nth-of-type(2) { transform: translateX(-6px); }
     }
     /* Pill progress bar, no-video only: always visible and substantial,
        replacing the thin hover-only line the music-video variant keeps.
@@ -2925,23 +2694,6 @@
       border-radius: 999px;
       background: none;
       box-shadow: none;
-    }
-    /* Idle auto-hide is scoped to Video Background only: the
-       transport chrome stays put in Side and Lyrics Only. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background:not(.ym-sl-fs-has-video).ym-sl-fs-idle .ym-sl-fs-scrubber {
-      opacity: 0;
-      pointer-events: none;
-    }
-    /* The MUSIC-VIDEO counterpart of the rule above. Without it
-       the playbar stayed up on idle whenever the track HAS a video: the rule above
-       is scoped to :not(.ym-sl-fs-has-video), and with the pointer still sitting
-       inside the window the overlay's own :hover rule kept re-asserting opacity 1.
-       So the transport chip faded out on the idle timer and the scrubber did not.
-       Leaving the window already hid it — that drops :hover — which is why the bug
-       only showed up when the mouse was parked inside the browser. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-has-video.ym-sl-fs-idle .ym-sl-fs-scrubber {
-      opacity: 0;
-      pointer-events: none;
     }
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-scrubber input[type="range"] {
       height: 4px;
@@ -3188,8 +2940,7 @@
     /* Anchored by its TOP edge now, so the extra rows have to unfurl downward
        and the scale has to grow out of the top-left corner rather than the
        bottom one it was written for. */
-    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup-row ~ .ym-sl-fs-nextup-row,
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-mode-background .ym-sl-fs-nextup-row ~ .ym-sl-fs-nextup-row {
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup-row ~ .ym-sl-fs-nextup-row {
       transform-origin: top left;
     }
     .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup {
@@ -3208,15 +2959,10 @@
        an inline variable on the panel, so it is overridden on the CHILDREN that
        read it - inheritance loses to any declaration on the element itself.
        syncFsNextUpShift keeps publishing its number; this just ignores it. */
-    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta),
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-mode-background .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
+    .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
       --ym-sl-fs-nu-shift: 0px;
     }
-    /* Artwork on the RIGHT, in the two compositions that put a big cover behind
-       or beside the words: STAGE (the side layout with the artwork blown up -
-       it is a variant of side, NOT of background mode, which is why keying this
-       on ym-sl-fs-mode-background alone left the queue in its default corner)
-       and background mode proper. The words take the LEFT half in both, so the
+    /* Artwork on the RIGHT in Stage Mode: the words take the LEFT half, so the
        artwork covers the right and the free corner is the BOTTOM-left: the
        queue mirrors to that corner. It stays bottom-anchored, so the entry and
        freeze transforms from the base rule still apply unchanged - only the
@@ -3225,15 +2971,13 @@
 
        (0,4,0) against the blanket ".ym-sl-fs-stage .ym-sl-fs-nextup { right:22px }"
        rule's (0,3,0), so it wins without needing !important. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-cover-left .ym-sl-fs-nextup {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup {
       top: auto;
       left: 22px;
       right: auto;
       bottom: 22px;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta),
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
       --ym-sl-fs-nu-shift: 0px;
     }
     /* Next-up rows are display-only (click-to-jump abandoned): strip
@@ -3628,30 +3372,6 @@
       from { transform: rotate(0deg); }
       to   { transform: rotate(360deg); }
     }
-    /* ===== Video Background: the title rides the chrome's reveal ==========
-       In this layout the media is the full-bleed backdrop, so the title has
-       nothing to sit under and used to stay on screen permanently over the
-       video (found by). It now follows exactly the
-       pattern .ym-sl-fs-controls uses: hidden at rest, fades in on
-       hover/focus-within, and hides again on idle - so the hover rule comes
-       first and the idle rule after it, since they carry equal specificity.
-       This opacity/transform transition reveals the fullscreen chrome.
-       Side and Lyrics Only are untouched - there the title is part of the
-       composition. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-fs-title {
-      opacity: 0;
-      transform: translateX(-50%) translateY(-4px);
-      transition: opacity .24s ease, transform .24s ease;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background:hover .ym-sl-fs-title,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background:focus-within .ym-sl-fs-title {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-idle .ym-sl-fs-title {
-      opacity: 0;
-      transform: translateX(-50%) translateY(-4px);
-    }
     /* ===== bottom stack: title -> transport chip -> scrubber pill =========
        BOTH variants put the title under the media and the chrome under the
        title, and BOTH align horizontally to the media pane instead of the
@@ -3659,8 +3379,7 @@
        while the cover art was off to the left - the earlier pass
        only applied the pane alignment to the music-video branch, which is why
        the no-video case stayed centred.
-       Video Background is excluded: there the media is the full-bleed backdrop
-       and a centred title is correct. The title keeps its translateX(-50%)
+       The title keeps its translateX(-50%)
        centring, so only the left value changes.
        The title anchors to the pane's MIDPOINT, NOT a hard 29%. 29% was the
        midpoint of the OLD pane (left: 4% + 50% / 2); the pane has since moved to
@@ -3803,26 +3522,6 @@
     .ym-sl-fs-media {
       transition: opacity .25s ease;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-mode-background .ym-sl-fs-media {
-      border-radius: 0;
-    }
-    /* The video box moves between measured rectangles. Only its appearance
-       transitions in CSS, so it never competes with the box animation. */
-    .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion {
-      --ym-sl-fs-mv-motion: .6s cubic-bezier(.4, 0, .2, 1);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-media {
-      transition:
-        border-radius var(--ym-sl-fs-mv-motion),
-        --ym-sl-fs-mv-feather var(--ym-sl-fs-mv-motion),
-        opacity .25s ease !important;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-media > video {
-      transition: border-radius var(--ym-sl-fs-mv-motion), object-position var(--ym-sl-fs-mv-motion);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics-shade {
-      transition: left var(--ym-sl-fs-mv-motion), opacity var(--ym-sl-fs-mv-motion);
-    }
     /* ===== track-change dissolve ==========================
        ⭐ Fading ONLY .ym-sl-fs-media was invisible for music videos. The ambient
        backdrop behind it (Kawarp / the blurred-video canvas) is a blurred copy of
@@ -3906,8 +3605,7 @@
     /* ===== bottom band: reserve room for the title + playback chrome ======
        the spec: everything lives UNDER the media, so the media
        pane stops short of the overlay bottom and the title/controls occupy
-       the band that is left. Scoped to side mode only - in Video Background
-       the video IS the backdrop and must stay full-bleed, and Lyrics Only has
+       the band that is left. Scoped to side mode only - Lyrics Only has
        no media at all. The media host transition does not list bottom, so
        this inset snaps between layouts rather than animating; that is
        deliberate (animating a host that carries JS-measured media is what
@@ -5046,11 +4744,6 @@
       pointer-events: none;
       transform: translateY(6px);
     }
-    /* In Video Background the fullscreen volume bar owns the bottom-right
-       corner. Keep the jump pill above it instead of letting the two overlap. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background.ym-sl-fs-has-video .ym-sl-jump {
-      bottom: 68px;
-    }
     /* Fullscreen: Next up owns the bottom-right corner, and hovering it unfurls
        four rows over a frost panel that bleeds 16px past the box - which buried
        this pill, so the jump was unclickable exactly when the queue was open.
@@ -5175,11 +4868,6 @@
       .ym-sl-fs-overlay:hover .ym-sl-fs-controls,
       .ym-sl-fs-overlay:focus-within .ym-sl-fs-controls {
         transform: translateY(0) scale(.82);
-      }
-      /* Match the compact 4px row gap so the collapsed Hide lyrics slot does
-         not pull Layout into Options on short screens. */
-      .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-controls button.ym-sl-fs-lyrics-toggle {
-        margin-left: -4px;
       }
     }
     /* Lower-resolution YTM pages can have a short viewport where the native
@@ -5693,8 +5381,7 @@
     #ym-sl-panel.ym-sl-word-sync-warning-active .ym-sl-translate-chip {
       top: 44px;
     }
-    /* Background mode hides the lyrics chrome; this notice belongs with it. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-background .ym-sl-lrclib-word-note,
+    /* An ad has no lyrics to warn about. */
     #ym-sl-panel.ym-sl-ad-active .ym-sl-lrclib-word-note {
       display: none;
     }
@@ -7808,6 +7495,7 @@
       .rv-translation{margin-top:.24em}
       .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
       .rv-line:is(:hover,:active){background:none}
+      .rv-lyrics-only.rv-in-fade .rv-line{pointer-events:none}
       .rv-line:active:not(.singing){transform:none}
       .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(var(--rv-text,clamp(26px,6.2cqw,62px))*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
       /* Matches --ym-sl-fs-hits-text; this frame is 93% of the screen wide. */
@@ -8021,8 +7709,7 @@
        windows get their own composition: the WORDS keep the screen, the art
        shrinks to a now-playing card in the bottom-left corner, and the
        transport sits beside it in one bottom band. Scoped to the cover-art
-       side layout - Video Background is an overlay by design and Lyrics Only
-       has no media at all. */
+       side layout - Lyrics Only has no media at all. */
     @media (max-aspect-ratio: 1 / 1) {
       /* Both portrait compositions share one edge treatment: the lyric pane
          has real top/bottom edges here (unlike the thin side columns), and a
@@ -8174,7 +7861,7 @@
          ratio decides the height, capped for tall clips), the words fill the
          space under it, and the transport becomes a player overlay that fades
          in when the video is hovered - like every other video player. */
-      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) {
+      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) {
         --ym-sl-fs-portrait-video-h: min(calc(100vw / var(--ym-sl-fs-video-ratio, 1.7777778)), 46vh);
         /* The seam under the video is a real edge; the bottom fade is shorter
            here because nothing sits below the pane. */
@@ -8221,11 +7908,23 @@
           transparent 100%
         );
       }
+      /* Padding would end the words before the pane mask can fade them. */
+      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-lyrics {
+        padding-block: 0;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-lyrics #ym-sl-panel.SpicyRenderer .LyricsContent {
+        --ym-sl-lyrics-offset: 0px !important;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
+      /* The notes at the top of the panel stay below that fade. */
+      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) :is(.ym-sl-mv-sync-chip, .ym-sl-source-chip, .ym-sl-translate-chip) {
+        margin-top: clamp(24px, 4vh, 56px);
+      }
       /* The horizontal readability shade is for a COLUMN of words beside a
          picture. Both portrait compositions abandon the column (video on top
          with the words full-width under it; cover art as a corner card), so the
-         half-width band has nothing left to protect. Video Background keeps
-         its shade - there the video is still the full-bleed backdrop. */
+         half-width band has nothing left to protect. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
         display: none;
       }
@@ -9001,7 +8700,7 @@
       }
     }
     @media (aspect-ratio > 1 / 1) {
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         /* Reserve room under the cover for the dock in short landscape windows. */
         --ym-am-cover: min(34vw, 57vh, max(64px, calc(78vh - 160px)));
         --ym-am-row-gap: clamp(9px, min(calc(var(--ym-am-cover) * .04873), calc(11vh - 52px)), 38px);
@@ -9009,24 +8708,24 @@
         --ym-am-lift: clamp(4px, 1.1111vh, 16px);
         --ym-am-transport-balance: calc(var(--ym-am-row-gap) * .2);
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
         top: calc(var(--ym-am-top) - var(--ym-am-lift));
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
         top: calc(var(--ym-am-top) - var(--ym-am-lift) + var(--ym-am-cover) + var(--ym-am-meta-gap));
         row-gap: var(--ym-am-row-gap);
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > :is(.ym-sl-fs-title, .ym-sl-fs-volume-group) {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > :is(.ym-sl-fs-title, .ym-sl-fs-volume-group) {
         margin-block: 0;
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls .ym-sl-fs-title-inner {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls .ym-sl-fs-title-inner {
         row-gap: calc(var(--ym-am-row-gap) / 6);
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-scrubber {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-scrubber {
         margin-block: calc(var(--ym-am-meta-gap) - var(--ym-am-row-gap)) 0;
       }
       /* Counter the timestamps' height while keeping the volume rail in place. */
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-play-chip {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-play-chip {
         margin-block: calc(-1 * var(--ym-am-transport-balance)) var(--ym-am-transport-balance);
       }
     }
@@ -9035,145 +8734,145 @@
        A bigger cover with matching controls, and the lyrics moved over to keep
        the spacing. --ym-am-cover stays the base unit, so the text keeps its
        normal size; only --ym-am-wide grows. Music videos get the same controls and
-       hide them with the pointer. Video Background and Lyrics Only are untouched. */
+       hide them with the pointer. Lyrics Only is untouched. */
     @media (aspect-ratio > 1 / 1) {
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) {
         --ym-am-bar: max(5px, calc(var(--ym-am-cover) * .01624));
         --ym-am-bar-hover: max(7px, calc(var(--ym-am-cover) * .0211));
         --ym-am-side-glyph: max(22px, calc(var(--ym-am-cover) * .0439));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek {
         height: var(--ym-am-bar);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek,
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek:focus {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek,
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek:focus {
         height: var(--ym-am-bar-hover);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-transport {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-transport {
         gap: calc(var(--ym-am-cover) * .065);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) {
         width: calc(var(--ym-am-cover) * .0975);
         height: calc(var(--ym-am-cover) * .0975);
         color: #fff;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) svg {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) svg {
         width: max(30px, calc(var(--ym-am-cover) * .0747));
         height: max(30px, calc(var(--ym-am-cover) * .0747));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-play {
         width: calc(var(--ym-am-cover) * .117);
         height: calc(var(--ym-am-cover) * .117);
         color: #fff;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play svg {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-play svg {
         width: max(36px, calc(var(--ym-am-cover) * .0845));
         height: max(36px, calc(var(--ym-am-cover) * .0845));
         opacity: 1;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat) svg {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat) svg {
         width: var(--ym-am-side-glyph);
         height: var(--ym-am-side-glyph);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat):not(.active, :hover) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat):not(.active, :hover) {
         opacity: .72;
       }
       /* Line the outer icons up with the cover edges, not their 40px buttons. */
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-shuffle {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-shuffle {
         margin-left: calc((var(--ym-am-side-glyph) - 40px) / 2);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-repeat {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-repeat {
         margin-right: calc((var(--ym-am-side-glyph) - 40px) / 2);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-icon {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-volume-icon {
         width: max(14px, calc(var(--ym-am-cover) * .0357));
         height: max(14px, calc(var(--ym-am-cover) * .0357));
         opacity: .72;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
         background: rgba(255, 255, 255, .75);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media,
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media > :is(.ym-sl-fs-art, .ym-aa-host, .ym-sl-fs-art-ghost, .ym-sl-fs-art-ui) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media,
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media > :is(.ym-sl-fs-art, .ym-aa-host, .ym-sl-fs-art-ghost, .ym-sl-fs-art-ui) {
         border-radius: calc(var(--ym-am-cover) * .0195);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         --ym-am-wide: calc(var(--ym-am-cover) * 1.105);
         --ym-am-wide-inset: calc((42.5vw + clamp(24px, 4vw, 72px) - var(--ym-am-wide)) * .5);
         --ym-am-wide-top: calc(var(--ym-am-top) - var(--ym-am-lift) - var(--ym-am-cover) * .083);
       }
       /* Without lyrics the same column moves to the middle. */
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         --ym-sl-fs-nolyr-center: calc(50vw - var(--ym-am-wide-inset) - var(--ym-am-wide) / 2);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-no-lyrics.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-no-lyrics.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         --ym-sl-fs-nolyr-center: calc(var(--ym-am-wide-inset) + var(--ym-am-wide) / 2 - 50vw);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
         left: var(--ym-am-wide-inset);
         top: var(--ym-am-wide-top);
         width: var(--ym-am-wide);
         height: var(--ym-am-wide);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
         left: var(--ym-am-wide-inset);
         top: calc(var(--ym-am-wide-top) + var(--ym-am-wide) + var(--ym-am-meta-gap));
         width: var(--ym-am-wide);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics,
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics,
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade {
         left: 41.4%;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
         left: calc(100% - var(--ym-am-wide-inset) - var(--ym-am-wide));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics {
         left: 4.6%;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
         left: 0;
         right: 41.4%;
       }
       /* Music videos share the sizes above, Stage Mode included. */
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) {
         --ym-am-cover: min(32vw, 57vh);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title-artist {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-artist {
         font-size: max(14px, calc(var(--ym-am-cover) * .0357));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
         font-size: max(12px, calc(var(--ym-am-cover) * .0292));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-meta {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-video-meta {
         align-items: center;
         margin-bottom: calc(var(--ym-am-cover) * .0357);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-video-actions {
         padding-bottom: 0;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-art-like,
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-art-like svg {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-art-like,
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-art-like svg {
         width: max(24px, calc(var(--ym-am-cover) * .052));
         height: max(24px, calc(var(--ym-am-cover) * .052));
         min-width: 0;
         min-height: 0;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-thumb-outline path {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-thumb-outline path {
         stroke: #fff;
         stroke-width: 1.15px;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber {
         margin-bottom: calc(var(--ym-am-cover) * .039);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-time {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-time {
         font-size: max(11px, calc(var(--ym-am-cover) * .0244));
         font-weight: 500;
         color: rgba(255, 255, 255, .64);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-seek {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-seek {
         background: transparent;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-seek::-webkit-slider-runnable-track {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-seek::-webkit-slider-runnable-track {
         height: 100%;
         background: linear-gradient(to right,
           rgba(255, 255, 255, .96) 0%,
@@ -9182,46 +8881,46 @@
           rgba(255, 255, 255, .28) 100%);
         box-shadow: none;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-track {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-track {
         height: 100%;
         background: rgba(255, 255, 255, .28);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-progress {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-progress {
         height: 100%;
         background: rgba(255, 255, 255, .96);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-webkit-slider-thumb {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-webkit-slider-thumb {
         opacity: 0;
         box-shadow: none;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-thumb {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-thumb {
         opacity: 0;
         box-shadow: none;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-play-chip {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-play-chip {
         margin-bottom: calc(var(--ym-am-cover) * .0585);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-group {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-volume-group {
         display: flex;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-volume::before {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-volume::before {
         height: var(--ym-am-bar);
         background: rgba(255, 255, 255, .28);
         box-shadow: none;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
         height: var(--ym-am-bar);
         box-shadow: none;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-group:hover .ym-sl-fs-player-volume::before,
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-group:hover .ym-sl-fs-volume-fill {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-volume-group:hover .ym-sl-fs-player-volume::before,
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-volume-group:hover .ym-sl-fs-volume-fill {
         height: var(--ym-am-bar-hover);
       }
       /* The video and its controls are one column. A tall video narrows the
          whole column instead of pushing the controls off the bottom, and the gap
          above and below leaves room for the Next Up card. Only very narrow
          videos crop. */
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         --ym-mv-ratio: var(--ym-sl-fs-video-ratio, 1.7777778);
         --ym-mv-controls: max(calc(var(--ym-am-cover) * .43 + 8px), calc(var(--ym-am-cover) * .184 + 128px));
         --ym-mv-edge: max(6vh, min(78px, 12vh));
@@ -9233,56 +8932,56 @@
         --ym-mv-y: min(calc(2.5vh - 5px - var(--ym-mv-controls) / 4),
           calc(55vh - var(--ym-mv-edge) - 20px - var(--ym-mv-h) / 2 - var(--ym-mv-controls)));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage).ym-sl-fs-no-lyrics {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage).ym-sl-fs-no-lyrics {
         --ym-mv-x: var(--ym-sl-fs-nolyr-center);
       }
       /* Pointer gone: only the video and its credit are left, so centre those. */
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         --ym-mv-y: calc(5vh - 10px - (max(22px, min(3vh, 32px)) * 1.16 + 2px + var(--ym-am-cover) * .0428) / 2);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
         left: calc(27vw - var(--ym-mv-w) / 2);
         width: var(--ym-mv-w);
         translate: var(--ym-mv-x, 0px) var(--ym-mv-y);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
         top: 45%;
         height: var(--ym-mv-h);
         max-height: none;
         aspect-ratio: auto;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
         top: calc(45% + var(--ym-mv-h) / 2 + 20px);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-title-byline {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-title-byline {
         width: fit-content;
       }
       /* Percentages are the row's own width, so each row centres by itself.
          A row that already fills the space stays put. */
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
         translate: max(0px, min(calc(var(--ym-mv-w) / 2 - 50%), calc(var(--ym-mv-w) - 52px - 100%))) 0;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-actions) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-actions) {
         opacity: 0;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls * {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls * {
         pointer-events: none;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-actions) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-actions) {
         transition: opacity .3s ease;
       }
       /* Layout changes run their own animation, so the glide is off for them. */
       @media (prefers-reduced-motion: no-preference) {
-        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
           transition: translate .5s cubic-bezier(.22, .8, .3, 1), opacity .25s ease;
         }
-        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
           transition: translate .5s cubic-bezier(.22, .8, .3, 1);
         }
-        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
           transition: translate .8s cubic-bezier(.45, 0, .15, 1) .08s, opacity .25s ease;
         }
-        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
           transition: translate .8s cubic-bezier(.45, 0, .15, 1) .08s;
         }
       }
@@ -9346,10 +9045,15 @@
       transform: none;
       transition: opacity .3s ease;
     }
-    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls > * { pointer-events: auto; }
+    /* A video in portrait hides its transport until the pointer is on the
+       picture. There is no picture here, so the controls stay reachable. */
+    .ym-sl-fs-mode-hits.ym-sl-fs-has-video:not(.ym-sl-fs-idle, .ym-sl-fs-layout-out, .ym-sl-fs-chrome-out) #ym-sl-fs-player-controls { opacity: 1; }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls * { pointer-events: auto; }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-scrubber {
+      order: 1;
       grid-area: 2 / 2;
       position: static;
+      margin: 0;
       display: grid;
       grid-template-columns: 1fr 1fr;
       grid-template-rows: 22px auto;
@@ -9360,10 +9064,23 @@
       transform: none;
     }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-time {
+      grid-area: 2 / 1;
+      justify-self: start;
+      width: auto;
+      min-width: 0;
       color: rgba(255, 255, 255, .72);
       font-size: 12px;
+      font-weight: 500;
+      letter-spacing: .01em;
+    }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-seek + .ym-sl-fs-time {
+      grid-column: 2;
+      justify-self: end;
     }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-play-chip {
+      order: 2;
+      display: flex;
+      justify-content: center;
       grid-area: 1 / 2;
       position: static;
       width: auto;
@@ -9382,7 +9099,9 @@
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-like--edge,
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-dislike--edge { display: none; }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-volume-group {
+      order: 3;
       grid-area: 2 / 3;
+      align-self: center;
       display: flex;
       justify-self: end;
       width: min(100%, 170px);
@@ -9393,6 +9112,7 @@
     }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-volume-icon {
       display: block;
+      flex: none;
       width: 17px;
       height: 17px;
       color: rgba(255, 255, 255, .75);
@@ -9402,13 +9122,17 @@
       --ym-am-bar-hover: 6px;
     }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-seek {
+      grid-area: 1 / 1 / auto / -1;
       width: 100%;
       height: 22px;
     }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-volume {
       flex: 1;
+      min-width: 0;
       height: 22px;
     }
+    .ym-sl-fs-mode-hits.ym-sl-fs-has-video .ym-sl-fs-volume-knob,
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-video-meta { display: none; }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-volume:focus-visible::after {
       content: none;
     }
@@ -9457,7 +9181,7 @@
     .ym-sl-fs-mode-hits.ym-sl-fs-idle:not(:has(:is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) :focus-visible)) :is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) {
       opacity: 0;
     }
-    .ym-sl-fs-mode-hits.ym-sl-fs-idle:not(:has(:is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) :focus-visible)) :is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls > *) {
+    .ym-sl-fs-mode-hits.ym-sl-fs-idle:not(:has(:is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) :focus-visible)) :is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls *) {
       pointer-events: none;
     }
     @media (max-width: 600px) {
@@ -9518,6 +9242,13 @@
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits.ym-sl-fs-idle:not(:has(:is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) :focus-visible)) .ym-sl-fs-lyrics .LyricsContainer {
       --ym-sl-fs-hits-clear: 0;
     }
+    /* Lines in that fade take no pointer, so no hover and no seek. The wheel
+       still reaches the scrollport behind them. */
+    .ym-sl-fs-mode-hits.ym-sl-fs-in-fade .ym-sl-fs-lyrics :is(.line, .FmKaba_lyricLineWrapper, .blyrics--line),
+    .ym-sl-fs-mode-hits.ym-sl-fs-in-fade .ym-sl-fs-lyrics :is(.line, .FmKaba_lyricLineWrapper, .blyrics--line) *,
+    .ym-sl-fs-mode-hits.ym-sl-fs-in-fade .ym-sl-fs-lyrics .line::before {
+      pointer-events: none !important;
+    }
     /* The general fullscreen scrollport has its own bottom fade. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics .LyricsContent {
       -webkit-mask-image: none !important;
@@ -9551,56 +9282,10 @@
       top: calc((100% - 100vh) / 2) !important;
       bottom: auto !important;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics {
-      /* Top and bottom size the pane in both orientations. */
-      height: auto;
-      --ym-sl-fs-mv-mask-x: linear-gradient(90deg,
-        rgba(0, 0, 0, calc(1 - var(--ym-sl-fs-mv-fade-x))) 0,
-        rgba(0, 0, 0, calc(1 - .5 * var(--ym-sl-fs-mv-fade-x))) 4%, #000 16%);
-      mask-image: var(--ym-sl-fs-mv-mask-x);
-      transition:
-        left var(--ym-sl-fs-mv-motion), width var(--ym-sl-fs-mv-motion),
-        top var(--ym-sl-fs-mv-motion), padding var(--ym-sl-fs-mv-motion),
-        transform var(--ym-sl-fs-mv-motion), opacity var(--ym-sl-fs-mv-motion),
-        --ym-sl-fs-mv-fade-x var(--ym-sl-fs-mv-motion),
-        --ym-sl-fs-mv-fade-y var(--ym-sl-fs-mv-motion);
-    }
-    @media (max-aspect-ratio: 1 / 1) {
-      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics {
-        --ym-sl-fs-mv-fade-y: 1;
-      }
-      .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics {
-        --ym-sl-fs-mv-fade-top: clamp(40px, 5vh, 90px);
-        --ym-sl-fs-mv-fade-bottom: clamp(56px, 9vh, 160px);
-        mask-image: var(--ym-sl-fs-mv-mask-x), linear-gradient(to bottom,
-          rgba(0, 0, 0, calc(1 - var(--ym-sl-fs-mv-fade-y))) 0,
-          rgba(0, 0, 0, calc(1 - .45 * var(--ym-sl-fs-mv-fade-y))) calc(var(--ym-sl-fs-mv-fade-top) * .5),
-          #000 var(--ym-sl-fs-mv-fade-top),
-          #000 calc(100% - var(--ym-sl-fs-mv-fade-bottom)),
-          rgba(0, 0, 0, calc(1 - .45 * var(--ym-sl-fs-mv-fade-y))) calc(100% - var(--ym-sl-fs-mv-fade-bottom) * .5),
-          rgba(0, 0, 0, calc(1 - var(--ym-sl-fs-mv-fade-y))) 100%);
-        mask-composite: intersect;
-      }
-      .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion:not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
-        display: block;
-        opacity: 0 !important;
-      }
-    }
     @media (prefers-reduced-motion: reduce) {
       .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-lyrics {
         transition: opacity .22s ease;
       }
-    }
-    /* The video layout switch re-wraps the real column while its width
-       animates. Isolate the lyric layout and stop the karaoke line transforms
-       until it lands, so the reflow is the only work. */
-    body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics :is(.LyricsContainer, .LyricsContent) {
-      contain: layout paint;
-    }
-    body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics .line,
-    body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics .line * {
-      transition: none !important;
-      animation: none !important;
     }
     /* ===== Options, rebuilt as a scrolling card ==========================
        The add-ons panel's split, reused here: one rail, one scrolling pane,
@@ -10789,23 +10474,6 @@
       top: auto;
       bottom: 22px;
     }
-    /* Video Background opens the queue downward from the top-left corner. */
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-mode-background .ym-sl-fs-nextup {
-      --ym-sl-fs-nextup-offset: -10px;
-      top: max(22px, env(safe-area-inset-top, 0px));
-      left: max(22px, env(safe-area-inset-left, 0px));
-      right: auto;
-      bottom: auto;
-    }
-    /* Leave room if the toolbar shares this corner or spans a narrow screen. */
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-mode-background.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup {
-      top: calc(max(18px, env(safe-area-inset-top, 0px)) + 64px);
-    }
-    @media (max-width: 640px) {
-      .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-mode-background .ym-sl-fs-nextup {
-        top: calc(max(18px, env(safe-area-inset-top, 0px)) + 64px);
-      }
-    }
     /* Cover on the right: the chrome moves to the free (lyrics) side. */
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-controls {
       left: max(18px, env(safe-area-inset-left, 0px));
@@ -10813,24 +10481,24 @@
     }
     /* Anchor the toolbar by its outer edge so both corners interpolate even
        when the toolbar's width changes with its visible buttons. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
       left: calc(100% - var(--ym-sl-fs-toolbar-inset));
       right: auto;
       width: max-content;
       translate: -100% 0;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
       left: max(18px, env(safe-area-inset-left, 0px));
       translate: 0 0;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
       transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1),
         opacity .18s ease, background-color .3s ease, transform .35s cubic-bezier(.22,.61,.36,1);
     }
     @media (prefers-reduced-motion: no-preference) {
       /* Stage on AND off: the toolbar travels by real left/translate layout,
          not a transform clone. The class is armed before the stage flip. */
-      .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
+      .ym-sl-fs-overlay.ym-sl-fs-stage-anim:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-hits) .ym-sl-fs-controls {
         transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1),
           opacity .18s ease, background-color .3s ease, transform .35s cubic-bezier(.22,.61,.36,1);
       }
@@ -10843,7 +10511,7 @@
       padding-left: 0;
       padding-right: 10px;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
+    .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
       position: absolute;
       top: 10px;
       left: 10px;
@@ -10851,11 +10519,11 @@
       display: flex;
       translate: 0 0;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
       left: calc(100% - 10px);
       translate: -100% 0;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-flipping:not(.ym-sl-fs-has-video, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons {
       transition: left .6s cubic-bezier(.4, 0, .2, 1), translate .6s cubic-bezier(.4, 0, .2, 1);
     }
     /* Readability veil over the picture, UNDER the hover cluster: a black wash
@@ -10917,7 +10585,7 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       --ym-sl-fs-mv-feather: 1;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-no-lyrics):is(.ym-sl-fs-stage:not(.ym-sl-fs-mode-background), .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion) .ym-sl-fs-media {
+    .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-no-lyrics):is(.ym-sl-fs-stage:not(.ym-sl-fs-mode-background), .ym-sl-fs-stage-anim) .ym-sl-fs-media {
       mask-image: linear-gradient(to right, #000 58%,
         rgba(0, 0, 0, calc(1 - .15 * var(--ym-sl-fs-mv-feather))) 70%,
         rgba(0, 0, 0, calc(1 - .64 * var(--ym-sl-fs-mv-feather))) 82%,
@@ -10999,7 +10667,7 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-media::before {
       opacity: 1;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-has-video:is(.ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion) .ym-sl-fs-media::before {
+    .ym-sl-fs-overlay.ym-sl-fs-has-video:is(.ym-sl-fs-stage-anim) .ym-sl-fs-media::before {
       transition: opacity .6s cubic-bezier(.4, 0, .2, 1);
     }
     /* Stage: the cluster is a hover target, not a scrim. The side layout dims
@@ -11047,11 +10715,11 @@
 
     /* Fade the Studio picture into the existing backdrop on both sides.
        The mask goes on the picture and scrim, leaving the UI fully visible. */
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) {
       --ym-sl-fs-stage-picture-width: min(86vw, calc(100vh * var(--ym-sl-fs-video-ratio, 1.7777778)));
       --ym-sl-fs-stage-dock-width: min(48vw, 68vh, 720px);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-media {
       top: 0;
       left: calc((100% - var(--ym-sl-fs-stage-picture-width)) / 2);
       bottom: 0;
@@ -11061,7 +10729,7 @@
       border-radius: 0;
       transform: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-no-lyrics:is(.ym-sl-fs-stage:not(.ym-sl-fs-mode-background), .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion) .ym-sl-fs-media {
+    .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-no-lyrics:is(.ym-sl-fs-stage:not(.ym-sl-fs-mode-background), .ym-sl-fs-stage-anim) .ym-sl-fs-media {
       --ym-sl-fs-stage-edge: rgba(0, 0, 0, calc(1 - var(--ym-sl-fs-mv-feather)));
       --ym-sl-fs-stage-outer: rgba(0, 0, 0, calc(1 - .76 * var(--ym-sl-fs-mv-feather)));
       --ym-sl-fs-stage-inner: rgba(0, 0, 0, calc(1 - .18 * var(--ym-sl-fs-mv-feather)));
@@ -11079,35 +10747,35 @@
     .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-no-lyrics .ym-sl-fs-media::before {
       background: linear-gradient(to top, rgba(0,0,0,.68), rgba(0,0,0,.28) 23%, transparent 46%);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
       inset: auto auto clamp(16px, 3vh, 40px) calc((100% - var(--ym-sl-fs-stage-dock-width)) / 2);
       width: var(--ym-sl-fs-stage-dock-width);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
       left: 0;
       right: 0;
       width: max-content;
       margin-inline: auto;
       text-align: center;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
       align-items: center;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
       justify-content: center;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art-ui {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art-ui {
       justify-content: center;
       padding: clamp(14px, 3vh, 32px) 0 0;
     }
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) .ym-sl-fs-stage-toggle:disabled {
       display: none;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-nextup {
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-nextup {
       bottom: calc(clamp(18px, 2.6vh, 34px) + 58px);
     }
     @media (prefers-reduced-motion: no-preference) {
-      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-hits, .ym-sl-fs-stage-anim, .ym-sl-fs-no-anim, .ym-sl-fs-dissolving, .ym-sl-fs-nolyr-motion) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
         transition: left .45s cubic-bezier(.22, .61, .36, 1), width .45s cubic-bezier(.22, .61, .36, 1), opacity .25s ease;
       }
     }
@@ -11138,10 +10806,10 @@
        stop (Lyrics Only) is coerced away, so both are dead ends. The like stays in
        the title row. Repeated at the end of the sheet because the media's own
        display rules come later than the state block above; when those rules
-       move, this has to stay after them. A video keeps both (stage toggle,
-       side <-> background). */
+       move, this has to stay after them. A video keeps
+       its stage toggle. */
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) .ym-sl-fs-media > .ym-sl-fs-art-ui,
-    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video) .ym-sl-fs-controls button.ym-sl-fs-layout-btn {
+    .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-controls button.ym-sl-fs-layout-btn.ym-sl-fs-icon-btn {
       display: none;
     }
     /* ===== portrait, no lyrics ==========================================

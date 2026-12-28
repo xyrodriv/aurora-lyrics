@@ -1142,14 +1142,6 @@
     amllSyncLyrics(content);
     if (fsActive && modelLines.length) setFsNoLyricsState(false);
     lastActiveLine = -1;
-    cachedFirstRealLyricStartMs = modelLines.reduce((first, line) =>
-      line && !line.DotLine ? Math.min(first, line.StartTime) : first,
-      Infinity
-    );
-    cachedLastRealLyricEndMs = modelLines.reduce((last, line) =>
-      line && !line.DotLine ? Math.max(last, line.EndTime) : last,
-      0
-    );
     return true;
   }
 

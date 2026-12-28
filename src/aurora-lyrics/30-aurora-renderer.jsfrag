@@ -196,6 +196,7 @@
       doc.addEventListener('mousemove',event=>{
         if(!fsActive||!this.env.panel)return;
         const rect=frame.getBoundingClientRect();
+        this.root.classList.toggle('rv-in-fade',inFsHitsFade(rect.top+event.clientY));
         handleFsMouseMove({buttons:event.buttons,clientX:rect.left+event.clientX,clientY:rect.top+event.clientY});
       },{passive:true});
       doc.addEventListener('keydown',this.env.panel?handleFsKeydown:this.env.keydown,true);

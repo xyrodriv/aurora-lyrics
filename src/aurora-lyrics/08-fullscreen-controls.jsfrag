@@ -308,31 +308,23 @@
     { tag: "path", attrs: { d: "M18 6 6 18", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } },
     { tag: "path", attrs: { d: "m6 6 12 12", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } },
   ];
-  // LyricsManager from Spicy: rect with a vertical bar (the lyrics column)
-  // and a folding diagonal that suggests a music note - visually reads as
-  // "lyrics panel" without competing with the close / layout icons.
-  const FS_ICON_LYRICS = [
-    { tag: "rect", attrs: { x: "3", y: "3", width: "7", height: "18", rx: "1.5", fill: "none", stroke: "currentColor", "stroke-width": "2" } },
-    { tag: "path", attrs: { d: "M6.5 3v18", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-    { tag: "path", attrs: { d: "M14.5 3.7 13 4.3a1 1 0 0 0-.56 1.3l5.4 14.1a1 1 0 0 0 1.3.56l1.5-.6a1 1 0 0 0 .56-1.3L15.8 4.26a1 1 0 0 0-1.3-.56Z", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } },
-  ];
-  // EnableCompactModeIcon reads as "cycle through layouts" - top row spans,
-  // two rows of cells below, exactly the kind of grid the cycle button is
-  // claiming it can rearrange.
+  // A picture beside its lyrics. Lyrics Only drops the picture and runs the
+  // lines across the whole glyph; the stylesheet morphs one into the other.
   const FS_ICON_LAYOUT = [
-    { tag: "rect", attrs: { x: "3", y: "3", width: "18", height: "7", rx: "1.5", fill: "none", stroke: "currentColor", "stroke-width": "2" } },
-    { tag: "rect", attrs: { x: "3", y: "14", width: "7", height: "7", rx: "1.5", fill: "none", stroke: "currentColor", "stroke-width": "2" } },
-    { tag: "rect", attrs: { x: "14", y: "14", width: "7", height: "7", rx: "1.5", fill: "none", stroke: "currentColor", "stroke-width": "2" } },
+    { tag: "rect", attrs: { class: "ym-sl-fs-glyph-art", x: "3", y: "5", width: "8", height: "14", rx: "2", fill: "none", stroke: "currentColor", "stroke-width": "2" } },
+    { tag: "rect", attrs: { class: "ym-sl-fs-glyph-line", x: "15", y: "5", width: "7", height: "2", rx: "1", fill: "currentColor" } },
+    { tag: "rect", attrs: { class: "ym-sl-fs-glyph-line", x: "15", y: "11", width: "7", height: "2", rx: "1", fill: "currentColor" } },
+    { tag: "rect", attrs: { class: "ym-sl-fs-glyph-line", x: "15", y: "17", width: "7", height: "2", rx: "1", fill: "currentColor" } },
   ];
   // Sliders/adjust icon — reads as "options". Opens the SAME
   // tabbed options overlay the normal panel uses, so fullscreen has it too.
   const FS_ICON_OPTIONS = [
     { tag: "line", attrs: { x1: "4", y1: "6", x2: "20", y2: "6", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-    { tag: "circle", attrs: { cx: "9", cy: "6", r: "2.4", fill: "currentColor" } },
+    { tag: "circle", attrs: { class: "ym-sl-fs-glyph-knob", cx: "9", cy: "6", r: "2.4", fill: "currentColor" } },
     { tag: "line", attrs: { x1: "4", y1: "12", x2: "20", y2: "12", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-    { tag: "circle", attrs: { cx: "15", cy: "12", r: "2.4", fill: "currentColor" } },
+    { tag: "circle", attrs: { class: "ym-sl-fs-glyph-knob", cx: "15", cy: "12", r: "2.4", fill: "currentColor" } },
     { tag: "line", attrs: { x1: "4", y1: "18", x2: "20", y2: "18", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-    { tag: "circle", attrs: { cx: "7", cy: "18", r: "2.4", fill: "currentColor" } },
+    { tag: "circle", attrs: { class: "ym-sl-fs-glyph-knob", cx: "7", cy: "18", r: "2.4", fill: "currentColor" } },
   ];
   // Solid-fill Spicy icons for the transport chip (Prev / Play / Pause /
   // Next). The path data is byte-for-byte from Icons.ts; only the wrapping
@@ -575,9 +567,6 @@
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", viewBox || "0 0 24 24");
-    // Carries the icon class so the no-video variant can show the glyph and the
-    // music-video variant can show the text label instead.
-    svg.setAttribute("class", "ym-sl-fs-btn-icon");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
     const appendParts = (parent, list) => {
@@ -928,21 +917,21 @@
   }
 
   /* ---- Lyrics Only fullscreen layout ----------------------
-     Nothing but the words, across the whole screen. Three small buttons sit in
+     Nothing but the words, across the whole screen. Small buttons sit in
      the top-right corner and the shared controls layer runs along the bottom.
      Both hide with the pointer. Built once per entry. */
-  function fsHitsButton(label, icon) {
-    const btn = h("button", { type: "button", class: "ym-sl-fs-hits-btn", title: label, "aria-label": label });
+  function fsHitsButton(label, icon, name) {
+    const btn = h("button", { type: "button", class: "ym-sl-fs-hits-btn " + name, title: label, "aria-label": label });
     btn.appendChild(fsSvgIcon(icon));
     return btn;
   }
 
   function buildFsHits() {
     if (!fsOverlay || fsHits) return;
-    const layout = fsHitsButton("Layout", FS_ICON_LAYOUT);
-    const options = fsHitsButton("Options", FS_ICON_OPTIONS);
-    const exit = fsHitsButton("Exit fullscreen", FS_ICON_EXIT);
-    const utils = h("div", { class: "ym-sl-fs-hits-top-utils" }, layout, options, exit);
+    const layout = fsHitsButton("Layout", FS_ICON_LAYOUT, "ym-sl-fs-hits-layout");
+    const options = fsHitsButton("Options", FS_ICON_OPTIONS, "ym-sl-fs-hits-options");
+    const exit = fsHitsButton("Exit fullscreen", FS_ICON_EXIT, "ym-sl-fs-exit-btn");
+    const utils = h("div", { class: "ym-sl-fs-hits-top-utils" }, exit, options, layout);
 
     fsHits = { layout };
     fsOverlay.appendChild(utils);
@@ -980,7 +969,7 @@
     if (!fsAvSwitch) return;
     const has = (name) => fsOverlay.classList.contains("ym-sl-fs-" + name);
     const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
-    const inRow = row && !["mode-background", "mode-hits", "stage"].some(has) &&
+    const inRow = row && !["mode-hits", "stage"].some(has) &&
       (!has("has-video") || fsVideoRowViewport.matches ||
         (has("wide") && !fsPortraitViewport.matches));
     const host = inRow ? row : fsOverlay;
@@ -1105,15 +1094,16 @@
 
   function buildFullscreenControls() {
     if (!fsOverlay || fsControls) return;
+    // Only shown when fullscreen stays inside the tab: the browser has its own
+    // close button in native fullscreen and none here.
     const exit = h(
       "button",
       {
         type: "button",
-        class: "ym-sl-fs-icon-btn",
+        class: "ym-sl-fs-icon-btn ym-sl-fs-exit-btn",
         title: "Exit fullscreen",
         "aria-label": "Exit fullscreen",
       },
-      h("span", { class: "ym-sl-fs-btn-label", text: "Exit fullscreen" }),
       fsSvgIcon(FS_ICON_EXIT),
     );
     // Layout is a cycle button rather than a <select>: a native select cannot
@@ -1128,19 +1118,7 @@
         title: "Fullscreen layout",
         "aria-label": "Fullscreen layout",
       },
-      h("span", { class: "ym-sl-fs-btn-label", text: "Layout" }),
       fsSvgIcon(FS_ICON_LAYOUT),
-    );
-    fsLyricsToggle = h(
-      "button",
-      {
-        type: "button",
-        class: "ym-sl-fs-icon-btn ym-sl-fs-lyrics-toggle",
-        title: "Show or hide lyrics",
-        "aria-label": "Hide lyrics",
-      },
-      h("span", { class: "ym-sl-fs-btn-label", text: "Hide lyrics" }),
-      fsSvgIcon(FS_ICON_LYRICS),
     );
     // Options button: fullscreen now reuses the SAME tabbed
     // options overlay as the normal panel (it is a <body> child floated at a higher
@@ -1154,7 +1132,6 @@
         title: "Options",
         "aria-label": "Open lyrics options",
       },
-      h("span", { class: "ym-sl-fs-btn-label", text: "Options" }),
       fsSvgIcon(FS_ICON_OPTIONS),
     );
     fsOptionsButton.addEventListener("click", () => {
@@ -1164,11 +1141,8 @@
       overlay.classList.toggle("hidden");
       if (opening && overlay._staggerOpen) overlay._staggerOpen();
     });
-    // Order: Exit · Options · Hide lyrics · Layout (right). Options sits next
-    // to Exit so the two most-used controls are adjacent, and Layout stays last
-    // so expanding Hide lyrics in Video Background grows the row leftward
-    // without moving the layout button off the right edge.
-    fsControls = h("div", { class: "ym-sl-fs-controls" }, exit, fsOptionsButton, fsLyricsToggle, fsLayoutSelect);
+    // Lyrics Only keeps the same order in its own corner.
+    fsControls = h("div", { class: "ym-sl-fs-controls" }, exit, fsOptionsButton, fsLayoutSelect);
     // Transport buttons use Spicy Lyrics' own solid icons. Prev is the same
     // TrackSkip path as Next, rotated 180deg - exactly how upstream does it
     // (.PlaybackControl.TrackSkip.PrevTrack { rotate: 180deg }).
@@ -1516,32 +1490,15 @@
       }
     });
     fsLayoutSelect.addEventListener("click", cycleFullscreenLayout);
-    fsLyricsToggle.addEventListener("click", () => {
-      fsLyricsHidden = !fsLyricsHidden;
-      if (fsOverlay) {
-        fsOverlay.classList.toggle("ym-sl-fs-lyrics-hidden", fsLyricsHidden);
-        syncFullscreenLyricsShade();
-      }
-      // Update the LABEL span only. Writing textContent straight onto the
-      // button would wipe the icon SVG that now also lives inside it.
-      const lyrLabel = fsLyricsToggle.querySelector(".ym-sl-fs-btn-label");
-      if (lyrLabel) lyrLabel.textContent = fsLyricsHidden ? "Show lyrics" : "Hide lyrics";
-      fsLyricsToggle.setAttribute("aria-label", fsLyricsHidden ? "Show lyrics" : "Hide lyrics");
-    });
     // Both track types open side-by-side: Apple Music for cover art (art left,
-    // lyrics right) and Video + Lyrics for a video. Lyrics Only is an alternate
-    // for cover art and is stored separately, so watching an MV cannot change it.
+    // lyrics right) and Video + Lyrics for a video. Each type stores its own
+    // choice, so watching an MV cannot change the one for cover art.
     const hasVideo = !!findPlayerVideo();
     let savedMode = "side";
     try {
       savedMode = localStorage.getItem(hasVideo ? FS_LAYOUT_VIDEO_KEY : FS_LAYOUT_KEY) || savedMode;
     } catch (_) {}
-    if (hasVideo && savedMode === "hits") savedMode = "side";
-    if (!hasVideo && savedMode === "background") savedMode = "side";
     applyFullscreenLayout(savedMode);
-    fsLyricsHidden = false;
-    fsOverlay.classList.remove("ym-sl-fs-lyrics-hidden");
-    fsLyricsToggle.setAttribute("aria-label", "Hide lyrics");
     recomputeActiveOffsetMode(true);
     refreshVideoOffsetControl();
   }
@@ -1687,6 +1644,16 @@
     showFsChrome();
   }
 
+  // Lyrics Only fades its lines out at the top and bottom. A line in there is
+  // barely readable, so it must not take the pointer. Distances follow
+  // --ym-sl-fs-hits-mask with the controls up, which is how any pointer finds it.
+  // The bottom fade starts at 290px, but a line stays readable down to about 200.
+  function inFsHitsFade(y) {
+    if (fsLayoutMode !== "hits") return false;
+    const top = Math.min(104, Math.max(56, window.innerHeight * .12)) + 58;
+    return y < top || y > window.innerHeight - 200;
+  }
+
   function handleFsMouseMove(event) {
     // Recover from a mouseup that landed outside the window: if no button is
     // held, the pointer is definitively not dragging anything.
@@ -1695,6 +1662,7 @@
       fsHavePointer = true;
       fsLastPointerX = event.clientX;
       fsLastPointerY = event.clientY;
+      fsOverlay?.classList.toggle("ym-sl-fs-in-fade", inFsHitsFade(event.clientY));
     }
     handleFsActivity();
   }

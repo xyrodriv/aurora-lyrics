@@ -351,7 +351,6 @@
     return !!(
       fsOverlay && fsTitleEl && fsPlayerControls &&
       fsOverlay.classList.contains("ym-sl-fs-stage") &&
-      !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
       !fsOverlay.classList.contains("ym-sl-fs-mode-hits") &&
       fsPlayerControls.contains(fsTitleEl)
     );
@@ -649,8 +648,7 @@
     if (!scrubber || !chip || !vol) return;
     const hits = fsOverlay.classList.contains("ym-sl-fs-mode-hits");
     const hasVideo = fsOverlay.classList.contains("ym-sl-fs-has-video");
-    const side = !fsOverlay.classList.contains("ym-sl-fs-mode-background") &&
-      !hits;
+    const side = !hits;
     const videoSide = side && hasVideo;
     const column = chip.parentElement;
     if (!column) return;
@@ -714,9 +712,8 @@
       }
     }
 
-    // The side layouts and Lyrics Only have a separate volume row.
-    const volumeHome = (side || hits) ? column : scrubber;
-    if (vol.parentElement !== volumeHome) volumeHome.appendChild(vol);
+    // Every layout has a separate volume row.
+    if (vol.parentElement !== column) column.appendChild(vol);
 
     if (side) {
       // The Apple Music thumbs-up only exists for cover art; video ratings moved

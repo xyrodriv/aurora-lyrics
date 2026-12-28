@@ -681,6 +681,7 @@ export const AURORA_CSS = `@property --rv-unfilled{syntax:"<color>";inherits:fal
       .rv-translation{margin-top:.24em}
       .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
       .rv-line:is(:hover,:active){background:none}
+      .rv-lyrics-only.rv-in-fade .rv-line{pointer-events:none}
       .rv-line:active:not(.singing){transform:none}
       .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(var(--rv-text,clamp(26px,6.2cqw,62px))*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
       /* Matches --ym-sl-fs-hits-text; this frame is 93% of the screen wide. */
@@ -857,6 +858,7 @@ const getOffsetForLine = () => 0;
       doc.addEventListener('mousemove',event=>{
         if(!fsActive||!this.env.panel)return;
         const rect=frame.getBoundingClientRect();
+        this.root.classList.toggle('rv-in-fade',inFsHitsFade(rect.top+event.clientY));
         handleFsMouseMove({buttons:event.buttons,clientX:rect.left+event.clientX,clientY:rect.top+event.clientY});
       },{passive:true});
       doc.addEventListener('keydown',this.env.panel?handleFsKeydown:this.env.keydown,true);

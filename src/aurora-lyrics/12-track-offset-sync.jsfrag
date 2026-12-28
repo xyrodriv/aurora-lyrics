@@ -1512,16 +1512,6 @@
         ? "ERR: rate limited — try again in a couple of minutes."
         : "";
     }
-    // Fullscreen Video Background keeps the lyrics panel hidden until the first
-    // line actually plays (see the intro-dim rules), so a track with NO lyrics
-    // produced no feedback at all there — no panel, no message, nothing.
-    // All three dead ends raise the notice: from the user's
-    // side "no lyrics" and "couldn't load them" are the same dead end.
-    // Checked BEFORE the panel guard below, because the notice does not depend on
-    // the panel existing.
-    if (message === NO_LYRICS_MESSAGE || message === LOAD_FAILED_MESSAGE || message === LRCLIB_OUTAGE_MESSAGE) {
-      showFsNoLyricsNotice(message);
-    }
     if (!lineScrollEl || !linesRoot) return;
     resetLyricsPanelState();
     // Better Lyrics keeps its own container in front of the panel and that
@@ -1648,12 +1638,12 @@
       if (!wasSuppressed) overlay.classList.remove("ym-sl-fs-no-anim");
     }
     if (animate) {
-      stopFsVideoLayoutMotion();
       stopFsStageAnimation();
       overlay.classList.add("ym-sl-fs-nolyr-motion");
       void overlay.offsetWidth;
     }
     overlay.classList.toggle("ym-sl-fs-no-lyrics", on);
+    updateFsLayoutButtonTitle();
     overlay.classList.toggle("ym-sl-fs-nolyr-portrait", on);
     applyFsStage();
     if (!animate) return;
@@ -1665,70 +1655,5 @@
     stopFsTitleCornerAnim();
     animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
     fsNoLyricsMotionTimer = window.setTimeout(stopFsNoLyricsAnimation, FS_STAGE_ANIM_MS + 80);
-  }
-
-  /* ---- fullscreen "no lyrics" notice ----------------------------------------
-     Video Background hides the lyrics panel until the first line plays, which is
-     a nice touch on a normal track — but it means a track with NO lyrics gives
-     no feedback whatsoever. This flashes a transient notice instead, so the user
-     is told AND can carry on watching the video.
-     Deliberately non-interactive: it must never block or capture the video. */
-  const FS_NO_LYRICS_MS = 5000;
-  let fsNoLyricsEl = null;
-  let fsNoLyricsCountEl = null;
-  let fsNoLyricsTimer = 0;
-
-  function showFsNoLyricsNotice(message) {
-    if (!fsActive || !fsOverlay) return;
-    // The other fullscreen layouts show the panel's own empty state, so the
-    // notice is Video Background only — elsewhere it would just be a second copy
-    // of the same sentence.
-    if (!fsOverlay.classList.contains("ym-sl-fs-mode-background")) return;
-    if (!fsNoLyricsEl) {
-      // The counter is aria-hidden: with aria-live on the pill, a value changing
-      // every second would make a screen reader announce each tick.
-      fsNoLyricsCountEl = h("span", {
-        class: "ym-sl-fs-notice-count",
-        "aria-hidden": "true",
-      });
-      fsNoLyricsEl = h(
-        "div",
-        { class: "ym-sl-fs-notice", role: "status", "aria-live": "polite" },
-        h("span", { class: "ym-sl-fs-notice-msg" }),
-        fsNoLyricsCountEl
-      );
-      fsOverlay.appendChild(fsNoLyricsEl);
-    }
-    // The text differs by cause ("No lyrics found." vs the load-failure line), so
-    // set it per call rather than baking it in at creation.
-    const msgEl = fsNoLyricsEl.firstElementChild;
-    if (msgEl && msgEl.textContent !== message) msgEl.textContent = message;
-    // Count the seconds down, so the dismissal is never a surprise.
-    let remaining = Math.round(FS_NO_LYRICS_MS / 1000);
-    if (fsNoLyricsCountEl) fsNoLyricsCountEl.textContent = String(remaining);
-    // Restart cleanly on a second skip: a notice still on screen would otherwise
-    // never re-animate, because the class never leaves.
-    fsNoLyricsEl.classList.remove("show");
-    void fsNoLyricsEl.offsetWidth;
-    fsNoLyricsEl.classList.add("show");
-    if (fsNoLyricsTimer) window.clearInterval(fsNoLyricsTimer);
-    fsNoLyricsTimer = window.setInterval(() => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        window.clearInterval(fsNoLyricsTimer);
-        fsNoLyricsTimer = 0;
-        if (fsNoLyricsEl) fsNoLyricsEl.classList.remove("show");
-        return;
-      }
-      if (fsNoLyricsCountEl) fsNoLyricsCountEl.textContent = String(remaining);
-    }, 1000);
-  }
-
-  // The node lives inside fsOverlay, which is removed wholesale on exit, so this
-  // only has to drop the refs and any pending tick.
-  function clearFsNoLyricsNotice() {
-    if (fsNoLyricsTimer) { window.clearInterval(fsNoLyricsTimer); fsNoLyricsTimer = 0; }
-    fsNoLyricsEl = null;
-    fsNoLyricsCountEl = null;
   }
 

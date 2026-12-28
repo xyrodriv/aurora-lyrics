@@ -1938,6 +1938,11 @@ body.spicy-renderer-portrait #SpicyLyricsPage .LyricsContainer .LyricsContent {
 body.spicy-renderer-lyrics-only #SpicyLyricsPage .LyricsContainer .LyricsContent {
   --DefaultLyricsSize: calc(clamp(28px, min(6.4vh, 7.3vw), 150px) * var(--SL-LyricsScale, 1));
 }
+
+body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line,
+body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
+  pointer-events: none !important;
+}
 .ym-spicy-tail {
   flex: 0 0 auto;
   width: 100%;

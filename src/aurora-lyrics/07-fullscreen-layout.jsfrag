@@ -83,57 +83,7 @@
     }
   }
 
-  // Count "bright" pixels of ANY hue, not just near-white.
-  // Perceptual luma weights green heavily (0.7152), so a vivid red scores only
-  // ~54 and a vivid blue ~18 — both would be missed by a luma test even though
-  // they wash out lyric text just as badly as white. HSV value (the max RGB
-  // channel) treats saturated bright colours and near-white the same way, which
-  // is the behaviour that actually protects readability.
-  function getBrightResponse(pixels) {
-    const BRIGHT_CHANNEL = 190;
-    let bright = 0;
-    let count = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      const red = pixels[i];
-      const green = pixels[i + 1];
-      const blue = pixels[i + 2];
-      const max = red > green ? (red > blue ? red : blue) : (green > blue ? green : blue);
-      if (max > BRIGHT_CHANNEL) bright++;
-      count++;
-    }
-    return count ? bright / count : 0;
-  }
-
-  // The sample's only remaining job is the controls scrim. The lyric shade used
-  // to be driven by this same reading, which is why it vanished on a dark frame
-  // and pumped on gradients; it is now a constant layer (see
-  // syncFullscreenLyricsShade) so it never has to chase the picture.
-  function applyFullscreenBrightPixels(pixels) {
-    setFullscreenBrightVideo(getBrightResponse(pixels));
-  }
-
-  // Toggle the controls scrim with hysteresis: ON above 0.5 bright-pixel share,
-  // OFF below 0.38. The gap keeps a video that sits near the threshold from
-  // flickering the scrim on and off every sample.
-  function setFullscreenBrightVideo(response) {
-    // The scrim is a Video Background thing only; the sampler also runs nowhere
-    // else, but keep this guard so a layout switch cannot leave it behind.
-    if (fsLayoutMode !== "background") { clearFullscreenBrightVideo(); return; }
-    let on = fsBrightVideo;
-    if (!on && response > 0.5) on = true;
-    else if (on && response < 0.38) on = false;
-    if (on === fsBrightVideo) return;
-    fsBrightVideo = on;
-    if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-bright-video", on);
-  }
-
-  function clearFullscreenBrightVideo() {
-    if (!fsBrightVideo) return;
-    fsBrightVideo = false;
-    if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-bright-video");
-  }
-
-  // Lyrics Only shades its backdrop from top to bottom. Side and Video Background
+  // Lyrics Only shades its backdrop from top to bottom. The side layouts
   // instead use the separate layer behind the lyrics column.
   function applyFullscreenLyricsGradient() {
     if (!fsOverlay) return;
@@ -147,150 +97,11 @@
     fsOverlay.classList.toggle("ym-sl-fs-wide", !!currentSettings.fullscreenWide);
   }
 
-  function fsShadeLayoutActive() {
-    return fsLayoutMode === "background" || fsLayoutMode === "side";
-  }
-
   function syncFullscreenLyricsShade() {
-    // fsLyricsHidden only hides the column in Video Background (the class is
-    // scoped there), so in Video + Lyrics the words are still on screen and the
-    // shade must stay with them.
-    const lyricsHidden = fsLayoutMode === "background" && fsLyricsHidden;
-    const visible =
-      currentSettings.fullscreenLyricsGradient &&
-      !!fsActive &&
-      !!fsOverlay &&
-      fsShadeLayoutActive() &&
-      !lyricsHidden &&
-      !fsLyricsGapDimmed &&
-      !fsLyricsIntroDimmed &&
-      !fsLyricsFinalDimmed;
+    const visible = currentSettings.fullscreenLyricsGradient &&
+      !!fsActive && !!fsOverlay && fsLayoutMode === "side";
     setFullscreenLyricsShadeTarget(visible ? FS_LYRICS_SHADE_ON : 0);
   }
-
-  // Map the on-screen lyric band to sample-canvas coordinates.
-  // The <video> fills the overlay and paints with object-fit: cover (changed
-  // from contain on so the fullscreen MV pane no longer shows the
-  // two black letterbox bands). Cover means the frame OVERFLOWS the overlay
-  // instead of being letterboxed, so the scale factor is max() rather than
-  // min() and the horizontal offset is negative. Sampling the raw frame by
-  // screen percentage alone still drifts whenever the video aspect differs
-  // from the overlay's, so convert the screen band (53%..100%, full height)
-  // into frame pixels first, then scale into the canvas, which always holds
-  // the whole frame. Only Video Background samples now, and there the video
-  // does fill the overlay.
-  function getShadeSampleRect() {
-    const fallback = { x: FS_SHADE_SAMPLE_X, y: 0, w: FS_SHADE_SAMPLE_SW, h: FS_SHADE_SAMPLE_H };
-    const video = fsSavedVideo && fsSavedVideo.node;
-    if (!fsOverlay || !video || !video.videoWidth || !video.videoHeight) return fallback;
-    const overlayW = fsOverlay.clientWidth;
-    const overlayH = fsOverlay.clientHeight;
-    if (!overlayW || !overlayH) return fallback;
-
-    // cover: the frame is scaled until it covers the overlay on both axes, so
-    // the larger ratio wins and at least one axis overflows.
-    const scale = Math.max(overlayW / video.videoWidth, overlayH / video.videoHeight);
-    if (!(scale > 0)) return fallback;
-    const contentW = video.videoWidth * scale;
-    const offsetX = (overlayW - contentW) / 2;
-
-    // Frame pixels covered by the on-screen lyric band.
-    const fx0 = Math.max(0, Math.min(video.videoWidth, (overlayW * FS_SHADE_REGION_LEFT - offsetX) / scale));
-    const fx1 = Math.max(0, Math.min(video.videoWidth, (overlayW - offsetX) / scale));
-    if (fx1 <= fx0) return fallback;
-
-    // Frame pixels -> canvas pixels (canvas is the whole frame, stretched).
-    const sx = Math.floor((fx0 / video.videoWidth) * FS_SHADE_SAMPLE_W);
-    const ex = Math.ceil((fx1 / video.videoWidth) * FS_SHADE_SAMPLE_W);
-    const x = Math.max(0, Math.min(FS_SHADE_SAMPLE_W - 1, sx));
-    const w = Math.max(1, Math.min(FS_SHADE_SAMPLE_W - x, ex - x));
-    // Full height: the lyric band runs bottom to top.
-    return { x, y: 0, w, h: FS_SHADE_SAMPLE_H };
-  }
-
-  function ensureFullscreenShadeCapture() {
-    const video = fsSavedVideo && fsSavedVideo.node;
-    if (!video || fsLyricsShadeStream || typeof video.captureStream !== "function") return false;
-    try {
-      fsLyricsShadeStream = video.captureStream();
-      fsLyricsShadeTrack = fsLyricsShadeStream.getVideoTracks()[0] || null;
-      if (!fsLyricsShadeTrack) return false;
-      if (typeof MediaStreamTrackProcessor === "function") {
-        fsLyricsShadeReader = new MediaStreamTrackProcessor({ track: fsLyricsShadeTrack }).readable.getReader();
-      }
-      if (typeof ImageCapture === "function") fsLyricsShadeCapture = new ImageCapture(fsLyricsShadeTrack);
-      return !!(fsLyricsShadeReader || fsLyricsShadeCapture);
-    } catch (_) {
-      fsLyricsShadeReader = null;
-      fsLyricsShadeCapture = null;
-      fsLyricsShadeTrack = null;
-      fsLyricsShadeStream = null;
-      return false;
-    }
-  }
-
-  async function sampleFullscreenLyricsBrightness() {
-    if (fsLyricsShadeSampleInFlight) return;
-    // Sampling now feeds the CONTROLS scrim only, and that scrim only exists in
-    // Video Background. The lyric shade is a constant layer driven by state, so
-    // nothing else reads the sample any more.
-    if (!fsActive || fsLayoutMode !== "background" || !fsSavedVideo) {
-      clearFullscreenBrightVideo();
-      return;
-    }
-    const now = performance.now();
-    if (now - fsLyricsShadeLastSampleAt < FS_LYRICS_SHADE_SAMPLE_MS) return;
-    fsLyricsShadeLastSampleAt = now;
-    const video = fsSavedVideo.node;
-    if (!video.videoWidth || !video.videoHeight) return;
-    if (!fsLyricsShadeCanvas) {
-      fsLyricsShadeCanvas = document.createElement("canvas");
-      fsLyricsShadeCanvas.width = FS_SHADE_SAMPLE_W;
-      fsLyricsShadeCanvas.height = FS_SHADE_SAMPLE_H;
-      fsLyricsShadeCtx = fsLyricsShadeCanvas.getContext("2d", { willReadFrequently: true });
-    }
-    fsLyricsShadeSampleInFlight = true;
-    try {
-      if (!fsLyricsShadeCanvasTainted && fsLyricsShadeCtx) {
-        try {
-          fsLyricsShadeCtx.drawImage(video, 0, 0, FS_SHADE_SAMPLE_W, FS_SHADE_SAMPLE_H);
-          const rect = getShadeSampleRect();
-          applyFullscreenBrightPixels(
-            fsLyricsShadeCtx.getImageData(rect.x, rect.y, rect.w, rect.h).data
-          );
-          return;
-        } catch (_) {
-          fsLyricsShadeCanvasTainted = true;
-        }
-      }
-      if (!ensureFullscreenShadeCapture()) {
-        clearFullscreenBrightVideo();
-        return;
-      }
-      let frame = null;
-      if (fsLyricsShadeReader) {
-        const result = await fsLyricsShadeReader.read();
-        frame = result && result.value;
-      } else if (fsLyricsShadeCapture) {
-        frame = await fsLyricsShadeCapture.grabFrame();
-      }
-      if (!frame) {
-        clearFullscreenBrightVideo();
-        return;
-      }
-      fsLyricsShadeCtx.drawImage(frame, 0, 0, FS_SHADE_SAMPLE_W, FS_SHADE_SAMPLE_H);
-      const rect = getShadeSampleRect();
-      applyFullscreenBrightPixels(
-        fsLyricsShadeCtx.getImageData(rect.x, rect.y, rect.w, rect.h).data
-      );
-      if (typeof frame.close === "function") frame.close();
-    } catch (_) {
-      clearFullscreenBrightVideo();
-    } finally {
-      fsLyricsShadeSampleInFlight = false;
-    }
-  }
-
 
   // Paint the live <video> into the ambient backdrop canvas at ~1/6 overlay
   // resolution. The CSS blur on the canvas then smooths + scales it to fill
@@ -406,66 +217,9 @@
     fsBgRaf = null;
   }
 
-  function updateFullscreenGapDimming(lyricPositionMs, activeIndex) {
-    if (!fsOverlay) return;
-    const canDim = fsLayoutMode === "background" && !!fsSavedVideo;
-    if (!canDim || !modelLines.length || !scrollCandidateIndices.length) {
-      if (fsLyricsGapDimmed || fsLyricsIntroDimmed || fsLyricsFinalDimmed) {
-        fsOverlay.classList.remove("ym-sl-fs-gap-dim", "ym-sl-fs-intro-dim", "ym-sl-fs-final-dim");
-        fsLyricsGapDimmed = false;
-        fsLyricsIntroDimmed = false;
-        fsLyricsFinalDimmed = false;
-      }
-      syncFullscreenLyricsShade();
-      return;
-    }
-
-    const activeLine = activeIndex >= 0 ? modelLines[activeIndex] : null;
-    const finalHideDelay = currentLyricsIsTTML ? 0 : FS_FINAL_LYRICS_HIDE_MS;
-    const finalExpired = cachedLastRealLyricEndMs > 0 &&
-      lyricPositionMs >= cachedLastRealLyricEndMs + finalHideDelay;
-    const beforeFirstLyric = Number.isFinite(cachedFirstRealLyricStartMs) &&
-      lyricPositionMs < cachedFirstRealLyricStartMs;
-    let shouldDim = beforeFirstLyric || finalExpired;
-
-    if (!finalExpired && !beforeFirstLyric && activeLine && activeLine.DotLine) {
-      // Later generated dot lines span instrumental gaps. Keep the lyrics
-      // hidden until shortly before the next real lyric starts.
-      shouldDim = activeLine.EndTime - lyricPositionMs > FS_LYRICS_RESTORE_LEAD_MS;
-    } else if (!finalExpired && !beforeFirstLyric && !activeLine) {
-      // A gap without generated dots: only dim when there is no active line AND a real next line.
-      const previousLine = activeIndex > 0 ? modelLines[activeIndex - 1] : null;
-      const nextLine = activeIndex >= 0 ? modelLines[activeIndex + 1] : null;
-      const previousEnd = previousLine ? previousLine.EndTime : lyricPositionMs;
-      const nextStart = nextLine ? nextLine.StartTime : Infinity;
-      const gapMs = nextStart - previousEnd;
-      shouldDim = Number.isFinite(nextStart) &&
-        gapMs >= FS_LYRICS_GAP_DIM_MS &&
-        nextStart - lyricPositionMs > FS_LYRICS_RESTORE_LEAD_MS;
-    }
-
-    if (shouldDim !== fsLyricsGapDimmed) {
-      fsLyricsGapDimmed = shouldDim;
-      fsOverlay.classList.toggle("ym-sl-fs-gap-dim", shouldDim);
-    }
-    if (beforeFirstLyric !== fsLyricsIntroDimmed) {
-      fsLyricsIntroDimmed = beforeFirstLyric;
-      fsOverlay.classList.toggle("ym-sl-fs-intro-dim", beforeFirstLyric);
-    }
-    if (finalExpired !== fsLyricsFinalDimmed) {
-      fsLyricsFinalDimmed = finalExpired;
-      fsOverlay.classList.toggle("ym-sl-fs-final-dim", finalExpired);
-    }
-    // No lyrics are on screen in any hidden / intro / gap / final state, so the
-    // readability layer has nothing to protect. It is state-driven, so this
-    // clears it on the same frame instead of waiting for a brightness sample.
-    syncFullscreenLyricsShade();
-  }
-
   const FS_LAYOUT_NAMES = {
     hits: "Lyrics Only",
     side: "Video + Lyrics",
-    background: "Video Background",
   };
   // The side composition means two different things depending on the track.
   // A music video keeps the literal name; cover art gets the Apple Music layout.
@@ -474,9 +228,8 @@
     return FS_LAYOUT_NAMES[mode] || mode;
   }
   // Apple Music/side is the cover-art default: cover art left, lyrics right.
-  // Lyrics Only is the deliberate alternate. Music videos use the side composition
-  // too; there is no backdrop for Lyrics Only or Background without cover art, so
-  // a video cycles only between Video + Lyrics and Video Background.
+  // Lyrics Only is the deliberate alternate. Music videos use the same pair,
+  // with the video in the cover's place.
   // v3 changes the fallback; v2 is left alone so an old Hits choice does not
   // become a new preference after the default changes.
   const FS_LAYOUT_KEY = "better_lyrics_fullscreen_layout_v3";
@@ -489,13 +242,10 @@
     return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-has-video"));
   }
 
-  // Each track type has its own two-mode cycle: music videos go Video + Lyrics
-  // <-> Video Background, cover art goes Apple Music <-> Lyrics Only, which is
-  // never offered for a video, and Background has no backdrop without one.
   function nextFsLayoutMode(current) {
-    const order = hasFsVideo() ? ["side", "background"] : ["side", "hits"];
-    const i = order.indexOf(current);
-    return order[i < 0 ? 0 : (i + 1) % order.length];
+    // Without lyrics, Lyrics Only would be an empty screen.
+    if (fsOverlay?.classList.contains("ym-sl-fs-no-lyrics")) return "side";
+    return current === "side" ? "hits" : "side";
   }
 
   /**
@@ -507,14 +257,10 @@
     if (!fsLayoutSelect) return;
     const current = fsLayoutName(fsLayoutMode);
     const nextMode = nextFsLayoutMode(fsLayoutMode);
-    const next = fsLayoutName(nextMode);
-    const text = "Layout: " + current + " - click for " + next;
+    const text = "Layout: " + current +
+      (nextMode === fsLayoutMode ? "" : " - click for " + fsLayoutName(nextMode));
     fsLayoutSelect.title = text;
     fsLayoutSelect.setAttribute("aria-label", text);
-    // Keep the text label in step too: music videos show the label rather than
-    // the glyph, so it has to name the mode the user is actually on.
-    const label = fsLayoutSelect.querySelector(".ym-sl-fs-btn-label");
-    if (label) label.textContent = current;
     if (fsHits) {
       fsHits.layout.title = text;
       fsHits.layout.setAttribute("aria-label", text);
@@ -551,123 +297,38 @@
     }, FS_LAYOUT_FADE_OUT_MS);
   }
 
-  const FS_VIDEO_CONTROL_PARTS = ".ym-sl-fs-transport > button, .ym-sl-fs-time, .ym-sl-fs-player-seek, .ym-sl-fs-player-volume, .ym-sl-fs-volume-icon, .ym-sl-fs-title-inner";
-  let fsVideoLayoutTimer = 0;
-  let restoreFsVideoLayoutMedia = null;
-  let fsVideoControlAnimations = [];
-
-  function stopFsVideoLayoutMotion(keepTransition = false) {
-    if (fsVideoLayoutTimer) window.clearTimeout(fsVideoLayoutTimer);
-    fsVideoLayoutTimer = 0;
-    restoreFsVideoLayoutMedia?.();
-    restoreFsVideoLayoutMedia = null;
-    for (const animation of fsVideoControlAnimations) animation.cancel();
-    fsVideoControlAnimations = [];
-    stopFsAvGlide();
-    if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-video-layout-motion");
-  }
-
-  function animateFsVideoControls(start) {
-    // Controls move between a flow dock and a fixed row. Move the visible
-    // parts from their old positions without fading or scaling the text.
-    const targets = start.map(({ el, rect }) => ({ el, rect, end: el.getBoundingClientRect() }));
-    for (const { el, rect, end } of targets) {
-      if (!rect.width || !rect.height || !end.width || !end.height) continue;
-      const isBar = el.matches(".ym-sl-fs-player-seek, .ym-sl-fs-player-volume");
-      const dx = rect.left + rect.width / 2 - end.left - end.width / 2;
-      const dy = rect.top + rect.height / 2 - end.top - end.height / 2;
-      const scaleX = isBar ? rect.width / end.width : 1;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scaleX - 1) < 0.001) continue;
-      try {
-        fsVideoControlAnimations.push(el.animate(
-          [
-            { translate: dx + "px " + dy + "px", ...(isBar ? { scale: scaleX + " 1" } : {}) },
-            { translate: "0px 0px", ...(isBar ? { scale: "1 1" } : {}) },
-          ],
-          { duration: FS_STAGE_ANIM_MS, easing: FS_STAGE_EASE }
-        ));
-      } catch (_) {}
-    }
-  }
-
   function applyFullscreenLayout(mode, persist) {
     if (!fsOverlay) return;
     const video = hasFsVideo();
-    // Saved "lyrics" (or any value this build no longer knows) falls through
+    // Saved "background" (or any value this build no longer knows) falls through
     // to side-by-side: Apple Music for art, Video + Lyrics for a video.
-    if (mode !== "hits" && mode !== "side" && mode !== "background") {
-      mode = "side";
-    }
-    // Music videos are side-by-side only: a saved Lyrics Only
-    // must not bring the video composition back. Without a video there is no
-    // backdrop for Video Background, so that also falls back to side.
-    if (video && mode === "hits") mode = "side";
-    if (!video && mode === "background") mode = "side";
+    if (mode !== "hits") mode = "side";
     // Without lyrics, Lyrics Only would be an empty screen. Coerce rather than
     // merely hiding the option, so a stored choice or a click on the cycle
     // button cannot land there. persist=false keeps the stored preference for
     // when lyrics return.
-    if (!video && mode === "hits" && fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) {
+    if (mode === "hits" && fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) {
       mode = "side";
       persist = false;
     }
     if (mode !== fsLayoutMode) stopFsNoLyricsAnimation();
 
     const wasHits = fsOverlay.classList.contains("ym-sl-fs-mode-hits");
-    const wasBackground = fsOverlay.classList.contains("ym-sl-fs-mode-background");
-    // Video Background (the immersive canvas) is the one switch that moves the
-    // media from a side pane to full-bleed. Everything below is timed off it.
-    const backgroundSwitch = wasBackground !== (mode === "background");
-    const reduceMotion = !fsMotionOK();
-    const nextUpStart = backgroundSwitch || wasHits !== (mode === "hits")
-      ? captureFsNextUpPosition() : null;
-    const animateVideoLayout = video && backgroundSwitch && fsLayoutApplied &&
-      fsMediaHost && !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
-    const videoMediaStart = animateVideoLayout ? fsMediaHost.getBoundingClientRect() : null;
-    const videoControlsStart = animateVideoLayout
-      ? Array.from(fsOverlay.querySelectorAll(FS_VIDEO_CONTROL_PARTS), (el) => ({ el, rect: el.getBoundingClientRect() }))
-      : null;
-    // The volume row has its own animation here, so only the switch glides.
-    const avStart = animateVideoLayout ? { ...captureFsAv(), icon: null } : null;
-    // A rapid reversal starts from the visible video and control positions.
-    // Leave the CSS transition armed so the lyric pane can reverse in place.
-    stopFsVideoLayoutMotion(animateVideoLayout);
-    if (animateVideoLayout) {
-      stopFsStageAnimation();
-      fsOverlay.classList.add("ym-sl-fs-video-layout-motion");
-      void fsOverlay.offsetWidth;
-    }
+    const nextUpStart = wasHits !== (mode === "hits") ? captureFsNextUpPosition() : null;
+    stopFsAvGlide();
     fsLayoutMode = mode;
-    if (fsLayoutMode !== "background") {
-      // The controls scrim only exists in Video Background; drop it at once
-      // rather than waiting up to a sample tick to clear it.
-      clearFullscreenBrightVideo();
-      fsLyricsGapDimmed = false;
-      fsLyricsIntroDimmed = false;
-      fsLyricsFinalDimmed = false;
-      fsOverlay.classList.remove("ym-sl-fs-gap-dim", "ym-sl-fs-intro-dim", "ym-sl-fs-final-dim");
-    }
-    // Apply the new composition before measuring the video and controls.
-    fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
     // The credit is hidden in Lyrics Only, so refreshFsTitle() skipped it. Patch
     // it in now that it is laid out again.
     if (wasHits && fsLayoutMode !== "hits") refreshFsTitle();
+    if (wasHits !== (fsLayoutMode === "hits")) syncFullscreenKawarpVideoCost();
     refreshFullscreenPlayerState();
-    // Background and Video + Lyrics both keep the readability layer on.
     syncFullscreenLyricsShade();
     // The volume group's home and the edge buttons follow the composition, so
     // re-home them once per layout switch. Positions themselves
     // are static — this only moves the volume node between the chip and the
     // scrubber row, and re-pins the two edge buttons.
     syncFsChromeStructure();
-    if (animateVideoLayout) {
-      restoreFsVideoLayoutMedia = animateFsMediaGeometry(videoMediaStart, FS_STAGE_ANIM_MS);
-      placeFsAvSwitch();
-      animateFsVideoControls(videoControlsStart);
-      glideFsAvFrom(avStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
-      fsVideoLayoutTimer = window.setTimeout(stopFsVideoLayoutMotion, FS_STAGE_ANIM_MS + 80);
-    }
     moveFsNextUpFrom(nextUpStart);
     if (fsLayoutSelect) {
       // Now a button rather than a <select>, so the mode rides on the dataset
@@ -678,9 +339,8 @@
       }
       updateFsLayoutButtonTitle();
     }
-    // Separate preferences by track type: picking Video Background for an MV
-    // must not change the cover-art composition, and an MV must never inherit
-    // the audio Lyrics Only choice. Automatic fallbacks pass persist=false so dropping
+    // Separate preferences by track type: picking Lyrics Only for an MV
+    // must not change the cover-art composition. Automatic fallbacks pass persist=false so dropping
     // out of a mode the track no longer supports leaves the stored choice alone.
     if (persist !== false) {
       try {
@@ -858,7 +518,6 @@
     const artMoveStart = animate ? captureFsStageArtMove() : null;
     const avStart = animate ? captureFsAv() : null;
     if (animate) stopFsNoLyricsAnimation();
-    if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
     // are still computed. Adding this with the stage class in the same recalc
@@ -902,10 +561,10 @@
   function setFsVideoLayout(hasVideo) {
     if (hasVideo === hasFsVideo()) return;
     stopFsNoLyricsAnimation();
-    const nextUpStart = fsLayoutMode === "background" ? captureFsNextUpPosition() : null;
-    stopFsVideoLayoutMotion();
+    stopFsAvGlide();
     fsOverlay.classList.toggle("ym-sl-fs-has-video", hasVideo);
-    moveFsNextUpFrom(nextUpStart);
+    // The same layout has a different name on songs and on videos.
+    updateFsLayoutButtonTitle();
     if (fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) applyFsStage();
   }
 

@@ -165,17 +165,19 @@
         if (target.requestFullscreen) {
           fsNativeRequested = true;
           const p = target.requestFullscreen();
-          if (p && typeof p.catch === "function") p.catch(() => {});
+          // Refused: the overlay fills the tab instead, with its own Exit button.
+          const overlay = fsOverlay;
+          if (p && typeof p.catch === "function") p.catch(() => overlay.classList.add("ym-sl-fs-in-page"));
         }
       } catch (_) {}
     } else {
+      fsOverlay.classList.add("ym-sl-fs-in-page");
       // In-page: the document behind is still scrollable, so lock it. Without
       // this the page can scroll under the overlay and a scrollbar strip stays
       // visible beside it (native fullscreen normally removes both).
       fsSavedHtmlOverflow = document.documentElement.style.overflow;
       document.documentElement.style.overflow = "hidden";
     }
-    fsLyricsShadeTimer = window.setInterval(() => sampleFullscreenLyricsBrightness(), FS_LYRICS_SHADE_SAMPLE_MS);
 
     // Left: YTM's real <video> when there is one, otherwise the cover art.
     const video = findPlayerVideo();
@@ -411,7 +413,6 @@
     fsPortraitViewport.removeEventListener("change", syncFsStageViewport);
     stopFsStageAnimation();
     stopFsNoLyricsAnimation();
-    stopFsVideoLayoutMotion();
     stopFsNextUpMove();
 
     try {
@@ -465,22 +466,9 @@
     fsBgCanvas = null;
     fsBgCtx = null;
     fsBgLastDrawAt = 0;
-    if (fsLyricsShadeTimer) { clearInterval(fsLyricsShadeTimer); fsLyricsShadeTimer = 0; }
-    if (fsLyricsShadeReader) { try { fsLyricsShadeReader.cancel(); } catch (_) {} }
-    if (fsLyricsShadeTrack) { try { fsLyricsShadeTrack.stop(); } catch (_) {} }
-    if (fsLyricsShadeStream) { try { fsLyricsShadeStream.getTracks().forEach((track) => track.stop()); } catch (_) {} }
-    fsLyricsShadeReader = null;
-    fsLyricsShadeCapture = null;
-    fsLyricsShadeTrack = null;
-    fsLyricsShadeStream = null;
-    fsLyricsShadeCanvas = null;
-    fsLyricsShadeCtx = null;
-    fsLyricsShadeCanvasTainted = false;
-    fsLyricsShadeSampleInFlight = false;
     fsLyricsShade = null;
     fsLyricsShadeLevel = 0;
     fsLyricsShadeTarget = 0;
-    fsLyricsShadeLastSampleAt = 0;
     // Hand the backdrop back: dispose our Kawarp, then let the Dynamic add-on
     // resume its page-wide one so exactly one is ever running.
     stopFullscreenKawarp();
@@ -534,9 +522,6 @@
     fsTitleEl = null;
     fsTitleCornerAnim = null;
     fsNextUp = null;
-    // Same for the "no lyrics" notice: its node went with the overlay, so this
-    // only has to drop the ref and any pending dismiss timer.
-    clearFsNoLyricsNotice();
     // Drop the pending year retry; it touches nodes that went with the overlay.
     if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
     fsTitleParts = null;
@@ -544,9 +529,6 @@
     // it cannot fire after the overlay is gone.
     fsSpinnerEl = null;
     if (fsSpinnerTimer) { window.clearTimeout(fsSpinnerTimer); fsSpinnerTimer = 0; }
-    // Bright-video controls scrim: the flag drives a class on fsOverlay, which
-    // was just removed, so just drop it for the next entry.
-    fsBrightVideo = false;
     // Invalidate any pending video-ready reveal (and drop its spinner) so it
     // cannot restore a pane that no longer exists.
     cancelFsVideoReady();
@@ -569,11 +551,6 @@
     // Forget the last backdrop decision so the next entry re-evaluates it
     // instead of early-returning against a stale key.
     fsStaticVideoKey = "";
-    fsLyricsToggle = null;
-    fsLyricsHidden = false;
-    fsLyricsGapDimmed = false;
-    fsLyricsIntroDimmed = false;
-    fsLyricsFinalDimmed = false;
     if (fsPlayerStateTimer) clearInterval(fsPlayerStateTimer);
     fsPlayerStateTimer = 0;
     fsPlayerControls = null;

@@ -36,7 +36,7 @@ In **Add-ons → Aurora Lyrics → Renderer**, pick a style for **Word-by-word**
 <details>
 <summary><strong>More playback and timing controls</strong></summary>
 
-Try **Lyrics Only** to fill the whole screen with the words, or **Video + Lyrics** and **Video Background** for music videos. Enable animated artwork for supported albums, check **Next Up** or let **Sleep Timer** fade the music out.
+Try **Lyrics Only** to fill the whole screen with the words, or **Video + Lyrics** for music videos. Enable animated artwork for supported albums, check **Next Up** or let **Sleep Timer** fade the music out.
 
 If a song feels late, adjust its offset in **Options → Sync & timing**. Use **Global timing** for a delay you hear on every track. You can share offsets for eligible music videos when global timing is set to zero.
 

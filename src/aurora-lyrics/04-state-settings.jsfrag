@@ -91,7 +91,6 @@
   // side layout has no mode class of its own, so this lets the reverse handoff
   // tell a real side composition apart from the very first paint on entry.
   let fsLayoutApplied = false;
-  // Media host geometry transition used only while leaving Video Background.
   // Cover-art side: which side the ARTWORK takes in the
   // cover-art side layout. "right" is the composition the overlay shipped
   // with (art left, words right); "left" mirrors it. Cover art only — the
@@ -100,23 +99,16 @@
   let fsCoverSwitch = null; // { ui, btn } inside fsMediaHost
   let fsArtLikeButton = null; // thumbs-up on the artwork hover surface (cover art only)
   // ---- Lyrics Only fullscreen layout ----------------------
-  // Built once per entry in 08: the corner buttons and the playback pill. The
+  // Built once per entry in 08: the three corner buttons. The
   // mode is still called "hits" in code and in saved settings, after the
   // layout it replaced.
   let fsHits = null;
-  // The Video Background switch still gets a transform-only handoff (see 07),
-  // so its geometry snaps once and this animation carries the visual move.
   let fsCoverFlipTimer = 0; // drops the flip transition helper class
   let fsCoverShadeTimer = 0; // drops the shade's longer dissolve helper class
   let fsCoverShadeSideTimer = 0; // moves the shade to its new side once it is invisible
   let fsControls = null;
   let fsLayoutSelect = null;
   let fsOptionsButton = null;
-  let fsLyricsToggle = null;
-  let fsLyricsHidden = false;
-  let fsLyricsGapDimmed = false;
-  let fsLyricsIntroDimmed = false;
-  let fsLyricsFinalDimmed = false;
   let fsPlayerControls = null;
   let fsPlayerPlayButton = null;
   // Shuffle / Repeat chip buttons. They are TOGGLES and hold no state of their
@@ -153,26 +145,8 @@
   const FS_KAWARP_VIDEO_WARP = 0;
   let fsKawarpResizeObserver = null;
   let fsLyricsShade = null;
-  let fsLyricsShadeTimer = 0;
   let fsLyricsShadeLevel = 0;
   let fsLyricsShadeTarget = 0;
-  let fsLyricsShadeLastSampleAt = 0;
-  let fsLyricsShadeCanvas = null;
-  let fsLyricsShadeCtx = null;
-  let fsLyricsShadeCanvasTainted = false;
-  let fsLyricsShadeStream = null;
-  let fsLyricsShadeTrack = null;
-  let fsLyricsShadeCapture = null;
-  let fsLyricsShadeReader = null;
-  let fsLyricsShadeSampleInFlight = false;
-  // Bright-video controls scrim (QoL). The fullscreen controls
-  // are deliberately surface-less, so over a bright / near-white music video
-  // (especially once the lyrics — and their readability shade — are hidden)
-  // they wash out completely. This flag drives a dark scrim behind the chrome
-  // only while the sampled video brightness is high. Hysteresis lives in
-  // setFullscreenBrightVideo() so a video hovering at the threshold cannot
-  // strobe it.
-  let fsBrightVideo = false;
   // "Artist Track" overlay title. Rendered in BOTH fullscreen variants; the
   // no-video variant gets it larger (see the CSS and refreshFsTitle()).
   let fsTitleEl = null;
@@ -215,22 +189,7 @@
   // NOTE: FS_BAND_GAP was removed with the measured band anchor.
   // Chrome positions are fixed lengths in 05-styles.jsfrag now, so nothing needs
   // the old 18px pane-to-title gap as a variable.
-  const FS_LYRICS_SHADE_SAMPLE_MS = 240;
-  // Shade sampling geometry. The sample covers the FULL lyric band: from the
-  // left edge of the shade/lyric region, bottom to top, through to the right
-  // edge. .ym-sl-fs-lyrics-shade is `left: 57%; right: 0; top: 0; bottom: 0`,
-  // and the lyric column sits inside that at `left: 61%; width: 39%`, so 57% is
-  // the true start of the area that gets darkened.
-  const FS_SHADE_SAMPLE_W = 48;
-  const FS_SHADE_SAMPLE_H = 32;
-  const FS_SHADE_REGION_LEFT = 0.57; // matches the shade element's left: 57%
-  // Fallback band used only when the video/overlay geometry is unavailable.
-  const FS_SHADE_SAMPLE_X = Math.floor(FS_SHADE_SAMPLE_W * FS_SHADE_REGION_LEFT);
-  const FS_SHADE_SAMPLE_SW = FS_SHADE_SAMPLE_W - FS_SHADE_SAMPLE_X;
   const FS_IDLE_HIDE_MS = 2000; // no input for this long -> hide cursor + controls
-  const FS_LYRICS_GAP_DIM_MS = 3000; // only dim genuinely long lyric gaps
-  const FS_LYRICS_RESTORE_LEAD_MS = 850; // restore shortly before the next line
-  const FS_FINAL_LYRICS_HIDE_MS = 6000; // stale final lyric -> hide after 6s
   // Where Lyrics Only holds the active line, as a fraction of the screen height.
   // Every renderer uses it. The Spicy frame has its own copy in entry.ts.
   const FS_HITS_ALIGN_POSITION = 0.45;
@@ -436,8 +395,6 @@
   // external load so loadTTML (which is also used for imports and cached TTML)
   // can attach them without changing its signature for every caller.
   let pendingSpicyCredits = null;
-  let cachedFirstRealLyricStartMs = Infinity;
-  let cachedLastRealLyricEndMs = 0;
   let trackRequestSeq = 0;
   let activeTrackAbort = null;
   const lrclibCache = new Map();
@@ -558,7 +515,9 @@
     // Match Bloom's cap on high-refresh displays so the backdrop leaves time
     // for the lyric animation. Paused playback drifts at a tenth of the speed,
     // so 30 paints look the same.
-    return mode === "low" ? 24 : mode === "normal" || isPlaybackPaused() ? 30 : 60;
+    // Lyrics Only samples a music video ten times a second, so it needs no more.
+    const lightVideo = fsLayoutMode === "hits" && fsKawarpVideoEl && !fsKawarpVideoIsArt;
+    return mode === "low" ? 24 : mode === "normal" || lightVideo || isPlaybackPaused() ? 30 : 60;
   }
 
   function videoSamplingAllowed() {

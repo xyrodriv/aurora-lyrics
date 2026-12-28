@@ -601,8 +601,6 @@
 
     const activeIndex = findLineIndexAt(lyricPositionMs);
 
-    updateFullscreenGapDimming(lyricPositionMs, activeIndex);
-
     const activeLineChanged = activeIndex !== lastActiveLine;
     if (activeLineChanged) {
       lastActiveLine = activeIndex;

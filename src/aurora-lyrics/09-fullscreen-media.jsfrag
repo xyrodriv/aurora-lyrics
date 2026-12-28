@@ -121,15 +121,28 @@
   };
 
   function loadFullscreenKawarpVideo(video, isArt) {
+    // Lyrics Only shows just the colours of a music video, so a tiny copy a few
+    // times a second is enough. The longer smoothing hides the lower rate.
+    const light = !isArt && fsLayoutMode === "hits";
     fsKawarp.loadVideo(video, {
-      sampleWidth: 72,
-      sampleHeight: 128,
-      smoothing: 120,
-      frameRate: 30,
+      sampleWidth: light ? 36 : 72,
+      sampleHeight: light ? 64 : 128,
+      smoothing: light ? 260 : 120,
+      frameRate: light ? 10 : 30,
+      uploadSize: light ? 96 : 512,
     });
     fsKawarpVideoEl = video;
     fsKawarpVideoIsArt = !!isArt;
     fsKawarpArtUrl = "";
+  }
+
+  // Same video, new layout: loading it again only updates the options.
+  function syncFullscreenKawarpVideoCost() {
+    if (!fsKawarpActive || !fsKawarp) return;
+    try {
+      if (fsKawarpVideoEl && !fsKawarpVideoIsArt) loadFullscreenKawarpVideo(fsKawarpVideoEl, false);
+      fsKawarp.setMaxFps(kawarpFpsForPerformance());
+    } catch (_) {}
   }
 
   // The Animated Artwork add-on hands over its looping cover <video>. It is
@@ -436,9 +449,6 @@
         // chrome fade already started, restore it now instead of waiting for
         // the heal timer.
         fsChromeFadeIn();
-        // No video left to blur; drop Video Background back to side-by-side
-        // without rewriting the audio layout preference.
-        if (fsLayoutMode === "background") applyFullscreenLayout("side", false);
       }
       return;
     }
@@ -456,9 +466,6 @@
         fsChromeFadeOut();
         setFsVideoLayout(true);
         syncFsChromeStructure();
-        // Lyrics Only is for cover art; a video appearing mid-session moves straight
-        // to the side-by-side composition without rewriting the stored MV layout.
-        if (fsLayoutMode === "hits") applyFullscreenLayout("side", false);
       }
       // The new MV's <video> is not decodable yet. Poll for it instead of leaving
       // the attach to the 2s refresh tick — THAT tick was the visible delay on a
@@ -515,7 +522,6 @@
         publishFsVideoAspect(lv);
         // The mode changed, so the volume group's home may have to change with it.
         syncFsChromeStructure();
-        if (fsLayoutMode === "hits") applyFullscreenLayout("side", false);
         // Defensive: drop any stale canvas before creating a new one so a repeated
         // attach can never leave two ambient backdrops stacked.
         if (fsBgCanvas && fsBgCanvas.parentElement) {
@@ -620,11 +626,6 @@
         // — drop it, or its spinner could appear over the cover art that is
         // about to load.
         cancelFsVideoReady();
-        // If we were in Video Background, it has nothing to blur now - drop
-        // back to Video + Lyrics so a non-MV skip can't strand a broken
-        // backdrop. This is a fallback, not a preference, so
-        // do not rewrite the stored audio layout.
-        if (fsLayoutMode === "background") applyFullscreenLayout("side", false);
         if (fsBgCanvas && fsBgCanvas.parentElement) {
           fsBgCanvas.parentElement.removeChild(fsBgCanvas);
         }

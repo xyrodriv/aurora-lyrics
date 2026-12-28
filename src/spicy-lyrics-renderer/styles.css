@@ -146,6 +146,11 @@ body.spicy-renderer-lyrics-only #SpicyLyricsPage .LyricsContainer .LyricsContent
 	--DefaultLyricsSize: calc(clamp(28px, min(6.4vh, 7.3vw), 150px) * var(--SL-LyricsScale, 1));
 }
 
+body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line,
+body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
+	pointer-events: none !important;
+}
+
 /* The upstream virtualizer appends half a viewport of spacer. This list is
    normal flow, so the caret follows the credits and gives the last sung line
    enough runway to reach the centre of the view. */

@@ -4100,6 +4100,11 @@
     scroller.addEventListener("pointerdown", noteManualScroll);
     let pointerSentAt = 0;
     window.addEventListener("mousemove", (event) => {
+      const fadeTop = Math.min(104, Math.max(56, window.innerHeight * 0.12)) + 58;
+      document.body.classList.toggle(
+        "spicy-renderer-in-fade",
+        lyricsOnly && (event.clientY < fadeTop || event.clientY > window.innerHeight - 200)
+      );
       if (event.timeStamp - pointerSentAt < 100) return;
       pointerSentAt = event.timeStamp;
       window.parent.postMessage({ type: "aurora-spicy:pointer", x: event.clientX, y: event.clientY, buttons: event.buttons }, "*");

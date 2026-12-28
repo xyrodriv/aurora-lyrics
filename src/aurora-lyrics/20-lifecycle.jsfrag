@@ -151,8 +151,6 @@
     tabWatchRaf = 0;
     if (activeTrackAbort) activeTrackAbort.abort();
     activeTrackAbort = null;
-    cachedFirstRealLyricStartMs = Infinity;
-    cachedLastRealLyricEndMs = 0;
     pendingAnimationLines.clear();
     syncNativePanel(false);
     cleanupTabBar(tabBar);

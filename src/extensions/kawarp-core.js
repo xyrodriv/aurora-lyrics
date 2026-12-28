@@ -27,6 +27,7 @@ const DEFAULT_VIDEO_OPTIONS = {
     downsampleFactor: 2,
     frameRate: 0,
     smoothing: 0,
+    uploadSize: 512,
 };
 // A media-time jump larger than this between frames is a seek, not playback.
 const VIDEO_SEEK_THRESHOLD_SECONDS = 0.25;
@@ -734,6 +735,7 @@ export class Kawarp {
             downsampleFactor: boundedOption(options.downsampleFactor, DEFAULT_VIDEO_OPTIONS.downsampleFactor, 1.25, 4),
             frameRate: boundedOption(options.frameRate, DEFAULT_VIDEO_OPTIONS.frameRate, 0, 240),
             smoothing: boundedOption(options.smoothing, DEFAULT_VIDEO_OPTIONS.smoothing, 0, 10000),
+            uploadSize: Math.round(boundedOption(options.uploadSize, DEFAULT_VIDEO_OPTIONS.uploadSize, 16, 1024)),
             onError: options.onError,
         };
         const previousOptions = this.videoOptions;
@@ -913,7 +915,7 @@ export class Kawarp {
      * Small sources (artwork loops, low-res clips) are uploaded directly.
      */
     videoUploadSource(video) {
-        const maxEdge = 512;
+        const maxEdge = this.videoOptions.uploadSize;
         if (video.videoWidth <= maxEdge && video.videoHeight <= maxEdge)
             return video;
         const scale = maxEdge / Math.max(video.videoWidth, video.videoHeight);
