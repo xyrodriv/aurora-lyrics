@@ -7345,11 +7345,12 @@
        the LRCLIB Search button) lives in the Spicy scroller that Braccato hides,
        so while a message is up that scroller comes back and the empty Braccato
        container steps aside. showLyricsMessage() sets the class and the next load
-       clears it (resetLyricsPanelState). */
-    #ym-sl-panel.BraccatoRenderer.ym-sl-empty-state .SpicyLyricsScrollContainer {
+       clears it (resetLyricsPanelState). The loading skeleton lives in there too
+       and borrows the panel the same way while it is up. */
+    #ym-sl-panel.BraccatoRenderer:is(.ym-sl-empty-state, .ym-sl-loading) .SpicyLyricsScrollContainer {
       display: flex !important;
     }
-    #ym-sl-panel.BraccatoRenderer.ym-sl-empty-state .ym-sl-braccato {
+    #ym-sl-panel.BraccatoRenderer:is(.ym-sl-empty-state, .ym-sl-loading) .ym-sl-braccato {
       display: none !important;
     }
     /* Braccato writes scrollTop every frame. The shared smooth-scroll easing
@@ -22185,7 +22186,7 @@
     braccatoClearForLoad();
     // New content is on its way: the no-lyrics notice (and the Spicy scroller it
     // borrows from Better Lyrics) must give the panel back to the live renderer.
-    if (panelEl) panelEl.classList.remove("ym-sl-empty-state");
+    if (panelEl) panelEl.classList.remove("ym-sl-empty-state", "ym-sl-loading");
     lyricsSkeletonShown = false;
     currentLyricsfileArtist = "";
     currentWordSyncQualityWarning = false;
@@ -22933,6 +22934,9 @@
       if (!linesRoot) return;
       linesRoot.replaceChildren(wrap);
       lyricsSkeletonShown = true;
+      if (panelEl) panelEl.classList.add("ym-sl-loading");
+      // Better Lyrics leaves the box scrolled to where the last song was.
+      if (lineScrollEl && braccatoOwnsTrack()) lineScrollEl.scrollTop = 0;
     };
     if (document.hidden) {
       // requestAnimationFrame never fires in a hidden tab, so deferring here
@@ -22967,6 +22971,7 @@
     }
     lyricsSkeletonShown = false;
     lyricsSkeletonToken++;
+    if (panelEl) panelEl.classList.remove("ym-sl-loading");
     if (linesRoot && linesRoot.firstElementChild &&
         linesRoot.firstElementChild.classList &&
         linesRoot.firstElementChild.classList.contains("ym-sl-skeleton")) {

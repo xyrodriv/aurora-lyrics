@@ -5047,11 +5047,12 @@
        the LRCLIB Search button) lives in the Spicy scroller that Braccato hides,
        so while a message is up that scroller comes back and the empty Braccato
        container steps aside. showLyricsMessage() sets the class and the next load
-       clears it (resetLyricsPanelState). */
-    #ym-sl-panel.BraccatoRenderer.ym-sl-empty-state .SpicyLyricsScrollContainer {
+       clears it (resetLyricsPanelState). The loading skeleton lives in there too
+       and borrows the panel the same way while it is up. */
+    #ym-sl-panel.BraccatoRenderer:is(.ym-sl-empty-state, .ym-sl-loading) .SpicyLyricsScrollContainer {
       display: flex !important;
     }
-    #ym-sl-panel.BraccatoRenderer.ym-sl-empty-state .ym-sl-braccato {
+    #ym-sl-panel.BraccatoRenderer:is(.ym-sl-empty-state, .ym-sl-loading) .ym-sl-braccato {
       display: none !important;
     }
     /* Braccato writes scrollTop every frame. The shared smooth-scroll easing

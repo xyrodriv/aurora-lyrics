@@ -48,6 +48,9 @@
       if (!linesRoot) return;
       linesRoot.replaceChildren(wrap);
       lyricsSkeletonShown = true;
+      if (panelEl) panelEl.classList.add("ym-sl-loading");
+      // Better Lyrics leaves the box scrolled to where the last song was.
+      if (lineScrollEl && braccatoOwnsTrack()) lineScrollEl.scrollTop = 0;
     };
     if (document.hidden) {
       // requestAnimationFrame never fires in a hidden tab, so deferring here
@@ -82,6 +85,7 @@
     }
     lyricsSkeletonShown = false;
     lyricsSkeletonToken++;
+    if (panelEl) panelEl.classList.remove("ym-sl-loading");
     if (linesRoot && linesRoot.firstElementChild &&
         linesRoot.firstElementChild.classList &&
         linesRoot.firstElementChild.classList.contains("ym-sl-skeleton")) {
