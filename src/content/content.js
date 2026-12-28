@@ -284,12 +284,19 @@
   let kawarpAudioDefaultMigration = null;
   let extensionSettingsStore = null;
   let extensionSettingsWrite = Promise.resolve();
-  const getExtensionSettingsStore = () => {
-    if (extensionSettingsStore) return Promise.resolve(extensionSettingsStore);
-    return safeStorageGet(EXT_SETTINGS_KEY, {}).then((value) => {
-      extensionSettingsStore = value || {};
-      return extensionSettingsStore;
-    });
+  const getExtensionSettingsStore = async () => {
+    if (extensionSettingsStore) return extensionSettingsStore;
+    // Seeding can add saved values, and this copy is kept for the whole visit.
+    // An orphaned tab may never get an answer, so the wait has a limit.
+    try {
+      await Promise.race([
+        window.AURORA_ADDONS.seedDefaults(),
+        new Promise((resolve) => setTimeout(resolve, STORAGE_TIMEOUT_MS)),
+      ]);
+    } catch (_) {}
+    const value = await safeStorageGet(EXT_SETTINGS_KEY, {});
+    extensionSettingsStore ??= value || {};
+    return extensionSettingsStore;
   };
   const migrateKawarpAudioDefault = () => {
     if (kawarpAudioDefaultMigration) return kawarpAudioDefaultMigration;

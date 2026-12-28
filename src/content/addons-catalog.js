@@ -166,7 +166,7 @@ const AVAILABLE = [
       // dim but in place. Spicy's version is fullscreen-only, while Aurora can
       // apply it in the panel too because the setting belongs to the lyrics.
       { key: "fadePreviousLines", label: "Fade away previous lines", note: "Spicy Lyrics renderer", type: "toggle", default: false },
-      { key: "fullscreenWide", label: "Wider fullscreen", note: "Bigger cover art, longer controls and thicker buttons.", type: "toggle", default: false },
+      { key: "fullscreenWide", label: "Wider fullscreen", note: "Bigger cover art, longer controls and thicker buttons.", type: "toggle", default: true },
       { key: "fullscreenLyricsGradient", label: "Fullscreen lyrics gradient", note: "Dims the backdrop for easier reading.", type: "toggle", default: true },
       // In-page fullscreen: the overlay stays inside the tab,
       // so the tab strip, other tabs and the rest of the desktop keep working
@@ -193,7 +193,7 @@ const AVAILABLE = [
       // particular way of slicing the track, so they show for either renderer:
       // the word-by-word one and the line-by-line one. Wavy letters is ON, so
       // the engine's letters carry their rise/fall by default.
-      { key: "braccatoLetterWave", label: "Wavy letters", type: "toggle", default: true,
+      { key: "braccatoLetterWave", label: "Wavy letters", type: "toggle", default: false,
         visibleWhen: [
           { key: "wordRenderer", value: "braccato" },
           { key: "lineRenderer", value: "braccato" },
@@ -481,8 +481,40 @@ const DEFAULT_YT_PREFS = {
     smoothProgress: true,
   };
 
-// The popup, full page and player can each be the first surface opened.
-async function seedDefaults() {
+// Only changed settings are stored, so a new default would also reach people who
+// never touched that setting. These are the defaults they installed with.
+const LYRICS_ID = "ytmod-spicy-lyrics";
+const EARLIER_LYRICS_DEFAULTS = { fullscreenWide: false, braccatoLetterWave: true };
+
+// Runs once per profile. A new install has no lyrics add-on or settings yet, so
+// it gets the current defaults.
+async function keepEarlierDefaults() {
+  const { ytmod_earlier_defaults_kept: done, ytmod_registry: registry = {}, ytmod_settings: settings = {} } =
+    await chrome.storage.local.get(["ytmod_earlier_defaults_kept", "ytmod_registry", "ytmod_settings"]);
+  if (done) return;
+  const update = { ytmod_earlier_defaults_kept: true };
+  if (registry[LYRICS_ID] || settings[LYRICS_ID]) {
+    update.ytmod_settings = {
+      ...settings,
+      [LYRICS_ID]: { ...EARLIER_LYRICS_DEFAULTS, ...settings[LYRICS_ID] },
+    };
+  }
+  await chrome.storage.local.set(update);
+}
+
+// The popup, full page and player can each be the first surface opened. One run
+// is shared by every caller on the same page; a failed run can be tried again.
+let seeding = null;
+function seedDefaults() {
+  seeding ??= runSeed().catch((error) => {
+    seeding = null;
+    throw error;
+  });
+  return seeding;
+}
+
+async function runSeed() {
+  await keepEarlierDefaults();
   const { ytmod_registry: registry = {}, ytmod_defaults_seeded: seeded } =
     await chrome.storage.local.get(["ytmod_registry", "ytmod_defaults_seeded"]);
   if (seeded) return;

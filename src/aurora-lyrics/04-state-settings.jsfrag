@@ -423,8 +423,8 @@
     autoTranslate: true,
     legibilityBackdrop: false,
     fullscreenLyricsGradient: true,
-    // Bigger cover, wider controls and heavier buttons in fullscreen. Opt-in.
-    fullscreenWide: false,
+    // Bigger cover, wider controls and heavier buttons in fullscreen. ON by default.
+    fullscreenWide: true,
     // Fade the line that has just ended out and recede it slightly, so the eye
     // follows the line being sung. ON by default; matches Apple Music and
     // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
@@ -461,9 +461,9 @@
     // existing install, then ignored.
     wordRenderer: "spicy",
     lineRenderer: "spicy",
-    // Better Lyrics' per-letter rise/fall. ON by default; the Renderer tab
-    // exposes it so a quieter karaoke look is one switch away.
-    braccatoLetterWave: true,
+    // Better Lyrics' per-letter rise/fall. OFF by default; the Renderer tab
+    // has the switch.
+    braccatoLetterWave: false,
     // "Glow on sung words": ON. Shipped off first on the theory
     // that the halos were the cost; A/B/A then measured glow-on FASTER than
     // glow-off, so the cost is inside the noise and this is purely the look.
