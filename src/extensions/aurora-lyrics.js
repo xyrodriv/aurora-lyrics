@@ -33729,9 +33729,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         const nextSyl = list[i + 1];
         spaceAfter = !!(nextSyl && nextSyl.HasSpaceBefore === true);
       } else {
-        // No spacing metadata: a space goes after a word that isn't continued.
+        // No recorded space, as in a line that is one split word ("Dee"+"per").
+        // IsPartOfWord on a syllable means it joins the NEXT one.
         const nextSyl = list[i + 1];
-        spaceAfter = !!nextSyl && !nextSyl.IsPartOfWord;
+        spaceAfter = !!nextSyl && !syl.IsPartOfWord;
       }
       if (!spaceAfter) continue;
       const nextText = list[i + 1] && list[i + 1].Text != null ? String(list[i + 1].Text) : "";
