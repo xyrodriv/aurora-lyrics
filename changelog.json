@@ -1,6 +1,33 @@
 {
   "releases": [
     {
+      "version": "1.15.5",
+      "date": "2026-12-28",
+      "title": "A fresh fullscreen",
+      "features": [
+        "**Lyrics Only**\nA new fullscreen layout that fills the whole screen with the words. It works with songs and music videos.",
+        "**New options panel**\nDrag a dial to line the lyrics up with the music. Everything else clears out of the way while you drag, so you can watch the lyrics move. Save the timing for this song or every song.",
+        "**Song menu in fullscreen**\nOpen YouTube Music's own song menu without leaving fullscreen."
+      ],
+      "improvements": [
+        "**Cleaner fullscreen**\nThe whole fullscreen player has cleaner styling, for songs as well as music videos.",
+        "**Better music videos**\nThe video and its controls line up neatly in fullscreen, and the song and video switch sits with the volume.",
+        "**Faster skipping**\nChanging songs causes less lag, and lyrics no longer load twice when you skip.",
+        "**Animated icons**\nThe fullscreen corner buttons are redrawn and move when you point at them.",
+        "**Simpler layouts**\nLyrics Only replaces the Hits layout, and Video Background has been removed.",
+        "**Aurora renderer is gone**\nThe Aurora Lyrics style has been removed. If you were using it, you'll see Spicy Lyrics instead. You can pick another style in the add-on's settings."
+      ],
+      "fixes": [
+        "Fixed scrolling stopping at the three dots in Spicy Lyrics. It now follows the dots and moves on as soon as a line ends.",
+        "Fixed words splitting in half in the AMLL renderer, and in background vocals in Better Lyrics.",
+        "Fixed extra background vocals showing as main lines in the AMLL renderer when a background line has more than one.",
+        "Fixed Spicy Lyrics flashing for a moment before lyrics appear in the AMLL renderer.",
+        "Fixed the loading placeholder in Better Lyrics after changing songs.",
+        "Fixed tight spacing in fullscreen on songs without lyrics.",
+        "Fixed the Stage Mode button getting cut off on music videos."
+      ]
+    },
+    {
       "version": "1.14.0",
       "date": "2026-12-26",
       "title": "A whole new PiP",
