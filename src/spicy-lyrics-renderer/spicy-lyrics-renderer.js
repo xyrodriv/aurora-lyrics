@@ -3498,9 +3498,16 @@
     smoothLastPosition = null;
     smoothLastWhole = null;
   }
-  function smoothTargetFor(line) {
+  function smoothTargetFor(index) {
     if (!scroller) return 0;
+    const lines = activeLines();
+    const line = lines[index].HTMLElement;
     const lineRect = line.getBoundingClientRect();
+    const lineHeight = lines[index].DotLine ? Math.min(parseFloat(getComputedStyle(line).fontSize), line.firstElementChild.offsetHeight) : lineRect.height;
+    let closing = 0;
+    for (let i = 0; i < index; i++) {
+      if (lines[i].DotLine) closing += lines[i].HTMLElement.getBoundingClientRect().height;
+    }
     const scrollRect = scroller.getBoundingClientRect();
     const height = scroller.clientHeight;
     const lift = lyricsOnly ? height * 0.05 : portraitFullscreen ? Math.min(64, height * 0.08) : Math.min(ACTIVE_LINE_LIFT_MAX_PX, height * ACTIVE_LINE_LIFT);
@@ -3508,7 +3515,7 @@
       smoothMax,
       Math.max(
         0,
-        scroller.scrollTop + (lineRect.top - scrollRect.top) + smoothFraction - (height - lineRect.height) / 2 + lift
+        scroller.scrollTop + (lineRect.top - scrollRect.top) - closing + smoothFraction - (height - lineHeight) / 2 + lift
       )
     );
   }
@@ -3524,32 +3531,42 @@
     return -1;
   }
   function scrollTargetIndex(active) {
-    if (!scrollLeadEnabled || scrollLeadMs <= 0) return active;
-    const ahead = lineIndexAt(position2 + scrollLeadMs);
-    if (ahead >= 0) return ahead;
+    const leading = scrollLeadEnabled && scrollLeadMs > 0;
+    const at = leading ? position2 + scrollLeadMs : position2;
+    const playing = leading ? lineIndexAt(at) : active;
+    if (playing >= 0) return playing;
     const lines = activeLines();
+    let latest = -1;
+    let next = -1;
+    let backing = false;
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].StartTime > position2 + scrollLeadMs) return i;
+      if (lines[i].BGLine) {
+        if (at >= lines[i].StartTime && at < lines[i].EndTime) backing = true;
+        continue;
+      }
+      if (lines[i].DotLine && at >= lines[i].StartTime && at < lines[i].EndTime) return i;
+      if (lines[i].StartTime > at) {
+        if (next < 0) next = i;
+      } else if (latest < 0 || lines[i].StartTime >= lines[latest].StartTime) latest = i;
     }
-    return active;
+    return next >= 0 && (!backing || latest < 0) ? next : latest;
   }
   function retargetSmoothScroll(index, instant) {
     if (!scroller) return;
     smoothMax = smoothMaxScroll();
     const lines = activeLines();
-    const line = index >= 0 ? lines[index]?.HTMLElement : null;
-    if (!line) {
+    if (!lines[index]?.HTMLElement) {
       stopSmoothScroll();
       return;
     }
     if (instant || !smoothScrolling) {
       stopSmoothScroll();
-      const goal2 = smoothTargetFor(line);
+      const goal2 = smoothTargetFor(index);
       if (instant) scroller.scrollTop = goal2;
       else scroller.scrollTo({ top: goal2, behavior: "smooth" });
       return;
     }
-    const goal = smoothTargetFor(line);
+    const goal = smoothTargetFor(index);
     smoothGoal = goal;
     if (!smoothActive || !smoothSpring) {
       smoothSpring = new Spring(

@@ -206,9 +206,21 @@ function stopSmoothScroll(snap = false) {
 	smoothLastWhole = null;
 }
 
-function smoothTargetFor(line: HTMLElement): number {
+// Where the scroller has to be for a row to sit in the reading position, with the
+// dot rows measured as they will be once the glide lands: the target's own row open
+// (the stylesheet lets it open to 1em) and any row above it closed again.
+function smoothTargetFor(index: number): number {
 	if (!scroller) return 0;
+	const lines = activeLines();
+	const line = lines[index].HTMLElement as HTMLElement;
 	const lineRect = line.getBoundingClientRect();
+	const lineHeight = lines[index].DotLine
+		? Math.min(parseFloat(getComputedStyle(line).fontSize), (line.firstElementChild as HTMLElement).offsetHeight)
+		: lineRect.height;
+	let closing = 0;
+	for (let i = 0; i < index; i++) {
+		if (lines[i].DotLine) closing += lines[i].HTMLElement.getBoundingClientRect().height;
+	}
 	const scrollRect = scroller.getBoundingClientRect();
 	const height = scroller.clientHeight;
 	// Lyrics Only holds the line at 45% of the screen, like the other renderers.
@@ -222,9 +234,10 @@ function smoothTargetFor(line: HTMLElement): number {
 		Math.max(
 			0,
 			scroller.scrollTop +
-				(lineRect.top - scrollRect.top) +
+				(lineRect.top - scrollRect.top) -
+				closing +
 				smoothFraction -
-				(height - lineRect.height) / 2 +
+				(height - lineHeight) / 2 +
 				lift,
 		),
 	);
@@ -237,8 +250,8 @@ function activeLines() {
 function lineIndexAt(ms: number): number {
 	const lines = activeLines();
 	for (let i = 0; i < lines.length; i++) {
-		// Background and dot rows share their lead's scroll slot; they must never
-		// become the active line that drives scrolling or the depth blur.
+		// Background and dot rows are never the active line that drives the depth
+		// blur. Dot rows do get scrolled to, see scrollTargetIndex.
 		if (lines[i].BGLine || lines[i].DotLine) continue;
 		if (ms >= lines[i].StartTime && ms < lines[i].EndTime) return i;
 	}
@@ -246,24 +259,35 @@ function lineIndexAt(ms: number): number {
 }
 
 function scrollTargetIndex(active: number): number {
-	if (!scrollLeadEnabled || scrollLeadMs <= 0) return active;
-	const ahead = lineIndexAt(position + scrollLeadMs);
-	if (ahead >= 0) return ahead;
-	// The lead landed in a gap: aim at the next line rather than freezing the
-	// scroll until the gap closes.
+	const leading = scrollLeadEnabled && scrollLeadMs > 0;
+	const at = leading ? position + scrollLeadMs : position;
+	const playing = leading ? lineIndexAt(at) : active;
+	if (playing >= 0) return playing;
+	// Between two lines. Go to the dots when the gap has them, otherwise straight to
+	// the next line. The finished line only keeps the view while its backing vocals
+	// are still going, or when nothing comes after it.
 	const lines = activeLines();
+	let latest = -1;
+	let next = -1;
+	let backing = false;
 	for (let i = 0; i < lines.length; i++) {
-		if (lines[i].StartTime > position + scrollLeadMs) return i;
+		if (lines[i].BGLine) {
+			if (at >= lines[i].StartTime && at < lines[i].EndTime) backing = true;
+			continue;
+		}
+		if (lines[i].DotLine && at >= lines[i].StartTime && at < lines[i].EndTime) return i;
+		if (lines[i].StartTime > at) {
+			if (next < 0) next = i;
+		} else if (latest < 0 || lines[i].StartTime >= lines[latest].StartTime) latest = i;
 	}
-	return active;
+	return next >= 0 && (!backing || latest < 0) ? next : latest;
 }
 
 function retargetSmoothScroll(index: number, instant: boolean) {
 	if (!scroller) return;
 	smoothMax = smoothMaxScroll();
 	const lines = activeLines();
-	const line = index >= 0 ? lines[index]?.HTMLElement : null;
-	if (!line) {
+	if (!lines[index]?.HTMLElement) {
 		stopSmoothScroll();
 		return;
 	}
@@ -271,12 +295,12 @@ function retargetSmoothScroll(index: number, instant: boolean) {
 	// Normal follow uses Spicy's spring or the fast native scroll.
 	if (instant || !smoothScrolling) {
 		stopSmoothScroll();
-		const goal = smoothTargetFor(line);
+		const goal = smoothTargetFor(index);
 		if (instant) scroller.scrollTop = goal;
 		else scroller.scrollTo({ top: goal, behavior: "smooth" });
 		return;
 	}
-	const goal = smoothTargetFor(line);
+	const goal = smoothTargetFor(index);
 	smoothGoal = goal;
 	if (!smoothActive || !smoothSpring) {
 		smoothSpring = new Spring(
