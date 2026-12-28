@@ -1288,11 +1288,27 @@
     return other && !other.hidden && !other.disabled && other.getAttribute("aria-disabled") !== "true" ? mode : "";
   }
 
+  // The cover layouts seat the switch in the volume row, so the slider makes
+  // room for it. Every other layout keeps it in the overlay's corner.
+  function placeFsAvSwitch() {
+    const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
+    const inRow = row && !["has-video", "mode-background", "mode-hits", "stage"]
+      .some((name) => fsOverlay.classList.contains("ym-sl-fs-" + name));
+    const host = inRow ? row : fsOverlay;
+    if (fsAvSwitch.parentElement === host) return;
+    const focused = fsAvSwitch.contains(document.activeElement) ? document.activeElement : null;
+    if (inRow) row.prepend(fsAvSwitch);
+    else fsOverlay.appendChild(fsAvSwitch);
+    focused?.focus({ preventScroll: true });
+  }
+
   function syncFsAvSwitch() {
     if (!fsAvSwitch) return;
+    placeFsAvSwitch();
     const native = document.querySelector("ytmusic-av-toggle");
     if (native !== fsAvNative) {
       fsAvObserver.disconnect();
+      fsAvObserver.observe(fsOverlay, { attributes: true, attributeFilter: ["class"] });
       fsAvNative = native;
       if (native) fsAvObserver.observe(native, {
         attributes: true, childList: true, subtree: true,
@@ -1332,6 +1348,7 @@
     });
     fsAvSwitch = root;
     fsAvObserver = new MutationObserver(syncFsAvSwitch);
+    fsAvObserver.observe(fsOverlay, { attributes: true, attributeFilter: ["class"] });
     fsOverlay.appendChild(root);
     syncFsAvSwitch();
   }

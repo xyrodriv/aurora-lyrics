@@ -3658,7 +3658,7 @@
     @starting-style {
       .ym-sl-fs-av { opacity: 0; transform: translateY(7px); }
     }
-    .ym-sl-fs-overlay.ym-sl-fs-idle .ym-sl-fs-av:not(:has(:focus-visible)) {
+    .ym-sl-fs-overlay.ym-sl-fs-idle > .ym-sl-fs-av:not(:has(:focus-visible)) {
       opacity: 0;
       transform: translateY(7px);
       pointer-events: none;
@@ -3712,6 +3712,31 @@
       transition: opacity .16s ease, transform .2s ease;
     }
     .ym-sl-fs-av button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+    /* Cover layouts: the switch is a flex item of the volume row. The negative
+       margins keep the taller pill from changing the row's height, and it stays
+       up on idle with the rest of the controls. */
+    .ym-sl-fs-volume-group > .ym-sl-fs-av {
+      --av-size: clamp(min(26px, 4vh), calc(var(--ym-am-cover, 504px) * .0714), 60px);
+      position: relative;
+      left: auto;
+      bottom: auto;
+      z-index: 1;
+      flex: none;
+      margin: calc((var(--av-size) + 8px) / -2) 8px calc((var(--av-size) + 8px) / -2) 0;
+    }
+    .ym-sl-fs-volume-group > .ym-sl-fs-av button {
+      width: var(--av-size);
+      height: var(--av-size);
+      min-width: 0;
+      min-height: 0;
+      color: rgba(255,255,255,.78);
+      transition: color .22s ease, background .18s ease;
+    }
+    .ym-sl-fs-volume-group > .ym-sl-fs-av button:is(:hover, :active) { transform: none; }
+    .ym-sl-fs-volume-group > .ym-sl-fs-av button[aria-pressed="true"] { color: #25272b; }
+    .ym-sl-fs-volume-group > .ym-sl-fs-av button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
+    .ym-sl-fs-volume-group > .ym-sl-fs-av button:focus-visible { outline: 2px solid white; }
+    .ym-sl-fs-volume-group > .ym-sl-fs-av svg { width: 48%; height: 48%; }
     /* The left Stage dock shares its bottom row with the switch. */
     .ym-sl-fs-overlay.ym-sl-fs-stage:not(.ym-sl-fs-mode-background,.ym-sl-fs-mode-hits):is(.ym-sl-fs-has-video,:not(.ym-sl-fs-cover-left)):has(> .ym-sl-fs-av:not([hidden])) .ym-sl-fs-volume-group {
       box-sizing: border-box;
@@ -3719,7 +3744,8 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .ym-sl-fs-av, .ym-sl-fs-av::before, .ym-sl-fs-av button,
-      .ym-sl-fs-av button::after, .ym-sl-fs-av svg { transition: none; }
+      .ym-sl-fs-av button::after, .ym-sl-fs-av svg,
+      .ym-sl-fs-volume-group > .ym-sl-fs-av button { transition: none; }
     }
 
     .ym-sl-fs-cta {
@@ -18905,11 +18931,27 @@
     return other && !other.hidden && !other.disabled && other.getAttribute("aria-disabled") !== "true" ? mode : "";
   }
 
+  // The cover layouts seat the switch in the volume row, so the slider makes
+  // room for it. Every other layout keeps it in the overlay's corner.
+  function placeFsAvSwitch() {
+    const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
+    const inRow = row && !["has-video", "mode-background", "mode-hits", "stage"]
+      .some((name) => fsOverlay.classList.contains("ym-sl-fs-" + name));
+    const host = inRow ? row : fsOverlay;
+    if (fsAvSwitch.parentElement === host) return;
+    const focused = fsAvSwitch.contains(document.activeElement) ? document.activeElement : null;
+    if (inRow) row.prepend(fsAvSwitch);
+    else fsOverlay.appendChild(fsAvSwitch);
+    focused?.focus({ preventScroll: true });
+  }
+
   function syncFsAvSwitch() {
     if (!fsAvSwitch) return;
+    placeFsAvSwitch();
     const native = document.querySelector("ytmusic-av-toggle");
     if (native !== fsAvNative) {
       fsAvObserver.disconnect();
+      fsAvObserver.observe(fsOverlay, { attributes: true, attributeFilter: ["class"] });
       fsAvNative = native;
       if (native) fsAvObserver.observe(native, {
         attributes: true, childList: true, subtree: true,
@@ -18949,6 +18991,7 @@
     });
     fsAvSwitch = root;
     fsAvObserver = new MutationObserver(syncFsAvSwitch);
+    fsAvObserver.observe(fsOverlay, { attributes: true, attributeFilter: ["class"] });
     fsOverlay.appendChild(root);
     syncFsAvSwitch();
   }
