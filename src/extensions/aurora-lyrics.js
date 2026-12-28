@@ -3712,11 +3712,11 @@
       transition: opacity .16s ease, transform .2s ease;
     }
     .ym-sl-fs-av button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
-    /* Cover layouts: the switch is a flex item of the volume row. The negative
-       margins keep the taller pill from changing the row's height, and it stays
-       up on idle with the rest of the controls. */
+    /* Side layouts: the switch is a flex item of the volume row. The negative
+       margins keep the taller pill from changing the row's height, and it hides
+       and shows with the rest of the controls. */
     .ym-sl-fs-volume-group > .ym-sl-fs-av {
-      --av-size: clamp(min(26px, 4vh), calc(var(--ym-am-cover, 504px) * .0714), 60px);
+      --av-size: clamp(min(26px, 4vh), calc(var(--ym-am-cover, max(504px, min(32vw, 57vh))) * .0714), 60px);
       position: relative;
       left: auto;
       bottom: auto;
@@ -11557,63 +11557,63 @@
     /* ===== WIDER FULLSCREEN (optional) ====================
        A bigger cover with matching controls, and the lyrics moved over to keep
        the spacing. --ym-am-cover stays the base unit, so the text keeps its
-       normal size; only --ym-am-wide grows. Music videos, Video Background and
-       Hits are untouched. */
+       normal size; only --ym-am-wide grows. Music videos get the same controls and
+       hide them with the pointer. Video Background and Hits are untouched. */
     @media (aspect-ratio > 1 / 1) {
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
         --ym-am-bar: max(5px, calc(var(--ym-am-cover) * .01624));
         --ym-am-bar-hover: max(7px, calc(var(--ym-am-cover) * .0211));
         --ym-am-side-glyph: max(22px, calc(var(--ym-am-cover) * .0439));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek {
         height: var(--ym-am-bar);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek,
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek:focus {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek,
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek:focus {
         height: var(--ym-am-bar-hover);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-transport {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-transport {
         gap: calc(var(--ym-am-cover) * .065);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) {
         width: calc(var(--ym-am-cover) * .0975);
         height: calc(var(--ym-am-cover) * .0975);
         color: #fff;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) svg {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) svg {
         width: max(30px, calc(var(--ym-am-cover) * .0747));
         height: max(30px, calc(var(--ym-am-cover) * .0747));
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play {
         width: calc(var(--ym-am-cover) * .117);
         height: calc(var(--ym-am-cover) * .117);
         color: #fff;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play svg {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play svg {
         width: max(36px, calc(var(--ym-am-cover) * .0845));
         height: max(36px, calc(var(--ym-am-cover) * .0845));
         opacity: 1;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat) svg {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat) svg {
         width: var(--ym-am-side-glyph);
         height: var(--ym-am-side-glyph);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat):not(.active, :hover) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat):not(.active, :hover) {
         opacity: .72;
       }
       /* Line the outer icons up with the cover edges, not their 40px buttons. */
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-shuffle {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-shuffle {
         margin-left: calc((var(--ym-am-side-glyph) - 40px) / 2);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-repeat {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-repeat {
         margin-right: calc((var(--ym-am-side-glyph) - 40px) / 2);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-icon {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-icon {
         width: max(14px, calc(var(--ym-am-cover) * .0357));
         height: max(14px, calc(var(--ym-am-cover) * .0357));
         opacity: .72;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
         background: rgba(255, 255, 255, .75);
       }
       .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media,
@@ -11649,6 +11649,158 @@
       .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
         left: 0;
         right: 41.4%;
+      }
+      /* Music videos share the sizes above, Stage Mode included. */
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+        --ym-am-cover: min(32vw, 57vh);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title-artist {
+        font-size: max(14px, calc(var(--ym-am-cover) * .0357));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
+        font-size: max(12px, calc(var(--ym-am-cover) * .0292));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-meta {
+        align-items: center;
+        margin-bottom: calc(var(--ym-am-cover) * .0357);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions {
+        padding-bottom: 0;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-art-like,
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-art-like svg {
+        width: max(24px, calc(var(--ym-am-cover) * .052));
+        height: max(24px, calc(var(--ym-am-cover) * .052));
+        min-width: 0;
+        min-height: 0;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-video-actions .ym-sl-fs-thumb-outline path {
+        stroke: #fff;
+        stroke-width: 1.15px;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber {
+        margin-bottom: calc(var(--ym-am-cover) * .039);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-time {
+        font-size: max(11px, calc(var(--ym-am-cover) * .0244));
+        font-weight: 500;
+        color: rgba(255, 255, 255, .64);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-seek {
+        background: transparent;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-seek::-webkit-slider-runnable-track {
+        height: 100%;
+        background: linear-gradient(to right,
+          rgba(255, 255, 255, .96) 0%,
+          rgba(255, 255, 255, .96) var(--slider-fill),
+          rgba(255, 255, 255, .28) var(--slider-fill),
+          rgba(255, 255, 255, .28) 100%);
+        box-shadow: none;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-track {
+        height: 100%;
+        background: rgba(255, 255, 255, .28);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-progress {
+        height: 100%;
+        background: rgba(255, 255, 255, .96);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-webkit-slider-thumb {
+        opacity: 0;
+        box-shadow: none;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek::-moz-range-thumb {
+        opacity: 0;
+        box-shadow: none;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-play-chip {
+        margin-bottom: calc(var(--ym-am-cover) * .0585);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-group {
+        display: flex;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-volume::before {
+        height: var(--ym-am-bar);
+        background: rgba(255, 255, 255, .28);
+        box-shadow: none;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
+        height: var(--ym-am-bar);
+        box-shadow: none;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-group:hover .ym-sl-fs-player-volume::before,
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-group:hover .ym-sl-fs-volume-fill {
+        height: var(--ym-am-bar-hover);
+      }
+      /* The video and its controls are one column. A tall video narrows the
+         whole column instead of pushing the controls off the bottom, and the gap
+         above and below leaves room for the Next Up card. Only very narrow
+         videos crop. */
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+        --ym-mv-ratio: var(--ym-sl-fs-video-ratio, 1.7777778);
+        --ym-mv-controls: max(calc(var(--ym-am-cover) * .43 + 8px), calc(var(--ym-am-cover) * .184 + 128px));
+        --ym-mv-edge: max(6vh, min(78px, 12vh));
+        --ym-mv-max-h: calc(100vh - 2 * var(--ym-mv-edge) - 20px - var(--ym-mv-controls));
+        --ym-mv-w: max(28vw, min(50vw, calc(var(--ym-mv-max-h) * var(--ym-mv-ratio))));
+        --ym-mv-h: min(calc(var(--ym-mv-w) / var(--ym-mv-ratio)), var(--ym-mv-max-h));
+        /* With the controls up, sit halfway between the usual spot and the
+           centre, or higher when the bottom gap would get too small. */
+        --ym-mv-y: min(calc(2.5vh - 5px - var(--ym-mv-controls) / 4),
+          calc(55vh - var(--ym-mv-edge) - 20px - var(--ym-mv-h) / 2 - var(--ym-mv-controls)));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage).ym-sl-fs-no-lyrics {
+        --ym-mv-x: var(--ym-sl-fs-nolyr-center);
+      }
+      /* Pointer gone: only the video and its credit are left, so centre those. */
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+        --ym-mv-y: calc(5vh - 10px - (max(22px, min(3vh, 32px)) * 1.16 + 2px + var(--ym-am-cover) * .0428) / 2);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        left: calc(27vw - var(--ym-mv-w) / 2);
+        width: var(--ym-mv-w);
+        translate: var(--ym-mv-x, 0px) var(--ym-mv-y);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
+        top: 45%;
+        height: var(--ym-mv-h);
+        max-height: none;
+        aspect-ratio: auto;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
+        top: calc(45% + var(--ym-mv-h) / 2 + 20px);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-title-byline {
+        width: fit-content;
+      }
+      /* Percentages are the row's own width, so each row centres by itself.
+         A row that already fills the space stays put. */
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
+        translate: max(0px, min(calc(var(--ym-mv-w) / 2 - 50%), calc(var(--ym-mv-w) - 52px - 100%))) 0;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-actions) {
+        opacity: 0;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls * {
+        pointer-events: none;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-scrubber, .ym-sl-fs-play-chip, .ym-sl-fs-volume-group, .ym-sl-fs-video-actions) {
+        transition: opacity .3s ease;
+      }
+      /* Layout changes run their own animation, so the glide is off for them. */
+      @media (prefers-reduced-motion: no-preference) {
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+          transition: translate .5s cubic-bezier(.22, .8, .3, 1), opacity .25s ease;
+        }
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
+          transition: translate .5s cubic-bezier(.22, .8, .3, 1);
+        }
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+          transition: translate .8s cubic-bezier(.45, 0, .15, 1) .08s, opacity .25s ease;
+        }
+        .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video.ym-sl-fs-idle:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-anim, .ym-sl-fs-stage-anim, .ym-sl-fs-video-layout-motion, .ym-sl-fs-nolyr-motion, .ym-sl-fs-dissolving, .ym-sl-fs-chrome-out) :is(.ym-sl-fs-title-line, .ym-sl-fs-title-byline) {
+          transition: translate .8s cubic-bezier(.45, 0, .15, 1) .08s;
+        }
       }
     }
 
@@ -16526,6 +16678,7 @@
     restoreFsVideoLayoutMedia = null;
     for (const animation of fsVideoControlAnimations) animation.cancel();
     fsVideoControlAnimations = [];
+    stopFsAvGlide();
     if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-video-layout-motion");
   }
 
@@ -16600,6 +16753,8 @@
     const videoControlsStart = animateVideoLayout
       ? Array.from(fsOverlay.querySelectorAll(FS_VIDEO_CONTROL_PARTS), (el) => ({ el, rect: el.getBoundingClientRect() }))
       : null;
+    // The volume row has its own animation here, so only the switch glides.
+    const avStart = animateVideoLayout ? { ...captureFsAv(), icon: null } : null;
     // A rapid reversal starts from the visible video and control positions.
     // Leave the CSS transition armed so the lyric pane can reverse in place.
     stopFsVideoLayoutMotion(animateVideoLayout);
@@ -16691,7 +16846,9 @@
     if (!animateSideToHits) syncFsChromeStructure();
     if (animateVideoLayout) {
       restoreFsVideoLayoutMedia = animateFsMediaGeometry(videoMediaStart, FS_STAGE_ANIM_MS);
+      placeFsAvSwitch();
       animateFsVideoControls(videoControlsStart);
+      glideFsAvFrom(avStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
       fsVideoLayoutTimer = window.setTimeout(stopFsVideoLayoutMotion, FS_STAGE_ANIM_MS + 80);
     }
     moveFsNextUpFrom(nextUpStart);
@@ -16863,6 +17020,7 @@
     restoreFsStageControls?.();
     restoreFsStageControls = null;
     restoreFsStageArtMove?.();
+    stopFsAvGlide();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
     fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
@@ -16890,6 +17048,7 @@
     // states, then tween the wrapper's real left/top with the pane's geometry;
     // the buttons ride their actual layout instead of a transform ghost.
     const artMoveStart = animate ? captureFsStageArtMove() : null;
+    const avStart = animate ? captureFsAv() : null;
     if (animate) stopFsNoLyricsAnimation();
     if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
@@ -16902,6 +17061,8 @@
     }
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
+    // Before the dock is measured below, since the switch shares its last row.
+    placeFsAvSwitch();
     moveFsNextUpFrom(nextUpStart);
     const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
@@ -16923,6 +17084,7 @@
     restoreFsStageControls = animateFsStageControls(
       controlsStart, FS_STAGE_ANIM_MS, titleMoved ? "bottom" : "top", spacingStart
     );
+    glideFsAvFrom(avStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
     if (titleMoved) {
       stopFsTitleCornerAnim();
       animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
@@ -18931,18 +19093,76 @@
     return other && !other.hidden && !other.disabled && other.getAttribute("aria-disabled") !== "true" ? mode : "";
   }
 
-  // The cover layouts seat the switch in the volume row, so the slider makes
+  // Short windows drop the volume row under a music video, unless Wider
+  // fullscreen is on. Portrait turns it into a hover overlay.
+  const fsVideoRowViewport = window.matchMedia("(min-aspect-ratio: 1 / 1) and (min-height: 861px)");
+
+  // The side layouts seat the switch in the volume row, so the slider makes
   // room for it. Every other layout keeps it in the overlay's corner.
   function placeFsAvSwitch() {
+    if (!fsAvSwitch) return;
+    const has = (name) => fsOverlay.classList.contains("ym-sl-fs-" + name);
     const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
-    const inRow = row && !["has-video", "mode-background", "mode-hits", "stage"]
-      .some((name) => fsOverlay.classList.contains("ym-sl-fs-" + name));
+    const inRow = row && !["mode-background", "mode-hits", "stage"].some(has) &&
+      (!has("has-video") || fsVideoRowViewport.matches ||
+        (has("wide") && !fsPortraitViewport.matches));
     const host = inRow ? row : fsOverlay;
     if (fsAvSwitch.parentElement === host) return;
     const focused = fsAvSwitch.contains(document.activeElement) ? document.activeElement : null;
+    // A moved node counts as new, which would replay its entry fade.
+    fsAvSwitch.style.transition = "none";
     if (inRow) row.prepend(fsAvSwitch);
     else fsOverlay.appendChild(fsAvSwitch);
+    void getComputedStyle(fsAvSwitch).opacity;
+    fsAvSwitch.style.transition = "";
     focused?.focus({ preventScroll: true });
+  }
+
+  let fsAvGlide = [];
+
+  function stopFsAvGlide() {
+    for (const animation of fsAvGlide) animation.cancel();
+    fsAvGlide = [];
+  }
+
+  // Where the switch is, and how much room the volume row leaves before its
+  // first icon.
+  function captureFsAv() {
+    if (!fsAvSwitch) return null;
+    const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
+    const icon = row?.querySelector(".ym-sl-fs-volume-icon");
+    return {
+      box: fsAvSwitch.getBoundingClientRect(),
+      icon,
+      inset: icon ? icon.getBoundingClientRect().left - row.getBoundingClientRect().left : 0,
+    };
+  }
+
+  // Carry the switch from its old spot to its new home. Call this after the
+  // dock's own animation has started, so a switch riding in the dock is
+  // measured where the dock is now and only the difference is animated.
+  function glideFsAvFrom(start, duration, easing) {
+    stopFsAvGlide();
+    if (!start?.box?.width) return;
+    const { box, inset } = captureFsAv();
+    if (!box.width) return;
+    const dx = start.box.left + start.box.width / 2 - box.left - box.width / 2;
+    const dy = start.box.top + start.box.height / 2 - box.top - box.height / 2;
+    fsAvGlide.push(fsAvSwitch.animate(
+      [
+        { translate: dx + "px " + dy + "px", scale: String(start.box.width / box.width) },
+        { translate: "0px 0px", scale: "1" },
+      ],
+      { duration, easing }
+    ));
+    // The row makes slightly different room for the switch in each home.
+    const nudge = start.inset - inset;
+    if (!start.icon || Math.abs(nudge) < 0.5) return;
+    const margin = parseFloat(getComputedStyle(start.icon).marginLeft) || 0;
+    fsAvGlide.push(start.icon.animate(
+      [{ marginLeft: margin + nudge + "px" }, { marginLeft: margin + "px" }],
+      { duration, easing }
+    ));
   }
 
   function syncFsAvSwitch() {
@@ -18993,11 +19213,16 @@
     fsAvObserver = new MutationObserver(syncFsAvSwitch);
     fsAvObserver.observe(fsOverlay, { attributes: true, attributeFilter: ["class"] });
     fsOverlay.appendChild(root);
+    fsVideoRowViewport.addEventListener("change", syncFsAvSwitch);
+    fsPortraitViewport.addEventListener("change", syncFsAvSwitch);
     syncFsAvSwitch();
   }
 
   function unmountFsAvSwitch() {
+    stopFsAvGlide();
     fsAvObserver?.disconnect();
+    fsVideoRowViewport.removeEventListener("change", syncFsAvSwitch);
+    fsPortraitViewport.removeEventListener("change", syncFsAvSwitch);
     fsAvObserver = fsAvNative = fsAvSwitch = null;
   }
 

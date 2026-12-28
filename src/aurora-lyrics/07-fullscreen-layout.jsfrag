@@ -669,6 +669,7 @@
     restoreFsVideoLayoutMedia = null;
     for (const animation of fsVideoControlAnimations) animation.cancel();
     fsVideoControlAnimations = [];
+    stopFsAvGlide();
     if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-video-layout-motion");
   }
 
@@ -743,6 +744,8 @@
     const videoControlsStart = animateVideoLayout
       ? Array.from(fsOverlay.querySelectorAll(FS_VIDEO_CONTROL_PARTS), (el) => ({ el, rect: el.getBoundingClientRect() }))
       : null;
+    // The volume row has its own animation here, so only the switch glides.
+    const avStart = animateVideoLayout ? { ...captureFsAv(), icon: null } : null;
     // A rapid reversal starts from the visible video and control positions.
     // Leave the CSS transition armed so the lyric pane can reverse in place.
     stopFsVideoLayoutMotion(animateVideoLayout);
@@ -834,7 +837,9 @@
     if (!animateSideToHits) syncFsChromeStructure();
     if (animateVideoLayout) {
       restoreFsVideoLayoutMedia = animateFsMediaGeometry(videoMediaStart, FS_STAGE_ANIM_MS);
+      placeFsAvSwitch();
       animateFsVideoControls(videoControlsStart);
+      glideFsAvFrom(avStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
       fsVideoLayoutTimer = window.setTimeout(stopFsVideoLayoutMotion, FS_STAGE_ANIM_MS + 80);
     }
     moveFsNextUpFrom(nextUpStart);
@@ -1006,6 +1011,7 @@
     restoreFsStageControls?.();
     restoreFsStageControls = null;
     restoreFsStageArtMove?.();
+    stopFsAvGlide();
     if (fsStageAnimTimer) window.clearTimeout(fsStageAnimTimer);
     fsStageAnimTimer = 0;
     fsOverlay?.classList.remove("ym-sl-fs-stage-anim");
@@ -1033,6 +1039,7 @@
     // states, then tween the wrapper's real left/top with the pane's geometry;
     // the buttons ride their actual layout instead of a transform ghost.
     const artMoveStart = animate ? captureFsStageArtMove() : null;
+    const avStart = animate ? captureFsAv() : null;
     if (animate) stopFsNoLyricsAnimation();
     if (changed) stopFsVideoLayoutMotion();
     stopFsStageAnimation();
@@ -1045,6 +1052,8 @@
     }
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
+    // Before the dock is measured below, since the switch shares its last row.
+    placeFsAvSwitch();
     moveFsNextUpFrom(nextUpStart);
     const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
@@ -1066,6 +1075,7 @@
     restoreFsStageControls = animateFsStageControls(
       controlsStart, FS_STAGE_ANIM_MS, titleMoved ? "bottom" : "top", spacingStart
     );
+    glideFsAvFrom(avStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);
     if (titleMoved) {
       stopFsTitleCornerAnim();
       animateFsTitleCorner(titleStart, FS_STAGE_ANIM_MS, FS_STAGE_EASE);

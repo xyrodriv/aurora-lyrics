@@ -1288,18 +1288,76 @@
     return other && !other.hidden && !other.disabled && other.getAttribute("aria-disabled") !== "true" ? mode : "";
   }
 
-  // The cover layouts seat the switch in the volume row, so the slider makes
+  // Short windows drop the volume row under a music video, unless Wider
+  // fullscreen is on. Portrait turns it into a hover overlay.
+  const fsVideoRowViewport = window.matchMedia("(min-aspect-ratio: 1 / 1) and (min-height: 861px)");
+
+  // The side layouts seat the switch in the volume row, so the slider makes
   // room for it. Every other layout keeps it in the overlay's corner.
   function placeFsAvSwitch() {
+    if (!fsAvSwitch) return;
+    const has = (name) => fsOverlay.classList.contains("ym-sl-fs-" + name);
     const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
-    const inRow = row && !["has-video", "mode-background", "mode-hits", "stage"]
-      .some((name) => fsOverlay.classList.contains("ym-sl-fs-" + name));
+    const inRow = row && !["mode-background", "mode-hits", "stage"].some(has) &&
+      (!has("has-video") || fsVideoRowViewport.matches ||
+        (has("wide") && !fsPortraitViewport.matches));
     const host = inRow ? row : fsOverlay;
     if (fsAvSwitch.parentElement === host) return;
     const focused = fsAvSwitch.contains(document.activeElement) ? document.activeElement : null;
+    // A moved node counts as new, which would replay its entry fade.
+    fsAvSwitch.style.transition = "none";
     if (inRow) row.prepend(fsAvSwitch);
     else fsOverlay.appendChild(fsAvSwitch);
+    void getComputedStyle(fsAvSwitch).opacity;
+    fsAvSwitch.style.transition = "";
     focused?.focus({ preventScroll: true });
+  }
+
+  let fsAvGlide = [];
+
+  function stopFsAvGlide() {
+    for (const animation of fsAvGlide) animation.cancel();
+    fsAvGlide = [];
+  }
+
+  // Where the switch is, and how much room the volume row leaves before its
+  // first icon.
+  function captureFsAv() {
+    if (!fsAvSwitch) return null;
+    const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
+    const icon = row?.querySelector(".ym-sl-fs-volume-icon");
+    return {
+      box: fsAvSwitch.getBoundingClientRect(),
+      icon,
+      inset: icon ? icon.getBoundingClientRect().left - row.getBoundingClientRect().left : 0,
+    };
+  }
+
+  // Carry the switch from its old spot to its new home. Call this after the
+  // dock's own animation has started, so a switch riding in the dock is
+  // measured where the dock is now and only the difference is animated.
+  function glideFsAvFrom(start, duration, easing) {
+    stopFsAvGlide();
+    if (!start?.box?.width) return;
+    const { box, inset } = captureFsAv();
+    if (!box.width) return;
+    const dx = start.box.left + start.box.width / 2 - box.left - box.width / 2;
+    const dy = start.box.top + start.box.height / 2 - box.top - box.height / 2;
+    fsAvGlide.push(fsAvSwitch.animate(
+      [
+        { translate: dx + "px " + dy + "px", scale: String(start.box.width / box.width) },
+        { translate: "0px 0px", scale: "1" },
+      ],
+      { duration, easing }
+    ));
+    // The row makes slightly different room for the switch in each home.
+    const nudge = start.inset - inset;
+    if (!start.icon || Math.abs(nudge) < 0.5) return;
+    const margin = parseFloat(getComputedStyle(start.icon).marginLeft) || 0;
+    fsAvGlide.push(start.icon.animate(
+      [{ marginLeft: margin + nudge + "px" }, { marginLeft: margin + "px" }],
+      { duration, easing }
+    ));
   }
 
   function syncFsAvSwitch() {
@@ -1350,11 +1408,16 @@
     fsAvObserver = new MutationObserver(syncFsAvSwitch);
     fsAvObserver.observe(fsOverlay, { attributes: true, attributeFilter: ["class"] });
     fsOverlay.appendChild(root);
+    fsVideoRowViewport.addEventListener("change", syncFsAvSwitch);
+    fsPortraitViewport.addEventListener("change", syncFsAvSwitch);
     syncFsAvSwitch();
   }
 
   function unmountFsAvSwitch() {
+    stopFsAvGlide();
     fsAvObserver?.disconnect();
+    fsVideoRowViewport.removeEventListener("change", syncFsAvSwitch);
+    fsPortraitViewport.removeEventListener("change", syncFsAvSwitch);
     fsAvObserver = fsAvNative = fsAvSwitch = null;
   }
 
