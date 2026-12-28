@@ -2510,7 +2510,7 @@ function syncLyricsDock() {
     try { s = api.getSettings(); } catch (e) { return; }
     if (!s) return;
     const paused = kawarpStyle === "sky" && !!window.YTMod?.player?.isPaused?.();
-    const sig = [paused, s.warpIntensity, s.blurPasses, s.saturation, s.brightness, s.contrast, s.skySpeed, s.skyWave, s.skySoftness].join("|");
+    const sig = [paused, s.warpIntensity, s.blurPasses, s.saturation, s.brightness, s.contrast, s.dithering, s.skySpeed, s.skyWave, s.skySoftness].join("|");
     if (sig === kawarpApplied) return;
     kawarpApplied = sig;
     try {
@@ -2521,7 +2521,7 @@ function syncLyricsDock() {
         // Graded in the shader. A CSS filter would cost another pass per frame.
         outputSaturation: s.saturation,
         brightness: s.brightness,
-        ...(kawarpStyle === "sky" && { contrast: s.contrast, speed: s.skySpeed, wave: s.skyWave, softness: s.skySoftness, animationSpeed: paused ? 0 : 0.55 }),
+        ...(kawarpStyle === "sky" && { contrast: s.contrast, dithering: s.dithering, speed: s.skySpeed, wave: s.skyWave, softness: s.skySoftness, animationSpeed: paused ? 0 : 0.55 }),
       });
     } catch (e) {}
   }

@@ -95,16 +95,21 @@ const AVAILABLE = [
         { value: "kawarp", label: "Kawarp" },
         { value: "sky", label: "Aurora sky" },
       ] },
-      { key: "skySpeed", label: "Speed", min: 0.25, max: 3, step: 0.05, default: 1, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
-      { key: "skyWave", label: "Wave height", min: 0, max: 2, step: 0.05, default: 1, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
-      { key: "skySoftness", label: "Glow softness", min: 0.5, max: 2, step: 0.05, default: 1, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
-      { key: "brightness", label: "Brightness", min: 0.5, max: 1.2, step: 0.01, default: 0.75, display: "decimal" },
-      { key: "saturation", label: "Saturation", min: 0.5, max: 2.5, step: 0.05, default: 1.25, display: "decimal" },
+      // Each style keeps its own light and grain, because the same values look
+      // very different on them.
+      { key: "skySpeed", label: "Speed", min: 0.25, max: 3, step: 0.05, default: 2.3, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
+      { key: "skyWave", label: "Wave height", min: 0, max: 2, step: 0.05, default: 0.55, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
+      { key: "skySoftness", label: "Glow softness", min: 0.5, max: 2, step: 0.05, default: 0.85, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
+      { key: "brightness", label: "Brightness", min: 0.5, max: 1.2, step: 0.01, default: 0.75, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
+      { key: "skyBrightness", label: "Brightness", min: 0.5, max: 1.2, step: 0.01, default: 0.92, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
+      { key: "saturation", label: "Saturation", min: 0.5, max: 2.5, step: 0.05, default: 1.25, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
+      { key: "skySaturation", label: "Saturation", min: 0.5, max: 2.5, step: 0.05, default: 1.45, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
       { key: "blurPasses", label: "Blur passes", min: 2, max: 8, step: 1, default: 8, display: "passes", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
       { key: "warpIntensity", label: "Warp intensity", min: 0.2, max: 1, step: 0.05, default: 0.60, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
       // Grain in Kawarp's final output pass. 0 turns it off; 0.1 is the shader's
       // maximum. 0.05 is the value the backdrop used before it became adjustable.
-      { key: "dithering", label: "Dithering", min: 0, max: 0.1, step: 0.01, default: 0.02, display: "decimal" },
+      { key: "dithering", label: "Dithering", min: 0, max: 0.1, step: 0.01, default: 0.02, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
+      { key: "skyDithering", label: "Dithering", min: 0, max: 0.1, step: 0.01, default: 0.03, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
       // Music videos already always use the Kawarp backdrop,
       // so the old "Prefer Aurora Bloom for music videos" toggle was
       // redundant and has been removed.
@@ -118,7 +123,8 @@ const AVAILABLE = [
       // Contrast applies to the Kawarp canvas AND the blurred image, like
       // brightness/saturation above. Keep it above the collapsible custom
       // background block so it stays visible with the image controls closed.
-      { key: "contrast", label: "Contrast", min: 0.6, max: 1.6, step: 0.01, default: 1.15, display: "decimal" },
+      { key: "contrast", label: "Contrast", min: 0.6, max: 1.6, step: 0.01, default: 1.15, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
+      { key: "skyContrast", label: "Contrast", min: 0.6, max: 1.6, step: 0.01, default: 1.2, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
       // Audio reaction is opt-in because it opens a Web Audio analyser. The
       // threshold is the loudness above which the flow starts to speed up;
       // below it, the flow eases down. Keep both above the custom background

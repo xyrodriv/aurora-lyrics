@@ -462,8 +462,8 @@ const settingsLayout = {
   "ytmod-dynamic": {
     Style: ["backgroundStyle"],
     Artwork: ["kawarpCoverArtOnly", "artworkAccent"],
-    "Color & light": ["brightness", "contrast", "saturation"],
-    "Movement & texture": ["skySpeed", "skyWave", "skySoftness", "warpIntensity", "blurPasses", "dithering"],
+    "Color & light": ["brightness", "contrast", "saturation", "skyBrightness", "skyContrast", "skySaturation"],
+    "Movement & texture": ["skySpeed", "skyWave", "skySoftness", "warpIntensity", "blurPasses", "dithering", "skyDithering"],
     "Audio reaction": ["audioReactive", "audioReactiveThreshold"],
   },
   "ytmod-next-up": { "Queue preview": ["showArt"] },

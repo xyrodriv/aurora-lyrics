@@ -65,6 +65,10 @@
   function fullscreenKawarpOptions(changes) {
     const defaults = FS_KAWARP_OPTIONS;
     const s = Object.assign({}, bloomSettings(), changes);
+    // The sky has its own light and grain sliders.
+    if (s.backgroundStyle === "sky") {
+      Object.assign(s, { brightness: s.skyBrightness, contrast: s.skyContrast, saturation: s.skySaturation, dithering: s.skyDithering });
+    }
     const saturation = clampOption(s.saturation, 0.5, 2.5, defaults.saturation);
     const warp = clampOption(s.warpIntensity, 0.2, 1, defaults.warpIntensity);
     // Bloom grades the image in Kawarp's output shader, in the same pass
