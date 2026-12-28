@@ -211,12 +211,10 @@ const AVAILABLE = [
           { key: "lineRenderer", value: "braccato" },
         ] },
       // Off by default, which is how Apple Music style has always looked: the
-      // wave on a long word runs on after the word is over.
+      // wave on a long word runs on after the word is over. Line-by-line tracks have
+      // no word waves, so only the word-by-word renderer shows it.
       { key: "amllFitWaves", label: "Quick word waves", note: "Long words finish their wave on time", type: "toggle", default: false,
-        visibleWhen: [
-          { key: "wordRenderer", value: "amll" },
-          { key: "lineRenderer", value: "amll" },
-        ] },
+        visibleWhen: [{ key: "wordRenderer", value: "amll" }] },
       { key: "lineRenderer", label: "Line-by-line", type: "select", default: "spicy", options: [
         { value: "spicy", label: "Spicy Lyrics" },
         { value: "amll", label: "Apple Music" },
