@@ -2672,10 +2672,18 @@
       .ym-sl-fs-layout-btn:hover .ym-sl-fs-glyph-line { x: 2px; width: var(--ym-sl-fs-glyph-w); }
       .ym-sl-fs-hits-layout:hover .ym-sl-fs-glyph-art { opacity: 1; transform: none; }
       .ym-sl-fs-hits-layout:hover .ym-sl-fs-glyph-line { x: 15px; width: 7px; }
+      .ym-sl-fs-glyph-dot { transition: transform .24s cubic-bezier(.23, 1, .32, 1); }
+      .ym-sl-fs-more-btn:hover .ym-sl-fs-glyph-dot:first-of-type { transform: translateX(-1.5px); }
+      .ym-sl-fs-more-btn:hover .ym-sl-fs-glyph-dot:last-of-type { transform: translateX(1.5px); }
       .ym-sl-fs-glyph-knob { transition: transform .24s cubic-bezier(.23, 1, .32, 1); }
       :is(.ym-sl-fs-options-btn, .ym-sl-fs-hits-options):hover .ym-sl-fs-glyph-knob { transform: translateX(6px); }
       :is(.ym-sl-fs-options-btn, .ym-sl-fs-hits-options):hover .ym-sl-fs-glyph-knob:nth-of-type(2) { transform: translateX(-6px); }
     }
+    /* YouTube's song menu, and what it opens, over the overlay. */
+    html.ym-sl-fs-song-menu ytmusic-popup-container :is(tp-yt-iron-dropdown, tp-yt-paper-dialog, tp-yt-paper-toast) {
+      z-index: 2147483300 !important;
+    }
+    html.ym-sl-fs-song-menu tp-yt-iron-overlay-backdrop { z-index: 2147483250 !important; }
     /* Pill progress bar, no-video only: always visible and substantial,
        replacing the thin hover-only line the music-video variant keeps.
        Sits at the very bottom of the stack, under the transport chip. */

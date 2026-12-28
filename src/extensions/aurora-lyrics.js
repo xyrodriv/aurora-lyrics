@@ -4970,10 +4970,18 @@
       .ym-sl-fs-layout-btn:hover .ym-sl-fs-glyph-line { x: 2px; width: var(--ym-sl-fs-glyph-w); }
       .ym-sl-fs-hits-layout:hover .ym-sl-fs-glyph-art { opacity: 1; transform: none; }
       .ym-sl-fs-hits-layout:hover .ym-sl-fs-glyph-line { x: 15px; width: 7px; }
+      .ym-sl-fs-glyph-dot { transition: transform .24s cubic-bezier(.23, 1, .32, 1); }
+      .ym-sl-fs-more-btn:hover .ym-sl-fs-glyph-dot:first-of-type { transform: translateX(-1.5px); }
+      .ym-sl-fs-more-btn:hover .ym-sl-fs-glyph-dot:last-of-type { transform: translateX(1.5px); }
       .ym-sl-fs-glyph-knob { transition: transform .24s cubic-bezier(.23, 1, .32, 1); }
       :is(.ym-sl-fs-options-btn, .ym-sl-fs-hits-options):hover .ym-sl-fs-glyph-knob { transform: translateX(6px); }
       :is(.ym-sl-fs-options-btn, .ym-sl-fs-hits-options):hover .ym-sl-fs-glyph-knob:nth-of-type(2) { transform: translateX(-6px); }
     }
+    /* YouTube's song menu, and what it opens, over the overlay. */
+    html.ym-sl-fs-song-menu ytmusic-popup-container :is(tp-yt-iron-dropdown, tp-yt-paper-dialog, tp-yt-paper-toast) {
+      z-index: 2147483300 !important;
+    }
+    html.ym-sl-fs-song-menu tp-yt-iron-overlay-backdrop { z-index: 2147483250 !important; }
     /* Pill progress bar, no-video only: always visible and substantial,
        replacing the thin hover-only line the music-video variant keeps.
        Sits at the very bottom of the stack, under the transport chip. */
@@ -16326,6 +16334,9 @@
     { tag: "rect", attrs: { class: "ym-sl-fs-glyph-line", x: "15", y: "11", width: "7", height: "2", rx: "1", fill: "currentColor" } },
     { tag: "rect", attrs: { class: "ym-sl-fs-glyph-line", x: "15", y: "17", width: "7", height: "2", rx: "1", fill: "currentColor" } },
   ];
+  const FS_ICON_MORE = ["5", "12", "19"].map((cx) => (
+    { tag: "circle", attrs: { class: "ym-sl-fs-glyph-dot", cx, cy: "12", r: "2", fill: "currentColor" } }
+  ));
   // Sliders/adjust icon — reads as "options". Opens the SAME
   // tabbed options overlay the normal panel uses, so fullscreen has it too.
   const FS_ICON_OPTIONS = [
@@ -16941,13 +16952,106 @@
     const layout = fsHitsButton("Layout", FS_ICON_LAYOUT, "ym-sl-fs-hits-layout");
     const options = fsHitsButton("Options", FS_ICON_OPTIONS, "ym-sl-fs-hits-options");
     const exit = fsHitsButton("Exit fullscreen", FS_ICON_EXIT, "ym-sl-fs-exit-btn");
-    const utils = h("div", { class: "ym-sl-fs-hits-top-utils" }, exit, options, layout);
+    const more = fsHitsButton("More actions", FS_ICON_MORE, "ym-sl-fs-more-btn");
+    const utils = h("div", { class: "ym-sl-fs-hits-top-utils" }, exit, more, options, layout);
+    bindFsSongMenu(more);
 
     fsHits = { layout };
     fsOverlay.appendChild(utils);
     layout.addEventListener("click", cycleFullscreenLayout);
     options.addEventListener("click", () => fsOptionsButton?.click());
     exit.addEventListener("click", () => exitFullscreenMode());
+  }
+
+  /* ---- YouTube Music's own song menu ---------------------------------------
+     The button opens the player bar's real menu, so every item, dialog and toast
+     stays YouTube's. All of it normally sits under the overlay; a class on the
+     page lifts it while the menu is in use. */
+  const FS_SONG_MENU_CLASS = "ym-sl-fs-song-menu";
+  const FS_SONG_MENU_LINGER_MS = 6000;      // long enough to read a toast
+  let fsSongMenuTimer = 0;
+  let fsSongMenuFrame = 0;
+
+  function openYtmPopup() {
+    for (const el of document.querySelectorAll("ytmusic-popup-container > :is(tp-yt-iron-dropdown, tp-yt-paper-dialog)")) {
+      if (el.opened) return el;
+    }
+    return null;
+  }
+
+  function fsSongMenuOpen() {
+    return document.documentElement.classList.contains(FS_SONG_MENU_CLASS) && !!openYtmPopup();
+  }
+
+  function stopFsSongMenu() {
+    if (fsSongMenuTimer) window.clearInterval(fsSongMenuTimer);
+    if (fsSongMenuFrame) window.cancelAnimationFrame(fsSongMenuFrame);
+    fsSongMenuTimer = fsSongMenuFrame = 0;
+    document.documentElement.classList.remove(FS_SONG_MENU_CLASS);
+  }
+
+  // Runs from the menu opening until its dialogs and toasts are done.
+  function watchFsSongMenu() {
+    const path = window.location.pathname;
+    const videoId = getCurrentFsVideoId();
+    let rating = getYtmLikeStatus();
+    let lastOpen = performance.now();
+    fsSongMenuTimer = window.setInterval(() => {
+      // Go to album / artist loads its page underneath, so get out of its way.
+      if (window.location.pathname !== path && window.location.pathname !== "/watch") {
+        stopFsSongMenu();
+        exitFullscreenMode();
+        return;
+      }
+      // The thumbs keep their own state, so a like changed in the menu is news.
+      const status = getYtmLikeStatus();
+      if (status !== rating && getCurrentFsVideoId() === videoId) {
+        rating = status;
+        if (status === "LIKE" || status === "DISLIKE") fsRatings[videoId] = status.toLowerCase();
+        else delete fsRatings[videoId];
+        saveFsRatings();
+        applyFsRatingToButtons(videoId);
+      }
+      if (openYtmPopup()) lastOpen = performance.now();
+      else if (performance.now() - lastOpen > FS_SONG_MENU_LINGER_MS) stopFsSongMenu();
+    }, 200);
+  }
+
+  function openFsSongMenu(anchor) {
+    const native = document.querySelector("ytmusic-player-bar ytmusic-menu-renderer yt-button-shape button");
+    if (!native) return;
+    stopFsSongMenu();
+    native.click();
+    const deadline = performance.now() + 1500;
+    // The menu opens by the player bar, still under the overlay. Move it to our
+    // button first and lift it after, so it never shows in the wrong place.
+    const place = () => {
+      fsSongMenuFrame = 0;
+      if (!fsActive) return;
+      const menu = openYtmPopup();
+      if (!menu || !menu.querySelector("ytmusic-menu-popup-renderer")) {
+        if (performance.now() < deadline) fsSongMenuFrame = window.requestAnimationFrame(place);
+        return;
+      }
+      menu.positionTarget = anchor;
+      if (typeof menu.refit === "function") menu.refit();
+      document.documentElement.classList.add(FS_SONG_MENU_CLASS);
+      watchFsSongMenu();
+    };
+    fsSongMenuFrame = window.requestAnimationFrame(place);
+  }
+
+  function bindFsSongMenu(button) {
+    // YouTube closes the menu on any outside press, this button included, so the
+    // click that follows has to know the menu was open.
+    let wasOpen = false;
+    button.addEventListener("pointerdown", () => { wasOpen = fsSongMenuOpen(); });
+    button.addEventListener("click", () => {
+      const close = wasOpen;
+      wasOpen = false;
+      if (close) openYtmPopup()?.close();
+      else openFsSongMenu(button);
+    });
   }
 
   // Mirror the native Premium switch. YouTube owns the actual change,
@@ -17151,8 +17255,19 @@
       overlay.classList.toggle("hidden");
       if (opening && overlay._staggerOpen) overlay._staggerOpen();
     });
+    const more = h(
+      "button",
+      {
+        type: "button",
+        class: "ym-sl-fs-icon-btn ym-sl-fs-more-btn",
+        title: "More actions",
+        "aria-label": "More actions",
+      },
+      fsSvgIcon(FS_ICON_MORE),
+    );
+    bindFsSongMenu(more);
     // Lyrics Only keeps the same order in its own corner.
-    fsControls = h("div", { class: "ym-sl-fs-controls" }, exit, fsOptionsButton, fsLayoutSelect);
+    fsControls = h("div", { class: "ym-sl-fs-controls" }, exit, more, fsOptionsButton, fsLayoutSelect);
     // Transport buttons use Spicy Lyrics' own solid icons. Prev is the same
     // TrackSkip path as Next, rotated 180deg - exactly how upstream does it
     // (.PlaybackControl.TrackSkip.PrevTrack { rotate: 180deg }).
@@ -17567,6 +17682,7 @@
   // controls layer; the top chrome is .ym-sl-fs-controls. When the pointer is
   // resting on either, idle must leave the cursor and its fill ring alone.
   function fsPointerOverChrome() {
+    if (fsSongMenuOpen()) return true;
     if (!fsHavePointer) return false;
     const el = document.elementFromPoint(fsLastPointerX, fsLastPointerY);
     return !!(el && (el.closest(".ym-sl-fs-player-controls") ||
@@ -19451,6 +19567,10 @@
     fsActive = false;
     fsNativeRequested = false;
     stopFsIdleTracking();
+    // The menu hangs off a button that is about to go. A dialog can stay.
+    const songMenu = fsSongMenuOpen() && openYtmPopup();
+    if (songMenu && songMenu.localName === "tp-yt-iron-dropdown") songMenu.close();
+    stopFsSongMenu();
     document.removeEventListener("keydown", handleFsKeydown, true);
     stopFsMediaWatchers();
     document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
@@ -19689,6 +19809,8 @@
 
   function handleFsKeydown(event) {
     if (!fsActive) return;
+    // YouTube's menu and its dialogs use the arrow keys and Escape themselves.
+    if (fsSongMenuOpen()) return;
     if (event.key === "Escape") {
       if (handleSearchEscape(event)) return;
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.

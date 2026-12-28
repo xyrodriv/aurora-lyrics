@@ -407,6 +407,10 @@
     fsActive = false;
     fsNativeRequested = false;
     stopFsIdleTracking();
+    // The menu hangs off a button that is about to go. A dialog can stay.
+    const songMenu = fsSongMenuOpen() && openYtmPopup();
+    if (songMenu && songMenu.localName === "tp-yt-iron-dropdown") songMenu.close();
+    stopFsSongMenu();
     document.removeEventListener("keydown", handleFsKeydown, true);
     stopFsMediaWatchers();
     document.removeEventListener("fullscreenchange", handleFsFullscreenChange);
@@ -645,6 +649,8 @@
 
   function handleFsKeydown(event) {
     if (!fsActive) return;
+    // YouTube's menu and its dialogs use the arrow keys and Escape themselves.
+    if (fsSongMenuOpen()) return;
     if (event.key === "Escape") {
       if (handleSearchEscape(event)) return;
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
