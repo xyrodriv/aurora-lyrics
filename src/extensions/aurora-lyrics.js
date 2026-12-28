@@ -1910,6 +1910,8 @@
     autoTranslate: true,
     legibilityBackdrop: false,
     fullscreenLyricsGradient: true,
+    // Bigger cover, wider controls and heavier buttons in fullscreen. Opt-in.
+    fullscreenWide: false,
     // Fade the line that has just ended out and recede it slightly, so the eye
     // follows the line being sung. ON by default; matches Apple Music and
     // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
@@ -2128,6 +2130,10 @@
       currentSettings.fullscreenLyricsGradient,
       DEFAULT_SETTINGS.fullscreenLyricsGradient
     );
+    currentSettings.fullscreenWide = booleanValue(
+      currentSettings.fullscreenWide,
+      DEFAULT_SETTINGS.fullscreenWide
+    );
     currentSettings.fadePreviousLines = booleanValue(
       currentSettings.fadePreviousLines,
       DEFAULT_SETTINGS.fadePreviousLines
@@ -2220,6 +2226,7 @@
     try { publishRendererKit(true); } catch (e) {}
     document.body.classList.toggle("ym-sl-legibility-backdrop", !!currentSettings.legibilityBackdrop);
     applyFullscreenLyricsGradient();
+    applyFullscreenWide();
     // A body class survives fullscreen's reparenting of the panel, so the fade
     // follows the lyrics into fullscreen for free, like the backdrop class.
     document.body.classList.toggle("ym-sl-fade-previous-lines", !!currentSettings.fadePreviousLines);
@@ -11521,6 +11528,104 @@
       }
     }
 
+    /* ===== WIDER FULLSCREEN (optional) ====================
+       A bigger cover with matching controls, and the lyrics moved over to keep
+       the spacing. --ym-am-cover stays the base unit, so the text keeps its
+       normal size; only --ym-am-wide grows. Music videos, Video Background and
+       Hits are untouched. */
+    @media (aspect-ratio > 1 / 1) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
+        --ym-am-bar: max(5px, calc(var(--ym-am-cover) * .01624));
+        --ym-am-bar-hover: max(7px, calc(var(--ym-am-cover) * .0211));
+        --ym-am-side-glyph: max(22px, calc(var(--ym-am-cover) * .0439));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek {
+        height: var(--ym-am-bar);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek,
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-scrubber .ym-sl-fs-player-seek:focus {
+        height: var(--ym-am-bar-hover);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-transport {
+        gap: calc(var(--ym-am-cover) * .065);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) {
+        width: calc(var(--ym-am-cover) * .0975);
+        height: calc(var(--ym-am-cover) * .0975);
+        color: #fff;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-prev, .ym-sl-fs-player-next) svg {
+        width: max(30px, calc(var(--ym-am-cover) * .0747));
+        height: max(30px, calc(var(--ym-am-cover) * .0747));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play {
+        width: calc(var(--ym-am-cover) * .117);
+        height: calc(var(--ym-am-cover) * .117);
+        color: #fff;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-play svg {
+        width: max(36px, calc(var(--ym-am-cover) * .0845));
+        height: max(36px, calc(var(--ym-am-cover) * .0845));
+        opacity: 1;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat) svg {
+        width: var(--ym-am-side-glyph);
+        height: var(--ym-am-side-glyph);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) :is(.ym-sl-fs-player-shuffle, .ym-sl-fs-player-repeat):not(.active, :hover) {
+        opacity: .72;
+      }
+      /* Line the outer icons up with the cover edges, not their 40px buttons. */
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-shuffle {
+        margin-left: calc((var(--ym-am-side-glyph) - 40px) / 2);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-player-repeat {
+        margin-right: calc((var(--ym-am-side-glyph) - 40px) / 2);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-icon {
+        width: max(14px, calc(var(--ym-am-cover) * .0357));
+        height: max(14px, calc(var(--ym-am-cover) * .0357));
+        opacity: .72;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) .ym-sl-fs-volume-fill {
+        background: rgba(255, 255, 255, .75);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media,
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media > :is(.ym-sl-fs-art, .ym-aa-host, .ym-sl-fs-art-ghost, .ym-sl-fs-art-ui) {
+        border-radius: calc(var(--ym-am-cover) * .0195);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) {
+        --ym-am-wide: calc(var(--ym-am-cover) * 1.105);
+        --ym-am-wide-inset: calc((42.5vw + clamp(24px, 4vw, 72px) - var(--ym-am-wide)) * .5);
+        --ym-am-wide-top: calc(var(--ym-am-top) - var(--ym-am-lift) - var(--ym-am-cover) * .083);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-media {
+        left: var(--ym-am-wide-inset);
+        top: var(--ym-am-wide-top);
+        width: var(--ym-am-wide);
+        height: var(--ym-am-wide);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls {
+        left: var(--ym-am-wide-inset);
+        top: calc(var(--ym-am-wide-top) + var(--ym-am-wide) + var(--ym-am-meta-gap));
+        width: var(--ym-am-wide);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics,
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade {
+        left: 41.4%;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+        left: calc(100% - var(--ym-am-wide-inset) - var(--ym-am-wide));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics {
+        left: 4.6%;
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
+        left: 0;
+        right: 41.4%;
+      }
+    }
+
     /* ===== HITS ===========================================
        The alternate fullscreen composition: a centred header with the artwork,
        title, metadata chips and the song actions, then the lyrics in the same
@@ -15865,6 +15970,12 @@
     if (!fsOverlay) return;
     fsOverlay.classList.toggle("ym-sl-fs-lyrics-gradient-off", !currentSettings.fullscreenLyricsGradient);
     syncFullscreenLyricsShade();
+  }
+
+  // Wider fullscreen only adds a class; the stylesheet scopes it to cover art.
+  function applyFullscreenWide() {
+    if (!fsOverlay) return;
+    fsOverlay.classList.toggle("ym-sl-fs-wide", !!currentSettings.fullscreenWide);
   }
 
   function fsShadeLayoutActive() {
@@ -20847,6 +20958,7 @@
     // readability gradient; there is no cloned or blurred video layer.
     fsOverlay = h("div", { class: "ym-sl-fs-overlay" }, fsBgImg, tint, fsMediaHost, fsLyricsShade, fsLyricsHost);
     applyFullscreenLyricsGradient();
+    applyFullscreenWide();
     document.body.appendChild(fsOverlay);
     // In-page fullscreen fades in. Native fullscreen deliberately
     // gets no entrance: the browser is already repainting the whole display, so a

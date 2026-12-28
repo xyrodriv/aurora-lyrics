@@ -39,6 +39,7 @@
     // readability gradient; there is no cloned or blurred video layer.
     fsOverlay = h("div", { class: "ym-sl-fs-overlay" }, fsBgImg, tint, fsMediaHost, fsLyricsShade, fsLyricsHost);
     applyFullscreenLyricsGradient();
+    applyFullscreenWide();
     document.body.appendChild(fsOverlay);
     // In-page fullscreen fades in. Native fullscreen deliberately
     // gets no entrance: the browser is already repainting the whole display, so a

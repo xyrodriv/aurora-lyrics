@@ -476,6 +476,8 @@
     autoTranslate: true,
     legibilityBackdrop: false,
     fullscreenLyricsGradient: true,
+    // Bigger cover, wider controls and heavier buttons in fullscreen. Opt-in.
+    fullscreenWide: false,
     // Fade the line that has just ended out and recede it slightly, so the eye
     // follows the line being sung. ON by default; matches Apple Music and
     // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
@@ -694,6 +696,10 @@
       currentSettings.fullscreenLyricsGradient,
       DEFAULT_SETTINGS.fullscreenLyricsGradient
     );
+    currentSettings.fullscreenWide = booleanValue(
+      currentSettings.fullscreenWide,
+      DEFAULT_SETTINGS.fullscreenWide
+    );
     currentSettings.fadePreviousLines = booleanValue(
       currentSettings.fadePreviousLines,
       DEFAULT_SETTINGS.fadePreviousLines
@@ -786,6 +792,7 @@
     try { publishRendererKit(true); } catch (e) {}
     document.body.classList.toggle("ym-sl-legibility-backdrop", !!currentSettings.legibilityBackdrop);
     applyFullscreenLyricsGradient();
+    applyFullscreenWide();
     // A body class survives fullscreen's reparenting of the panel, so the fade
     // follows the lyrics into fullscreen for free, like the backdrop class.
     document.body.classList.toggle("ym-sl-fade-previous-lines", !!currentSettings.fadePreviousLines);

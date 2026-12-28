@@ -456,7 +456,7 @@ const settingsLayout = {
       "amllFitWaves",
     ],
     "Text & readability": ["size", "legibilityBackdrop", "fadePreviousLines", "autoTranslate"],
-    Fullscreen: ["fullscreenLyricsGradient", "fullscreenInPage"],
+    Fullscreen: ["fullscreenWide", "fullscreenLyricsGradient", "fullscreenInPage"],
     Scrolling: ["smoothScrolling", "scrollLeadEnabled", "scrollLeadMs"],
   },
   "ytmod-dynamic": {

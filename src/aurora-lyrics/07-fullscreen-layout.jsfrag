@@ -141,6 +141,12 @@
     syncFullscreenLyricsShade();
   }
 
+  // Wider fullscreen only adds a class; the stylesheet scopes it to cover art.
+  function applyFullscreenWide() {
+    if (!fsOverlay) return;
+    fsOverlay.classList.toggle("ym-sl-fs-wide", !!currentSettings.fullscreenWide);
+  }
+
   function fsShadeLayoutActive() {
     return fsLayoutMode === "background" || fsLayoutMode === "side";
   }
