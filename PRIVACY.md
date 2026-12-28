@@ -24,6 +24,12 @@ When a cover is available, your browser requests the video playlist and clips fr
 
 Aurora saves the artist, album, lookup time and result (an artwork URL or an empty result) in YouTube Music's local storage. It reuses matches for up to 30 days and misses for up to 7 days. Older entries can remain until replaced or cleared. Turning the add-on off leaves the cache in place. Clearing site data for `music.youtube.com` removes it along with other settings and data saved by that site.
 
+## Artist logos
+
+Artist logos are part of the optional Artist Profiles add-on and are on by default once you install it. To stop these lookups, turn off **Artist logos** in its settings.
+
+While they are on, opening an artist page sends the artist's name to Aurora Community, which looks for a logo on Apple Music's public pages. If Aurora Community cannot search Apple's catalog, your browser sends the artist's name to Apple's iTunes Search API at `itunes.apple.com` and passes the matching artist IDs to Aurora Community. Aurora Community saves the result with the artist's name, and keeps a hash of your IP address for about two days to limit abuse. It does not save which artists you looked up. If a logo is found, your browser downloads it from Apple's image servers, which receive your IP address.
+
 ## Problem reports
 
 Aurora does not automatically send crash reports. When you submit a problem report, the extension sends the add-on name and ID, extension version, selected issues, any message you wrote, a report ID and the time to Aurora Community.
@@ -83,9 +89,10 @@ Your browser sends requests to the following services as you use the features de
 | Cloudflare Turnstile | Human-check challenge inside the Spicy SDK frame |
 | `unison.boidu.dev` | Synced lyrics |
 | `lrclib.net` | Synced lyrics |
-| `api.aurora-lyrics.com` | Aurora Community TTML, offsets, profiles, uploads, lyric requests, reports and view counts |
+| `api.aurora-lyrics.com` | Aurora Community TTML, offsets, artist logo lookups, profiles, uploads, lyric requests, reports and view counts |
 | `artwork.m8tec.top` | Animated cover search by artist and album |
-| `itunes.apple.com` | Album lookup by artist and song title when the artwork search needs a fallback |
+| `itunes.apple.com` | Album lookup by artist and song title when the artwork search needs a fallback, and artist lookup by name for artist logos |
+| `*.mzstatic.com` | Artist logo images from Apple, when artist logos are on |
 | Artwork media hosts | Playlists and video clips for animated covers |
 | `discord.com` | Optional maker sign-in and delivery of submitted reports by Aurora Community |
 | `cdn.discordapp.com` | Community uploader and maker avatars |

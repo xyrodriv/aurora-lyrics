@@ -39,6 +39,7 @@ const AVAILABLE = [
     settings: [
       { key: "artistParallax", label: "Banner parallax", note: "Move the photo more slowly as you scroll.", type: "toggle", default: true },
       { key: "artistDim", label: "Dim on scroll", type: "toggle", default: true },
+      { key: "artistLogos", label: "Artist logos", note: "Show the artist’s own logo instead of their name when Apple Music has one. Sends the artist’s name to Aurora.", type: "toggle", default: true },
       { key: "artistColors", label: "Use banner colors in Kawarp", note: "Requires Kawarp. A custom background still takes priority.", type: "toggle", default: true },
     ],
   },
