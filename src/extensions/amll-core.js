@@ -2925,29 +2925,30 @@ function resetLineTimestamps(lines) {
     line.endTime = lastWord.endTime;
   }
 }
-function convertExcessiveBackgroundLines(lines) {
-  let consecutiveBgCount = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (line.isBG) {
-      consecutiveBgCount++;
-      if (i === 0 || consecutiveBgCount > 1) line.isBG = false;
-    } else consecutiveBgCount = 0;
-  }
+// Aurora: a main line keeps every background line that follows it. The stock
+// engine keeps one and turns the rest into main lines.
+function attachedBackgroundLines(lines, mainIndex) {
+  const attached = [];
+  for (let i = mainIndex + 1; lines[i]?.isBG; i++) attached.push(lines[i]);
+  return attached;
+}
+function convertLeadingBackgroundLine(lines) {
+  if (lines[0]?.isBG) lines[0].isBG = false;
 }
 function syncMainAndBackgroundLines(lines) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (line.isBG) continue;
-    const nextLine = lines[i + 1];
-    if (nextLine?.isBG) {
-      const allWords = [...line.words, ...nextLine.words].filter((w) => w.word.trim().length > 0);
-      const finalStart = Math.min(line.startTime, nextLine.startTime, ...allWords.map((w) => w.startTime));
-      const finalEnd = Math.max(line.endTime, nextLine.endTime, ...allWords.map((w) => w.endTime));
-      line.startTime = finalStart;
-      line.endTime = finalEnd;
-      nextLine.startTime = finalStart;
-      nextLine.endTime = finalEnd;
+    const attached = attachedBackgroundLines(lines, i);
+    if (attached.length) {
+      const group = [line, ...attached];
+      const allWords = group.flatMap((l) => l.words).filter((w) => w.word.trim().length > 0);
+      const finalStart = Math.min(...group.map((l) => l.startTime), ...allWords.map((w) => w.startTime));
+      const finalEnd = Math.max(...group.map((l) => l.endTime), ...allWords.map((w) => w.endTime));
+      for (const l of group) {
+        l.startTime = finalStart;
+        l.endTime = finalEnd;
+      }
     }
   }
 }
@@ -2956,7 +2957,7 @@ function sortLyricLines(lines) {
   for (let i = 0; i < lines.length; i++) {
     const mainLine = lines[i];
     const groupLines = [mainLine];
-    if (!mainLine.isBG && lines[i + 1]?.isBG) groupLines.push(lines[++i]);
+    while (!mainLine.isBG && lines[i + 1]?.isBG) groupLines.push(lines[++i]);
     groups.push({
       lines: groupLines,
       startTime: mainLine.startTime,
@@ -2981,8 +2982,7 @@ function cleanUnintentionalOverlaps(lines, syncBackgroundLines) {
       const percentageThreshold = (nextLine.endTime - nextLine.startTime) * 0.1;
       if (!(overlap >= 500 || overlap > 100 && overlap > percentageThreshold)) {
         line.endTime = nextLine.startTime;
-        const attachedBgLine = lines[i + 1];
-        if (syncBackgroundLines && attachedBgLine?.isBG) attachedBgLine.endTime = nextLine.startTime;
+        if (syncBackgroundLines) for (const attached of attachedBackgroundLines(lines, i)) attached.endTime = nextLine.startTime;
         break;
       }
     }
@@ -3021,8 +3021,7 @@ function tryAdvanceStartTime(lines, syncBackgroundLines) {
     const targetTime = line.startTime - targetAdvanceAmount;
     const newStartTime = Math.max(safeBoundary, targetTime);
     if (newStartTime < line.startTime) line.startTime = newStartTime;
-    const nextLine = lines[i + 1];
-    if (syncBackgroundLines && nextLine?.isBG) nextLine.startTime = line.startTime;
+    if (syncBackgroundLines) for (const attached of attachedBackgroundLines(lines, i)) attached.startTime = line.startTime;
     if (hasPrevLine) {
       if (originalStartTime < prevMainGroupEndTime && originalEndTime > prevMainGroupStartTime) {
         prevMainGroupStartTime = Math.min(prevMainGroupStartTime, originalStartTime);
@@ -3055,7 +3054,7 @@ function optimizeLyricLines(lines, options) {
   const syncBackgroundLines = config.syncMainAndBackgroundLines ?? true;
   if (config.normalizeSpaces) normalizeSpaces(lines);
   if (config.resetLineTimestamps) resetLineTimestamps(lines);
-  convertExcessiveBackgroundLines(lines);
+  convertLeadingBackgroundLine(lines);
   if (syncBackgroundLines) syncMainAndBackgroundLines(lines);
   sortLyricLines(lines);
   if (config.cleanUnintentionalOverlaps) cleanUnintentionalOverlaps(lines, syncBackgroundLines);
@@ -4965,7 +4964,7 @@ var LyricPlayerBase = class extends EventTarget {
     };
     for (const group of this.currentLyricGroups) {
       group.mainLine.lineTransforms.scale.updateParams(this.scaleSpringParams);
-      group.bgLine?.lineTransforms.scale.updateParams(this.scaleForBGSpringParams);
+      for (const bgLine of group.bgLines) bgLine.lineTransforms.scale.updateParams(this.scaleForBGSpringParams);
     }
   }
   /**
@@ -5685,7 +5684,11 @@ var InterludeDotsEl = class extends InterludeDotsBase {
 };
 var LyricLineGroupBase = class {
   mainLine;
-  bgLine;
+  bgLines = [];
+  /** The first background line, for callers that only need one. */
+  get bgLine() {
+    return this.bgLines[0];
+  }
   posY = new Spring(0);
   bgSlideY = new Spring(-80);
   top = 0;
@@ -5701,9 +5704,8 @@ var LyricLineGroupBase = class {
   */
   inBrightnessWindow = true;
   isUiDirty = true;
-  constructor(mainLine, bgLine) {
+  constructor(mainLine) {
     this.mainLine = mainLine;
-    this.bgLine = bgLine;
   }
   get startTime() {
     return MediaTime.fromMillis(this.mainLine.getLine().startTime);
@@ -5713,7 +5715,7 @@ var LyricLineGroupBase = class {
   }
   onLineSizeChange(size) {
     this.mainLine.onLineSizeChange(size);
-    this.bgLine?.onLineSizeChange(size);
+    for (const bgLine of this.bgLines) bgLine.onLineSizeChange(size);
   }
   setTransform(top, immediate, delay, isActive, opacity, blur, inBrightnessWindow) {
     this.top = top;
@@ -5746,7 +5748,7 @@ var LyricLineGroupBase = class {
     this.mainLine.setTransform(mainScale, 1, 0, delay, renderMode, this.inBrightnessWindow);
     let bgScale = 100;
     if (!this.isActive && isPlaying) bgScale = 75;
-    this.bgLine?.setTransform(bgScale, 1, 0, delay, renderMode, this.inBrightnessWindow);
+    for (const bgLine of this.bgLines) bgLine.setTransform(bgScale, 1, 0, delay, renderMode, this.inBrightnessWindow);
   }
   update(delta = Duration.ZERO, positionDelta = delta) {
     if (this.lyricPlayer.getEnableSpring()) {
@@ -5757,7 +5759,7 @@ var LyricLineGroupBase = class {
       if (posMoving || bgMoving) this.isUiDirty = true;
     }
     this.mainLine.update(delta);
-    this.bgLine?.update(delta);
+    for (const bgLine of this.bgLines) bgLine.update(delta);
   }
   commitChanges() {
     if (!this.isInRenderRange()) return;
@@ -5766,23 +5768,23 @@ var LyricLineGroupBase = class {
       this.isUiDirty = false;
     }
     this.mainLine.commitChanges();
-    this.bgLine?.commitChanges();
+    for (const bgLine of this.bgLines) bgLine.commitChanges();
   }
   rebuildAllLines() {
     this.mainLine.rebuildElement();
-    this.bgLine?.rebuildElement();
+    for (const bgLine of this.bgLines) bgLine.rebuildElement();
   }
   enable(time, shouldPlay) {
     this.mainLine.enable(time, shouldPlay);
-    this.bgLine?.enable(time, shouldPlay);
+    for (const bgLine of this.bgLines) bgLine.enable(time, shouldPlay);
   }
   disable() {
     this.mainLine.disable();
-    this.bgLine?.disable();
+    for (const bgLine of this.bgLines) bgLine.disable();
   }
   dispose() {
     this.mainLine.dispose();
-    this.bgLine?.dispose();
+    for (const bgLine of this.bgLines) bgLine.dispose();
   }
 };
 var LyricLineGroup = class extends LyricLineGroupBase {
@@ -5839,13 +5841,13 @@ var LyricLineGroup = class extends LyricLineGroupBase {
       if (this.bgWrapper) this.lyricPlayer.resizeObserver.observe(this.bgWrapper);
     }
     this.mainLine.show();
-    this.bgLine?.show();
+    for (const bgLine of this.bgLines) bgLine.show();
   }
   hide() {
     if (this.element.parentElement) {
       this.cancelPositionAnimation();
       this.mainLine.hide();
-      this.bgLine?.hide();
+      for (const bgLine of this.bgLines) bgLine.hide();
       this.lyricPlayer.resizeObserver.unobserve(this.element);
       if (this.bgWrapper) this.lyricPlayer.resizeObserver.unobserve(this.bgWrapper);
       this.element.remove();
@@ -5876,7 +5878,7 @@ var LyricLineGroup = class extends LyricLineGroupBase {
   }
   onBgSizeChange(size) {
     if (!this.bgWrapper) return;
-    this.bgLine?.onLineSizeChange(size);
+    for (const bgLine of this.bgLines) bgLine.onLineSizeChange(size);
     if (this.lastBgHeight !== size[1]) {
       this.lastBgHeight = size[1];
       this.lastBgSlideYNum = -9999;
@@ -5884,9 +5886,13 @@ var LyricLineGroup = class extends LyricLineGroupBase {
     }
   }
   addBgLine(bgLine) {
-    if (this.bgLine) this.bgLine.dispose();
-    if (this.bgWrapper) this.bgWrapper.remove();
-    this.bgLine = bgLine;
+    this.bgLines.push(bgLine);
+    if (this.bgLines.length > 1) {
+      if (this.mainLine.getLine().isDuet) bgLine.getElement().classList.add(lyric_player_module_default.lyricDuetLine);
+      this.bgWrapper.appendChild(bgLine.getElement());
+      this.lastBgHeight = this.bgWrapper.clientHeight || 0;
+      return;
+    }
     const bgStartTime = bgLine.getLine().words[0]?.startTime ?? bgLine.getLine().startTime;
     const mainStartTime = this.mainLine.getLine().words[0]?.startTime ?? this.mainLine.getLine().startTime;
     this.isBgFirst = bgStartTime < mainStartTime;
@@ -7837,7 +7843,7 @@ var DomLyricPlayer = class extends LyricPlayerBase {
     super.setWordFadeWidth(value);
     for (const group of this.currentLyricGroups) {
       group.mainLine.updateMaskImageSync();
-      group.bgLine?.updateMaskImageSync();
+      for (const bgLine of group.bgLines) bgLine.updateMaskImageSync();
     }
   }
   createInterludeDots() {
@@ -7881,7 +7887,7 @@ var DomLyricPlayer = class extends LyricPlayerBase {
     this.element.classList.remove(lyric_player_module_default.playing);
     for (const group of this.currentLyricGroups) {
       group.mainLine.pause();
-      group.bgLine?.pause();
+      for (const bgLine of group.bgLines) bgLine.pause();
     }
   }
   resume() {
@@ -7889,7 +7895,7 @@ var DomLyricPlayer = class extends LyricPlayerBase {
     this.element.classList.add(lyric_player_module_default.playing);
     for (const group of this.currentLyricGroups) {
       group.mainLine.resume();
-      group.bgLine?.resume();
+      for (const bgLine of group.bgLines) bgLine.resume();
     }
   }
   update(delta = 0) {

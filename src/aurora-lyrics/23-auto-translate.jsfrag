@@ -581,7 +581,7 @@
     for (const group of groups) {
       if (!group) continue;
       atPatchAmllLine(group.mainLine);
-      atPatchAmllLine(group.bgLine);
+      for (const background of group.bgLines) atPatchAmllLine(background);
     }
   }
 

@@ -34109,7 +34109,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           let lineEl = null;
           try { lineEl = group.mainLine.getElement(); } catch (err) {}
           if (editorPreviewDraft) {
-            const source = lineEl === el ? group.mainLine : group.bgLine?.getElement?.() === el ? group.bgLine : null;
+            const source = lineEl === el ? group.mainLine : group.bgLines.find((background) => background.getElement() === el) || null;
             if (source) {
               const ln = source.getLine();
               const word = source.splittedWords?.find(w => w.mainElement?.contains(ev.target));
@@ -34238,18 +34238,18 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // ALRC backing lines can start and end within a lead's highlighted window.
     const { highlightedGroups } = player.timelineController.getSnapshot();
     for (const index of highlightedGroups) {
-      const background = player.currentLyricGroups[index]?.bgLine;
-      if (!background) continue;
-      const { startTime, endTime } = background.getLine();
-      const singing = time >= startTime && time < endTime;
-      if (singing === background.isEnabled) continue;
-      if (singing) {
-        background.setRenderMode(gradientMode);
-        background.enable(time, player.getIsPlaying()).catch((error) => {
-          alWarn("AMLL could not activate a backing line.", error);
-        });
-      } else {
-        background.disable();
+      for (const background of player.currentLyricGroups[index]?.bgLines || []) {
+        const { startTime, endTime } = background.getLine();
+        const singing = time >= startTime && time < endTime;
+        if (singing === background.isEnabled) continue;
+        if (singing) {
+          background.setRenderMode(gradientMode);
+          background.enable(time, player.getIsPlaying()).catch((error) => {
+            alWarn("AMLL could not activate a backing line.", error);
+          });
+        } else {
+          background.disable();
+        }
       }
     }
   }
@@ -34881,7 +34881,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     for (const group of groups) {
       if (!group) continue;
       atPatchAmllLine(group.mainLine);
-      atPatchAmllLine(group.bgLine);
+      for (const background of group.bgLines) atPatchAmllLine(background);
     }
   }
 
