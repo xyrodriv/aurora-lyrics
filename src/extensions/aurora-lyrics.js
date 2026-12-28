@@ -13156,6 +13156,9 @@
       inset: 0;
       width: 100%;
       height: 100%;
+      /* Clear of the picture's rounded corner, which clips whatever touches it. */
+      box-sizing: border-box;
+      padding: 14px;
       /* The pane's <video> is appended AFTER this cluster and carries its own
          stacking, so without an explicit level the buttons were painted under
          the picture — present in the DOM, invisible on screen. */
@@ -13166,7 +13169,14 @@
       display: none;
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle {
-      width: 38px;
+      width: 36px;
+      height: 36px;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-stage-toggle .ym-sl-fs-art-swap-icon { width: 22px; height: 20px; }
+    /* One circle on its own, the same as the corner buttons. */
+    .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-art-layout-buttons::before {
+      inset: 0;
+      background: rgba(0,0,0,.42);
     }
     @media (max-aspect-ratio: 1 / 1) {
       .ym-sl-fs-overlay .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle:disabled {
