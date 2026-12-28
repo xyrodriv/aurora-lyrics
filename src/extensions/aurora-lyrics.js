@@ -33003,10 +33003,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           backgroundParts.push(braccatoPart(background.Syllables, syllableIndex, true, backgroundIndex));
         });
       });
-      // Background syllables interleave with the lead by time, not by source
-      // array: Better Lyrics groups them into their own sub-line in timeline
-      // order.
-      backgroundParts.sort((a, b) => a.startTimeMs - b.startTimeMs);
 
       let end = leadEnd;
       (line.Background || []).forEach((background) => {
@@ -33048,8 +33044,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           );
         }
       } else {
+        // Whole phrases, never mixed by time. The engine carries a space over to
+        // the next part of any line, so a lead word sung between two syllables
+        // of a backing word split that word in half.
         const parts = leadParts.concat(backgroundParts);
-        parts.sort((a, b) => a.startTimeMs - b.startTimeMs);
         if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
