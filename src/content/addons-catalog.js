@@ -184,7 +184,6 @@ const AVAILABLE = [
         { value: "spicy", label: "Spicy Lyrics" },
         { value: "amll", label: "Apple Music" },
         { value: "braccato", label: "Better Lyrics" },
-        { value: "aurora", label: "Aurora Lyrics" },
       ] },
       // The wave is a Braccato line-builder switch: only offer it when Better
       // Lyrics actually owns word-by-word tracks. It sits directly under the
@@ -219,7 +218,6 @@ const AVAILABLE = [
         { value: "spicy", label: "Spicy Lyrics" },
         { value: "amll", label: "Apple Music" },
         { value: "braccato", label: "Better Lyrics" },
-        { value: "aurora", label: "Aurora Lyrics" },
       ] },
       { type: "header", label: "Scrolling" },
       // Shared by Spicy, Better Lyrics and Aurora Lyrics for either timing type.

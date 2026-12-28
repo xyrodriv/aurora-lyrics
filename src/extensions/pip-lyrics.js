@@ -531,7 +531,6 @@
     .pip-engine[data-renderer="spicy"] { --inset: 22px; }
     .pip-engine[data-renderer="amll"] { --inset: 20px; }
     .pip-engine[data-renderer="braccato"] { --inset: 24px; }
-    .pip-engine[data-renderer="aurora"] { --inset: 14px; }
     .pip-panel { position: absolute; inset: 0; animation: none !important; }
     .pip-panel::before, .pip-panel::after { display: none; }
     .pip-spicy { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: none; color-scheme: normal; }
@@ -871,7 +870,7 @@
        jump()                 return to the current line
        destroy() */
 
-  const ENGINE_LABELS = { spicy: "Spicy Lyrics", amll: "Apple Music", braccato: "Better Lyrics", aurora: "Aurora" };
+  const ENGINE_LABELS = { spicy: "Spicy Lyrics", amll: "Apple Music", braccato: "Better Lyrics" };
 
   // The wrapper the panel's stylesheet expects around a renderer.
   function enginePanel(doc, host, extraClass) {
@@ -1090,27 +1089,6 @@
     };
   }
 
-  function createAurora(ctx, host, content) {
-    const { win, doc, bridge } = ctx;
-    const { container } = enginePanel(doc, host, "AuroraRenderer");
-    const view = bridge.aurora.create(container, content, {
-      view: win,
-      panel: false,
-      jump: (visible) => ctx.setJump(visible),
-      keydown: ctx.keydown,
-    });
-    if (!view) throw new Error("No timed lines for the Aurora renderer.");
-    const scale = () => view.root.style.setProperty("--size", String(100 * bridge.settings().textScale));
-    scale();
-    return {
-      tick(ms) { view.tick(ms / 1000); },
-      translations() { view.translations(); },
-      settings() { scale(); view.syncFont(); view.center(true); },
-      jump() { view.resume(); },
-      destroy() { view.destroy(); },
-    };
-  }
-
   // Spicy Lyrics itself runs in an extension frame, exactly as it does in the
   // panel. Resolves once the frame has accepted the lyrics.
   function createSpicy(ctx, host, content) {
@@ -1223,7 +1201,7 @@
     };
   }
 
-  const ENGINES = { spicy: createSpicy, amll: createAmll, braccato: createBraccato, aurora: createAurora, plain: createPlain };
+  const ENGINES = { spicy: createSpicy, amll: createAmll, braccato: createBraccato, plain: createPlain };
 
   /* ---- window layout --------------------------------------------------------
      Three shapes, picked from the window's size:

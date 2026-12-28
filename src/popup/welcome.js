@@ -56,7 +56,6 @@ const COLORS = {
   spicy: ["#2a0618", "#e01040", "#ff7a4d", "#7a1050"],
   amll: ["#1b0a35", "#c2185b", "#ff6f91", "#5a35c8"],
   braccato: ["#06182e", "#d81b60", "#2f7fd6", "#ff8a65"],
-  aurora: ["#120521", "#b0123f", "#a03df0", "#ff5d86"],
 };
 
 const backdrop = $("#backdrop");

@@ -19,11 +19,11 @@
 
 Aurora Lyrics is free and open source. YouTube Music Premium listeners can also switch between **Song** and **Video** in fullscreen when both are available. [Installation help](https://aurora-lyrics.com/install/)
 
-## Four ways to follow the lyrics
+## Three ways to follow the lyrics
 
-Try **Aurora Lyrics** for a gentle ripple on held notes and a cascading scroll between lines. Prefer a different feel? [Compare Spicy Lyrics, Apple Music (AMLL) and Better Lyrics (Braccato)](https://aurora-lyrics.com/#renderers) on the same song in your browser.
+**Spicy Lyrics** makes the letters pop and glow, **Apple Music (AMLL)** springs each line into place and **Better Lyrics (Braccato)** runs a wave through the words. [Compare them](https://aurora-lyrics.com/#renderers) on the same song in your browser.
 
-In **Add-ons → Aurora Lyrics → Renderer**, pick a style for **Word-by-word** and another for **Line-by-line**. You can mix any of the four.
+In **Add-ons → Aurora Lyrics → Renderer**, pick a style for **Word-by-word** and another for **Line-by-line**. You can mix any of the three.
 
 ## Make YouTube Music yours
 

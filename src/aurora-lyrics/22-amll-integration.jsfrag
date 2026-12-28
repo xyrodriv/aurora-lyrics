@@ -71,8 +71,7 @@
     const choice = wordTimed
       ? normalizeRendererChoice(currentSettings.wordRenderer, DEFAULT_SETTINGS.wordRenderer)
       : normalizeRendererChoice(currentSettings.lineRenderer, DEFAULT_SETTINGS.lineRenderer);
-    if (choice === "aurora" && staticLyricsActive) return "spicy";
-    if ((choice === "amll" || choice === "aurora") && !amllContentIsTimed(content)) return "spicy";
+    if (choice === "amll" && !amllContentIsTimed(content)) return "spicy";
     return choice;
   }
 
@@ -142,8 +141,7 @@
     const changed = next !== rendererOwner;
     rendererOwner = next;
     try { panelEl && panelEl.classList.toggle("BraccatoRenderer", next === "braccato"); } catch (e) {}
-    if (next !== "aurora") auroraUnmount();
-    if (next === "spicy" || next === "aurora") {
+    if (next === "spicy") {
       braccatoDeactivate();
       amllSetSpicyTrack(true);
       amllHideSkeleton();

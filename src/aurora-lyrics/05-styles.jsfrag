@@ -6283,7 +6283,6 @@
       text-align: center;
       padding: 20px 6%;
     }
-    /* @aurora-frame-start */
     #ym-sl-panel.SpicyRenderer .ym-sl-credits {
       display: flex;
       flex-wrap: wrap;
@@ -7473,116 +7472,7 @@
       margin: 2px 0 0;
       text-align: right;
     }
-    /* Aurora Lyrics. Keep scrolling independent of the hidden timing model. */
-    /* The add-ons panel registers Satoshi lazily. Lyrics can open before that. */
-    @font-face {
-      font-family: "AuroraRendererSatoshi";
-      src: url("${SCRIPT_URL ? new URL("fonts/Satoshi-Variable.woff2", SCRIPT_URL).href : ""}") format("woff2");
-      font-weight: 300 900;
-      font-display: swap;
-    }
-    #ym-sl-panel.AuroraRenderer .ym-sl-aurora-host {position:relative}
-    #ym-sl-panel.AuroraRenderer .LyricsContent {display:none!important}
-    @property --rv-unfilled{syntax:"<color>";inherits:false;initial-value:#fff}
-    @property --rv-radius{syntax:"<length>";inherits:false;initial-value:1.65px}
-    @property --rv-blur{syntax:"<number>";inherits:false;initial-value:1}
-    @keyframes ym-aurora-edge{
-      0%,100%{--rv-radius:6px}
-      20%,80%{--rv-radius:3.4px}
-      34%,66%{--rv-radius:2px}
-      50%{--rv-radius:1.65px}
-    }
-    #ym-sl-panel.AuroraRenderer {
-      .rv-lyrics{inset:0;width:100%;z-index:5;container-type:inline-size;font-family:var(--ym-sl-lyric-font,"AuroraRendererSatoshi"),Satoshi,system-ui,sans-serif;color:#fff;scroll-behavior:auto}
-      .rv-lyrics,.rv-lyrics *{box-sizing:border-box}
-      .rv-line{border:0;background:none;color:inherit;font-family:inherit;margin:0}
-      .rv-line.rv-timed-line .rv-ink{background:none;color:#fff}
-      .rv-singer,.rv-translation{display:block;font-size:.62em;font-weight:600;letter-spacing:normal}
-      .rv-translation:empty{display:none}
-      .rv-singer{margin-bottom:.24em;opacity:.3;transition:opacity .3s ease-out}
-      .rv-line.singing>.rv-singer{opacity:.72}
-      .rv-translation{margin-top:.24em}
-      .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
-      .rv-line:is(:hover,:active){background:none}
-      .rv-lyrics-only.rv-in-fade .rv-line{pointer-events:none}
-      .rv-line:active:not(.singing){transform:none}
-      .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(var(--rv-text,clamp(26px,6.2cqw,62px))*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
-      /* Matches --ym-sl-fs-hits-text; this frame is 93% of the screen wide. */
-      .rv-lyrics.rv-lyrics-only{--rv-text:clamp(28px,min(6.4vh,7.3vw),150px);--rv-bg-text:calc(var(--rv-text)*.7)}
-      .rv-line[data-duet]{margin-left:auto;text-align:right;transform-origin:right}
-      .rv-line[data-bg]{font-size:calc(var(--rv-bg-text,clamp(20px,4.5cqw,42px))*var(--size)/100);margin-top:-.24em}
-      .rv-near{will-change:translate;translate:0 0 0}
-      .rv-gap{display:flex;align-items:center;height:1.3em;font-size:clamp(22px,4cqw,36px);opacity:0;transition:opacity .28s}
-      .rv-gap[data-duet]{justify-content:flex-end}
-      .rv-gap.show-gap{opacity:1}
-      .rv-bar{position:relative;width:3.6em;height:.18em;border-radius:1em;background:#ffffff30}
-      .rv-bar::before,.rv-bar::after{content:"";position:absolute;inset:0;border-radius:inherit;background:white;transform-origin:left;transform:scaleX(var(--progress,0))}
-      .rv-bar::after{background:linear-gradient(90deg,transparent 55%,white);filter:blur(.12em)}
-      .rv-gap[data-duet] .rv-bar{transform:scaleX(-1)}
-      .rv-group{display:inline-block;white-space:nowrap;max-width:100%}
-      .rv-word{display:inline-block;font:inherit;letter-spacing:inherit;white-space:pre-wrap;overflow-wrap:anywhere;padding:0;vertical-align:baseline;border-radius:4px;position:relative;max-width:100%}
-      .rv-word,.rv-translation{opacity:var(--idle);transition:opacity .3s ease,transform .4s cubic-bezier(.25,.1,.25,1)}
-      .rv-line:is(.singing,:hover) .rv-word{opacity:1}
-      .rv-line:is(.singing,:hover) .rv-translation{opacity:.72}
-      .rv-ink{--edge:var(--sweep,-18%);background-image:linear-gradient(90deg,#fff calc(var(--edge) - var(--soft)),color-mix(in srgb,#fff 85%,var(--rv-unfilled)) calc(var(--edge) - var(--soft)*.5),color-mix(in srgb,#fff 15%,var(--rv-unfilled)) calc(var(--edge) + var(--soft)*.5),var(--rv-unfilled) calc(var(--edge) + var(--soft)));background-clip:text;color:transparent;text-shadow:0 0 var(--glow) transparent;transition:text-shadow 320ms ease-out,--rv-unfilled 240ms ease}
-      .rv-line.singing:not(.rv-timed-line) .rv-word .rv-ink{--rv-unfilled:#ffffff83}
-      .rv-line.singing:not(.rv-timed-line) .rv-word:not(.rv-held){transform:translate3d(0,0,0)}
-      .rv-line.singing:not(.rv-timed-line) .rv-word.now:not(.rv-held){transform:translate3d(0,var(--lift),0)}
-      .rv-word.now .rv-ink{text-shadow:0 0 var(--glow) rgb(255 255 255 / var(--light));transition-duration:145ms,240ms}
-
-      @container (max-width:760px){.rv-line{max-width:98%}}
-      @media(prefers-reduced-motion:reduce){.rv-line,.rv-word,.rv-ink,.rv-translation,.rv-gap{transition:none;transform:none!important}}
-
-      /* Scroll padding stays inside the viewport even on short landscape screens. */
-      .rv-lyrics::before,.rv-lyrics::after{content:"";display:block;height:55%}
-      .rv-ink{padding:.14em .14em .24em .09em;margin:-.14em -.14em -.24em -.09em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-      /* Scroll position sets the radius. Vocal timing fades its strength independently. */
-
-      .rv-line{filter:blur(calc(var(--rv-radius) * var(--rv-blur)))}
-      .rv-line.singing{--rv-blur:0}
-      @media(prefers-reduced-motion:no-preference){
-        .rv-line{transition:--rv-blur .38s ease}
-        .rv-line.singing{transition-duration:.18s}
-      }
-      @supports (animation-timeline:view()){
-        .rv-line{
-          animation:ym-aurora-edge linear both;
-          animation-timeline:view(block);
-        }
-      }
-
-      /* A single soft band of light across a sustained word, locked to playback. */
-      .rv-held{position:relative;transform-origin:50% 70%}
-      @media(prefers-reduced-motion:no-preference){
-        /* Move the ink and highlight together, including words split into syllables. */
-        .rv-word.rv-held{transition:opacity .3s ease}
-        /* Keep the same text layer through the last frame instead of re-rasterizing
-           the word on a different pixel grid when its motion ends. */
-        .rv-held{
-          --depth:0;
-          --tilt:0;
-          will-change:transform;
-          transform:perspective(var(--lens))
-            translate3d(0,calc(var(--lift) * 1.2 * var(--depth)),calc(.22em * var(--depth)))
-            rotateY(calc(7.6deg * var(--tilt))) rotateX(calc(-3.8deg * var(--depth)))
-            rotateZ(calc(.85deg * var(--tilt)));
-        }
-      }
-      .rv-light{
-        position:absolute;inset:-.4em -.32em;padding:.4em .32em;
-        pointer-events:none;user-select:none;white-space:pre-wrap;overflow-wrap:anywhere;
-        color:#fff4df;opacity:min(1,calc(var(--depth,0) * var(--light) * 3.2));
-        text-shadow:0 0 .15em #fff9ed,0 0 .38em #ffccbea8;
-        mask-image:linear-gradient(90deg,transparent calc(var(--crest,0%) - 32%),#000 var(--crest,0%),transparent calc(var(--crest,0%) + 32%));
-      }
-      @media(prefers-reduced-motion:reduce){.rv-light{display:none}}
-    }
     /* @aurora-credits */
-    /* @aurora-frame-end */
-    #ym-sl-panel.AuroraRenderer .ym-sl-aurora-frame {
-      display:block;position:absolute;inset:0;width:100%;height:100%;border:0;
-      background:transparent;color-scheme:normal;z-index:5;
-    }
     tp-yt-paper-tab.ym-sl-tab { position: relative; cursor: pointer; }
     tp-yt-paper-tab.ym-sl-tab .tab-content { pointer-events: none; }
     /* YTM disables the native Lyrics tab (pointer-events:none, disabled, tabindex
@@ -9202,7 +9092,7 @@
     /* ---- lyrics ---------------------------------------------------------- */
     /* Lyric size for every renderer here. Height decides on a wide screen and
        width on a tall one, so both a monitor on its side and an ultrawide get
-       big text. The Spicy and Aurora frames repeat it in their own sheets. */
+       big text. The Spicy frame repeats it in its own sheet. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits {
       --ym-sl-fs-hits-text: clamp(28px, min(6.4vh, 6.8vw), 150px);
     }

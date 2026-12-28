@@ -88,7 +88,6 @@ function paintTrack(track) {
 }
 
 function rendererLabel(renderer) {
-  if (renderer === "aurora") return "Aurora Lyrics";
   if (renderer === "amll") return "Apple Music style";
   if (renderer === "braccato") return "Better Lyrics";
   return renderer === "standard" ? "Spicy Lyrics" : renderer || "Standard";

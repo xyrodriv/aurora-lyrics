@@ -1,6 +1,6 @@
 // The lyric preview on the welcome page. Every style runs its real engine on the
 // same demo song, driven by one clock instead of a player.
-import { AMLL_CSS, AURORA_CSS, AuroraLyricsView } from "./welcome-engines.js";
+import { AMLL_CSS } from "./welcome-engines.js";
 
 // Original demo lyrics. Each word is followed by how long it is sung, in seconds.
 const SONG = [
@@ -194,33 +194,7 @@ async function braccato(host) {
   };
 }
 
-async function aurora(host) {
-  addStyle("wl-aurora-css", AURORA_CSS);
-  const wrap = box("wl-aurora");
-  const root = box("rv-lyrics");
-  wrap.append(root);
-  host.append(wrap);
-  const view = new AuroraLyricsView(root, wrap);
-  view.load(lines.map((line, sourceIndex) => ({
-    sourceIndex,
-    bgIndex: -1,
-    bg: false,
-    duet: false,
-    lineTimed: false,
-    start: line.start,
-    end: line.end,
-    words: line.words.map((word, index) => ({ ...word, space: index > 0 })),
-  })));
-  return {
-    tick: (time, jumped) => view.tick(time, jumped),
-    destroy() {
-      view.destroy();
-      wrap.remove();
-    },
-  };
-}
-
-const ENGINES = { spicy, amll, braccato, aurora };
+const ENGINES = { spicy, amll, braccato };
 
 let startedAt = performance.now() - SONG_START * 1000;
 let lastTime = 0;

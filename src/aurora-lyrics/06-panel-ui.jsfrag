@@ -1359,7 +1359,7 @@
     lineScrollEl.addEventListener("pointerover", syncSungRowHover, { passive: true });
     lineScrollEl.addEventListener("pointerleave", clearSungRowHover, { passive: true });
     applySettings(currentSettings);
-    moveLyricsPanel(document.body);
+    document.body.appendChild(panelEl);
     refreshTrack();
     mountTab();
     mountOptionsPill();
@@ -1416,6 +1416,6 @@
     // snippet has docked it into its own rail.
     if (!host || !panelEl || fsActive || externalHostActive) return;
     panelHost = host;
-    if (panelEl.parentElement !== host) moveLyricsPanel(host);
+    if (panelEl.parentElement !== host) host.appendChild(panelEl);
   }
 

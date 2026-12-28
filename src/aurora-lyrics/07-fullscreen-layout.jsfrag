@@ -348,7 +348,6 @@
       } catch (_) {}
     }
     recomputeActiveOffsetMode(true);
-    auroraSyncSettings();
     // Switching layout resizes and moves the lyrics column with a CSS transition,
     // so the old scrollTop no longer centres the active line — and nothing
     // corrected it until the next line change happened to retarget the spring.
