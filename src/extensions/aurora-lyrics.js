@@ -16907,7 +16907,9 @@
   }
 
   function openFsSongMenu(anchor) {
-    const native = document.querySelector("ytmusic-player-bar ytmusic-menu-renderer yt-button-shape button");
+    // YouTube Music is moving accounts to a new player bar, so support both.
+    const native = document.querySelector("ytmusic-player-bar ytmusic-menu-renderer yt-button-shape button, " +
+      "ytmusic-miniplayer .ytMusicMiniPlayerMenuButton button");
     if (!native) return;
     stopFsSongMenu();
     native.click();
