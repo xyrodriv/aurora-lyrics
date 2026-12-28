@@ -11524,7 +11524,7 @@
       }
     }
     @media (aspect-ratio > 1 / 1) {
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         /* Reserve room under the cover for the dock in short landscape windows. */
         --ym-am-cover: min(34vw, 57vh, max(64px, calc(78vh - 160px)));
         --ym-am-row-gap: clamp(9px, min(calc(var(--ym-am-cover) * .04873), calc(11vh - 52px)), 38px);
@@ -11532,24 +11532,24 @@
         --ym-am-lift: clamp(4px, 1.1111vh, 16px);
         --ym-am-transport-balance: calc(var(--ym-am-row-gap) * .2);
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-media {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
         top: calc(var(--ym-am-top) - var(--ym-am-lift));
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
         top: calc(var(--ym-am-top) - var(--ym-am-lift) + var(--ym-am-cover) + var(--ym-am-meta-gap));
         row-gap: var(--ym-am-row-gap);
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls > :is(.ym-sl-fs-title, .ym-sl-fs-volume-group) {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > :is(.ym-sl-fs-title, .ym-sl-fs-volume-group) {
         margin-block: 0;
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls .ym-sl-fs-title-inner {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls .ym-sl-fs-title-inner {
         row-gap: calc(var(--ym-am-row-gap) / 6);
       }
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls > .ym-sl-fs-scrubber {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-scrubber {
         margin-block: calc(var(--ym-am-meta-gap) - var(--ym-am-row-gap)) 0;
       }
       /* Counter the timestamps' height while keeping the volume rail in place. */
-      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls > .ym-sl-fs-play-chip {
+      .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-play-chip {
         margin-block: calc(-1 * var(--ym-am-transport-balance)) var(--ym-am-transport-balance);
       }
     }
@@ -11620,18 +11620,25 @@
       .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media > :is(.ym-sl-fs-art, .ym-aa-host, .ym-sl-fs-art-ghost, .ym-sl-fs-art-ui) {
         border-radius: calc(var(--ym-am-cover) * .0195);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
         --ym-am-wide: calc(var(--ym-am-cover) * 1.105);
         --ym-am-wide-inset: calc((42.5vw + clamp(24px, 4vw, 72px) - var(--ym-am-wide)) * .5);
         --ym-am-wide-top: calc(var(--ym-am-top) - var(--ym-am-lift) - var(--ym-am-cover) * .083);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-media {
+      /* Without lyrics the same column moves to the middle. */
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-no-lyrics:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+        --ym-sl-fs-nolyr-center: calc(50vw - var(--ym-am-wide-inset) - var(--ym-am-wide) / 2);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-no-lyrics.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) {
+        --ym-sl-fs-nolyr-center: calc(var(--ym-am-wide-inset) + var(--ym-am-wide) / 2 - 50vw);
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-media {
         left: var(--ym-am-wide-inset);
         top: var(--ym-am-wide-top);
         width: var(--ym-am-wide);
         height: var(--ym-am-wide);
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-player-controls {
+      .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) .ym-sl-fs-player-controls {
         left: var(--ym-am-wide-inset);
         top: calc(var(--ym-am-wide-top) + var(--ym-am-wide) + var(--ym-am-meta-gap));
         width: var(--ym-am-wide);
@@ -11640,7 +11647,7 @@
       .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics-shade {
         left: 41.4%;
       }
-      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage) :is(.ym-sl-fs-media, .ym-sl-fs-player-controls) {
         left: calc(100% - var(--ym-am-wide-inset) - var(--ym-am-wide));
       }
       .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits, .ym-sl-fs-stage, .ym-sl-fs-no-lyrics) .ym-sl-fs-lyrics {
