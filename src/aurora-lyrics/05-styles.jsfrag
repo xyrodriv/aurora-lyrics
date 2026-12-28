@@ -5455,7 +5455,7 @@
       transition: opacity .14s ease, visibility 0s .14s;
     }
     /* Keep the renderer mounted and in sync behind the transparent check. */
-    #ym-sl-panel:has(> .ym-sl-spicy-modal:not(.hidden)) > :not(.ym-sl-spicy-modal) {
+    #ym-sl-panel.ym-sl-spicy-check > :not(.ym-sl-spicy-modal) {
       opacity: 0 !important;
       pointer-events: none !important;
     }

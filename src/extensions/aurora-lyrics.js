@@ -7800,7 +7800,7 @@
       transition: opacity .14s ease, visibility 0s .14s;
     }
     /* Keep the renderer mounted and in sync behind the transparent check. */
-    #ym-sl-panel:has(> .ym-sl-spicy-modal:not(.hidden)) > :not(.ym-sl-spicy-modal) {
+    #ym-sl-panel.ym-sl-spicy-check > :not(.ym-sl-spicy-modal) {
       opacity: 0 !important;
       pointer-events: none !important;
     }
@@ -14608,13 +14608,20 @@
   // The SDK positions a fixed iframe using the rect returned each frame.
   // Always give it an attached anchor, even when YTM hides or rebuilds Lyrics.
   let spicyChallengeNote = null;
+
+  // The panel carries the state in a class. Testing it with :has() made every
+  // element YouTube adds or removes restyle the page.
+  function showSpicyChallenge(show) {
+    spicyChallengeNote?.classList.toggle("hidden", !show);
+    panelEl?.classList.toggle("ym-sl-spicy-check", !!show && !!spicyChallengeNote);
+  }
   let spicyParkingSlot = null;
   let spicyWaitingSince = null;
   let spicyDismissedKey = "";
 
   function dismissSpicyChallenge() {
     spicyDismissedKey = currentTrackKey;
-    spicyChallengeNote?.classList.add("hidden");
+    showSpicyChallenge(false);
   }
 
   function spicyChallengeContainer() {
@@ -14639,12 +14646,12 @@
       if (rect.width >= 300 && rect.height >= 160 && cx >= 150 && cx <= innerWidth - 150 &&
           cy >= 80 && cy <= innerHeight - 80 && surface && panelEl.contains(surface)) {
         const modal = ensureSpicyChallengeModal();
-        modal.classList.remove("hidden");
+        showSpicyChallenge(true);
         return modal.querySelector(".ym-sl-spicy-challenge-slot");
       }
     }
     if (spicyChallengeNote && !spicyChallengeNote.classList.contains("hidden")) {
-      spicyChallengeNote.classList.add("hidden");
+      showSpicyChallenge(false);
     }
     return spicyParkingSlot;
   }
@@ -14724,7 +14731,7 @@
       spicyWaitingSince ??= performance.now();
     } else {
       spicyWaitingSince = null;
-      spicyChallengeNote?.classList.add("hidden");
+      showSpicyChallenge(false);
     }
   }
 
