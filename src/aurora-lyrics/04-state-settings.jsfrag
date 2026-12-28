@@ -99,18 +99,11 @@
   let fsCoverSide = "right";
   let fsCoverSwitch = null; // { ui, btn } inside fsMediaHost
   let fsArtLikeButton = null; // thumbs-up on the artwork hover surface (cover art only)
-  // ---- Hits fullscreen layout ---------------------------
-  // Built once per entry in 08. fsHits is the header model (root plus the
-  // nodes that change); the header's measured height is what positions the
-  // lyrics column beneath it.
+  // ---- Lyrics Only fullscreen layout ----------------------
+  // Built once per entry in 08: the corner buttons and the playback pill. The
+  // mode is still called "hits" in code and in saved settings, after the
+  // layout it replaced.
   let fsHits = null;
-  let fsHitsRO = null;
-  let fsHitsTrackKey = "";
-  let fsHitsMetaKey = "";
-  // Layout handoff (cover art): the artwork is carried between the Hits
-  // thumbnail and the side cover by a fixed flying card. Null when idle.
-  let fsHitsArtFly = null;
-  let fsHitsArtFlyTimer = 0;
   // The Video Background switch still gets a transform-only handoff (see 07),
   // so its geometry snaps once and this animation carries the visual move.
   let fsCoverFlipTimer = 0; // drops the flip transition helper class
@@ -199,7 +192,6 @@
   // Stable credit nodes, built once and patched with plain text. The whole
   // block gets the cover-art scroll/fade on a track change.
   let fsTitleParts = null;
-  let fsTitleDeferWriters = false;
   // Cover-card crossfade state. fsArtImgSeq invalidates stale onload handlers
   // when src changes mid-decode — without it a slow second load could land
   // AFTER a third src swap and "reveal" the wrong src.
@@ -239,10 +231,9 @@
   const FS_LYRICS_GAP_DIM_MS = 3000; // only dim genuinely long lyric gaps
   const FS_LYRICS_RESTORE_LEAD_MS = 850; // restore shortly before the next line
   const FS_FINAL_LYRICS_HIDE_MS = 6000; // stale final lyric -> hide after 6s
-  // Fullscreen Hits lifts the Spicy active lyric line above the true centre so
-  // the eye does not have to drop to read along. AMLL has its own higher Hits
-  // anchor in 22-amll-integration because it reads lower in the column.
-  const FS_HITS_ALIGN_POSITION = 0.38;
+  // Where Lyrics Only holds the active line, as a fraction of the screen height.
+  // Every renderer uses it. The Spicy frame has its own copy in entry.ts.
+  const FS_HITS_ALIGN_POSITION = 0.45;
   let fsIdleTimer = 0; // setTimeout id for the idle countdown
   let fsIdleHidden = false; // is the overlay currently in the idle state?
   let fsPointerDown = false; // is a button held (i.e. actively dragging)?

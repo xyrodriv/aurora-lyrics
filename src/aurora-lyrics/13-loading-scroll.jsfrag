@@ -518,9 +518,8 @@
     const lineRect = element.getBoundingClientRect();
     const viewportRect = lineScrollEl.getBoundingClientRect();
     const lineCenter = lineRect.top + lineRect.height / 2;
-    // Side-by-side and background keep the true centre. Hits lifts the active
-    // line above it, because reading near the bottom of a tall column makes the
-    // eye travel down on every line change.
+    // Side-by-side and background keep the true centre. Lyrics Only holds the
+    // line a little above it, like every other renderer in that layout.
     const hitsLayout = fsActive && fsOverlay &&
       fsOverlay.classList.contains("ym-sl-fs-mode-hits");
     const focal = hitsLayout ? FS_HITS_ALIGN_POSITION : fsUsesPortraitCoverLayout() ? 0.45 : 0.5;

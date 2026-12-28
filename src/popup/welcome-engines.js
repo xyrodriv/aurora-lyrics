@@ -379,7 +379,7 @@ export const AMLL_CSS = `.amll-lyric-player {
   /* 700 = LyricsBold.woff2 — the same weight the built-in renderer uses for
      lyric lines, so Simple lyrics doesn't look lighter than the other modes. */
   font-weight: 700;
-  --amll-lp-font-size: calc(clamp(12px, min(5vh, 7.5cqw), 64px) * var(--ym-sl-amll-scale, 1));
+  --amll-lp-font-size: calc(var(--ym-sl-fs-hits-text, clamp(12px, min(5vh, 7.5cqw), 64px)) * var(--ym-sl-amll-scale, 1));
   color: var(--amll-lp-color, #fff);
   line-height: 1.2;
 }
@@ -682,9 +682,11 @@ export const AURORA_CSS = `@property --rv-unfilled{syntax:"<color>";inherits:fal
       .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
       .rv-line:is(:hover,:active){background:none}
       .rv-line:active:not(.singing){transform:none}
-      .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(clamp(26px,6.2cqw,62px)*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
+      .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(var(--rv-text,clamp(26px,6.2cqw,62px))*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
+      /* Matches --ym-sl-fs-hits-text; this frame is 93% of the screen wide. */
+      .rv-lyrics.rv-lyrics-only{--rv-text:clamp(28px,min(6.4vh,7.3vw),150px);--rv-bg-text:calc(var(--rv-text)*.7)}
       .rv-line[data-duet]{margin-left:auto;text-align:right;transform-origin:right}
-      .rv-line[data-bg]{font-size:calc(clamp(20px,4.5cqw,42px)*var(--size)/100);margin-top:-.24em}
+      .rv-line[data-bg]{font-size:calc(var(--rv-bg-text,clamp(20px,4.5cqw,42px))*var(--size)/100);margin-top:-.24em}
       .rv-near{will-change:translate;translate:0 0 0}
       .rv-gap{display:flex;align-items:center;height:1.3em;font-size:clamp(22px,4cqw,36px);opacity:0;transition:opacity .28s}
       .rv-gap[data-duet]{justify-content:flex-end}
@@ -1031,8 +1033,9 @@ const getOffsetForLine = () => 0;
     center(instant=false){
       if(!this.lead||this.manual)return;
       const el=this.lead.el, root=this.root;
+      const focal=this.lyricsOnly?FS_HITS_ALIGN_POSITION:.42;
       const top=Math.max(0,Math.min(root.scrollHeight-root.clientHeight,
-        el.offsetTop-(root.clientHeight-el.offsetHeight)*.42));
+        el.offsetTop-(root.clientHeight-el.offsetHeight)*focal));
       const snap=instant||this.reduced.matches||currentSettings.smoothScrolling===false;
       if(!snap)return this.cascade(Math.round(top));
       this.stopScroll();

@@ -42,6 +42,7 @@ let scrollLeadMs = 0;
 let lyricsSize = 1;
 let fadeClassOn = false;
 let portraitFullscreen = false;
+let lyricsOnly = false;
 let lastActiveIndex = -2;
 let lastScrollTargetIndex = -2;
 let instantFollow = false;
@@ -156,6 +157,12 @@ const applyHostSettings = (data: any) => {
 		document.body.classList.toggle("spicy-renderer-portrait", portraitFullscreen);
 		instantFollow = true;
 	}
+	if (typeof data.lyricsOnly === "boolean" && data.lyricsOnly !== lyricsOnly) {
+		lyricsOnly = data.lyricsOnly;
+		document.body.classList.toggle("spicy-renderer-lyrics-only", lyricsOnly);
+		instantFollow = true;
+		targetConfigChanged = true;
+	}
 	if (typeof data.scrollLeadEnabled === "boolean" && data.scrollLeadEnabled !== scrollLeadEnabled) {
 		scrollLeadEnabled = data.scrollLeadEnabled;
 		targetConfigChanged = true;
@@ -204,7 +211,10 @@ function smoothTargetFor(line: HTMLElement): number {
 	const lineRect = line.getBoundingClientRect();
 	const scrollRect = scroller.getBoundingClientRect();
 	const height = scroller.clientHeight;
-	const lift = portraitFullscreen
+	// Lyrics Only holds the line at 45% of the screen, like the other renderers.
+	const lift = lyricsOnly
+		? height * 0.05
+		: portraitFullscreen
 		? Math.min(64, height * 0.08)
 		: Math.min(ACTIVE_LINE_LIFT_MAX_PX, height * ACTIVE_LINE_LIFT);
 	return Math.min(
@@ -872,6 +882,14 @@ if (scroller) {
 	scroller.addEventListener("wheel", noteManualScroll, { passive: true });
 	scroller.addEventListener("touchstart", noteManualScroll, { passive: true });
 	scroller.addEventListener("pointerdown", noteManualScroll);
+	// The parent never sees the pointer over this frame, so it could not show the
+	// fullscreen controls again. Its idle timer needs a few reports a second.
+	let pointerSentAt = 0;
+	window.addEventListener("mousemove", (event) => {
+		if (event.timeStamp - pointerSentAt < 100) return;
+		pointerSentAt = event.timeStamp;
+		window.parent.postMessage({ type: "aurora-spicy:pointer", x: event.clientX, y: event.clientY, buttons: event.buttons }, "*");
+	}, { passive: true });
 	window.addEventListener("keydown", (event) => {
 		// Space is YouTube Music's play/pause shortcut. While this iframe has
 		// focus the parent never sees the key, so the browser's default action

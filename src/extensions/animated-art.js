@@ -612,7 +612,7 @@
     // on present() itself: present() costs three document-wide queries plus a
     // bridge call, and at 250ms that was the hottest idle loop in the add-on.
     // A parent that has not changed cannot need a new placement, and a parent
-    // that has (overlay opening, its pane rendering, Hits drawing its artwrap,
+    // that has (overlay opening, its pane rendering,
     // a YTM re-render of the square) fires on the next tick. Anything the gate
     // skips is still picked up by sync() within 1.2s.
     if (value && value.url) {
@@ -677,13 +677,6 @@
   function surfaceParent() {
     const overlay = document.querySelector(".ym-sl-fs-overlay");
     if (overlay) {
-      // Hits draws the cover in its own header card, not in the media pane, so
-      // the artwork has to move there too — otherwise Hits kept showing the
-      // still <img> while the surface sat unused on the page square.
-      if (overlay.classList.contains("ym-sl-fs-mode-hits")) {
-        const hitsArt = overlay.querySelector(".ym-sl-fs-hits-artwrap");
-        if (hitsArt) return hitsArt;
-      }
       // The overlay's mere existence is the only test that matters here: every
       // fullscreen layout keeps the media pane inside it, so the old
       // stage/has-video clauses (and an isFullscreen() re-query of the same

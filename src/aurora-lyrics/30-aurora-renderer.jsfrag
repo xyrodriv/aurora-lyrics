@@ -59,10 +59,13 @@
     // Keep the user's size slider proportional to the native renderer's baseline.
     const size=100*currentSettings.size/DEFAULT_SETTINGS.size;
     const smooth=currentSettings.smoothScrolling!==false;
+    const lyricsOnly=!!fsOverlay?.classList.contains('ym-sl-fs-mode-hits');
     auroraView.syncFont();
-    if(auroraView.size===size&&auroraView.smooth===smooth)return;
+    if(auroraView.size===size&&auroraView.smooth===smooth&&auroraView.lyricsOnly===lyricsOnly)return;
     auroraView.size=size;
     auroraView.smooth=smooth;
+    auroraView.lyricsOnly=lyricsOnly;
+    auroraView.root.classList.toggle('rv-lyrics-only',lyricsOnly);
     auroraView.root.style.setProperty('--size',String(size));
     auroraView.center(true);
   }
@@ -369,8 +372,9 @@
     center(instant=false){
       if(!this.lead||this.manual)return;
       const el=this.lead.el, root=this.root;
+      const focal=this.lyricsOnly?FS_HITS_ALIGN_POSITION:.42;
       const top=Math.max(0,Math.min(root.scrollHeight-root.clientHeight,
-        el.offsetTop-(root.clientHeight-el.offsetHeight)*.42));
+        el.offsetTop-(root.clientHeight-el.offsetHeight)*focal));
       const snap=instant||this.reduced.matches||currentSettings.smoothScrolling===false;
       if(!snap)return this.cascade(Math.round(top));
       this.stopScroll();

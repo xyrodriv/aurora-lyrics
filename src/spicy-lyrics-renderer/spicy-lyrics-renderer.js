@@ -3360,6 +3360,7 @@
   var lyricsSize = 1;
   var fadeClassOn = false;
   var portraitFullscreen = false;
+  var lyricsOnly = false;
   var lastActiveIndex = -2;
   var lastScrollTargetIndex = -2;
   var instantFollow = false;
@@ -3452,6 +3453,12 @@
       document.body.classList.toggle("spicy-renderer-portrait", portraitFullscreen);
       instantFollow = true;
     }
+    if (typeof data.lyricsOnly === "boolean" && data.lyricsOnly !== lyricsOnly) {
+      lyricsOnly = data.lyricsOnly;
+      document.body.classList.toggle("spicy-renderer-lyrics-only", lyricsOnly);
+      instantFollow = true;
+      targetConfigChanged = true;
+    }
     if (typeof data.scrollLeadEnabled === "boolean" && data.scrollLeadEnabled !== scrollLeadEnabled) {
       scrollLeadEnabled = data.scrollLeadEnabled;
       targetConfigChanged = true;
@@ -3496,7 +3503,7 @@
     const lineRect = line.getBoundingClientRect();
     const scrollRect = scroller.getBoundingClientRect();
     const height = scroller.clientHeight;
-    const lift = portraitFullscreen ? Math.min(64, height * 0.08) : Math.min(ACTIVE_LINE_LIFT_MAX_PX, height * ACTIVE_LINE_LIFT);
+    const lift = lyricsOnly ? height * 0.05 : portraitFullscreen ? Math.min(64, height * 0.08) : Math.min(ACTIVE_LINE_LIFT_MAX_PX, height * ACTIVE_LINE_LIFT);
     return Math.min(
       smoothMax,
       Math.max(
@@ -4091,6 +4098,12 @@
     scroller.addEventListener("wheel", noteManualScroll, { passive: true });
     scroller.addEventListener("touchstart", noteManualScroll, { passive: true });
     scroller.addEventListener("pointerdown", noteManualScroll);
+    let pointerSentAt = 0;
+    window.addEventListener("mousemove", (event) => {
+      if (event.timeStamp - pointerSentAt < 100) return;
+      pointerSentAt = event.timeStamp;
+      window.parent.postMessage({ type: "aurora-spicy:pointer", x: event.clientX, y: event.clientY, buttons: event.buttons }, "*");
+    }, { passive: true });
     window.addEventListener("keydown", (event) => {
       if (event.key === " " || event.code === "Space") {
         if (event.shiftKey) {

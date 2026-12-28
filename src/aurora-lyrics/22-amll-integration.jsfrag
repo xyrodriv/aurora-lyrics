@@ -173,15 +173,11 @@
   // Focal line as a fraction of the player height. The loading skeleton reads
   // the same number through --amll-align-y, so nudging this moves both.
   const AMLL_ALIGN_POSITION = 0.42;
-  // AMLL reads lower than the built-in renderer in the Hits column, so it gets
-  // its own higher anchor. Spicy keeps FS_HITS_ALIGN_POSITION (0.38); the normal
-  // panel and the side-by-side video layout both keep 0.42.
-  const AMLL_HITS_ALIGN_POSITION = 0.30;
   function amllTargetAlignPosition() {
     if (!fsActive || !fsOverlay || !fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
       return AMLL_ALIGN_POSITION;
     }
-    return AMLL_HITS_ALIGN_POSITION;
+    return FS_HITS_ALIGN_POSITION;
   }
   function amllSyncWaveSetting() {
     try { amllPlayer?.setFitWordEffects(currentSettings.amllFitWaves === true); } catch (e) {}
@@ -601,7 +597,7 @@
   /* 700 = LyricsBold.woff2 — the same weight the built-in renderer uses for
      lyric lines, so Simple lyrics doesn't look lighter than the other modes. */
   font-weight: 700;
-  --amll-lp-font-size: calc(clamp(12px, min(5vh, 7.5cqw), 64px) * var(--ym-sl-amll-scale, 1));
+  --amll-lp-font-size: calc(var(--ym-sl-fs-hits-text, clamp(12px, min(5vh, 7.5cqw), 64px)) * var(--ym-sl-amll-scale, 1));
   color: var(--amll-lp-color, #fff);
   line-height: 1.2;
 }
@@ -1143,8 +1139,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       player.setNativeLineMotion(fsActive);
       player.setFitWordEffects(currentSettings.amllFitWaves === true);
       player.setWordFadeWidth(0.5);          // Apple Music for iPad karaoke width
-      // Normal panel: a little below AMLL's own 0.35 default. Fullscreen Hits
-      // lifts to AMLL's own above-centre anchor; music videos keep the default.
+      // A little below AMLL's own 0.35 default; Lyrics Only sits lower still.
       player.setAlignPosition(alignPosition);
       // Keep the mount buffer small in the compact lyrics panel.
       player.setOverscanPx(150);

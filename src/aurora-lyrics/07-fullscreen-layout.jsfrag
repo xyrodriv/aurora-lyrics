@@ -133,7 +133,7 @@
     if (fsOverlay) fsOverlay.classList.remove("ym-sl-fs-bright-video");
   }
 
-  // Hits shades its backdrop from top to bottom. Side and Video Background
+  // Lyrics Only shades its backdrop from top to bottom. Side and Video Background
   // instead use the separate layer behind the lyrics column.
   function applyFullscreenLyricsGradient() {
     if (!fsOverlay) return;
@@ -301,7 +301,7 @@
   // away for performance.
   function drawBgFrame() {
     if (!fsActive || !fsBgCanvas || !fsBgCtx || !fsSavedVideo || !fsSavedVideo.node) return;
-    // Hits paints Kawarp (or the blurred-cover fallback), not the video
+    // Lyrics Only paints Kawarp (or the blurred-cover fallback), not the video
     // canvas, so do not keep copying decoded frames into a canvas nobody sees.
     if (fsLayoutMode === "hits") return;
     // Kawarp OWNS the backdrop while it is up, and the stylesheet hides this
@@ -463,7 +463,7 @@
   }
 
   const FS_LAYOUT_NAMES = {
-    hits: "Hits",
+    hits: "Lyrics Only",
     side: "Video + Lyrics",
     background: "Video Background",
   };
@@ -474,8 +474,8 @@
     return FS_LAYOUT_NAMES[mode] || mode;
   }
   // Apple Music/side is the cover-art default: cover art left, lyrics right.
-  // Hits is the deliberate alternate. Music videos use the side composition
-  // too; there is no backdrop for Hits or Background without cover art, so
+  // Lyrics Only is the deliberate alternate. Music videos use the side composition
+  // too; there is no backdrop for Lyrics Only or Background without cover art, so
   // a video cycles only between Video + Lyrics and Video Background.
   // v3 changes the fallback; v2 is left alone so an old Hits choice does not
   // become a new preference after the default changes.
@@ -490,8 +490,8 @@
   }
 
   // Each track type has its own two-mode cycle: music videos go Video + Lyrics
-  // <-> Video Background, cover art goes Apple Music <-> Hits. Hits is never
-  // offered for a video, and Background has no backdrop without one.
+  // <-> Video Background, cover art goes Apple Music <-> Lyrics Only, which is
+  // never offered for a video, and Background has no backdrop without one.
   function nextFsLayoutMode(current) {
     const order = hasFsVideo() ? ["side", "background"] : ["side", "hits"];
     const i = order.indexOf(current);
@@ -515,146 +515,40 @@
     // the glyph, so it has to name the mode the user is actually on.
     const label = fsLayoutSelect.querySelector(".ym-sl-fs-btn-label");
     if (label) label.textContent = current;
-  }
-
-  function cleanupFsHitsToSide() {
-    if (fsHitsArtFlyTimer) {
-      window.clearTimeout(fsHitsArtFlyTimer);
-      fsHitsArtFlyTimer = 0;
-    }
-    const fly = fsHitsArtFly;
-    fsHitsArtFly = null;
-    if (fly) {
-      try { if (fly.anim) fly.anim.cancel(); } catch (_) {}
-      if (fly.node && fly.node.parentElement) fly.node.parentElement.removeChild(fly.node);
-      if (fly.art) fly.art.style.opacity = fly.opacity;
-    }
-    if (fsOverlay) {
-      fsOverlay.classList.remove(
-        "ym-sl-fs-hits-to-side",
-        "ym-sl-fs-side-to-hits"
-      );
+    if (fsHits) {
+      fsHits.layout.title = text;
+      fsHits.layout.setAttribute("aria-label", text);
     }
   }
 
-  /* ---- Cover art flight ------------------------------------------------
-     One real box carries the artwork between the small Hits header
-     thumbnail and the larger side cover. Width/height, corner radius and the
-     header shadow all animate on the box, so the bitmap is never a scaled
-     fixed-radius copy and nothing snaps when it lands. MVs never enter Hits,
-     so this is cover art only. */
-  function fsFlyRadius(el) {
-    if (!el) return 0;
-    return parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  // Lyrics Only shares nothing on screen with the other layouts, so the old one
+  // fades out, the layout changes while it is hidden, and the new one fades in.
+  const FS_LAYOUT_FADE_OUT_MS = 140;
+  const FS_LAYOUT_FADE_IN_MS = 300;
+  let fsLayoutFadeTimer = 0;
+
+  function stopFsLayoutFade() {
+    if (fsLayoutFadeTimer) window.clearTimeout(fsLayoutFadeTimer);
+    fsLayoutFadeTimer = 0;
+    fsOverlay?.classList.remove("ym-sl-fs-layout-out", "ym-sl-fs-layout-in");
   }
 
-  function fsFlyShadow(el) {
-    const shadow = el ? getComputedStyle(el).boxShadow : "none";
-    // Keep the same two-layer shape as the Hits card so WAAPI can interpolate
-    // the shadow in instead of snapping it on at the landing frame.
-    return !shadow || shadow === "none"
-      ? "0 0 0 rgba(0, 0, 0, 0), inset 0 0 0 0 rgba(255, 255, 255, 0)"
-      : shadow;
-  }
-
-  function startFsArtHandoff(startRect, endRect, src, options) {
-    if (!fsOverlay || !fsArtImg || !src || !startRect || !endRect ||
-        !startRect.width || !startRect.height ||
-        !endRect.width || !endRect.height) {
-      cleanupFsHitsToSide();
+  function cycleFullscreenLayout() {
+    if (!fsOverlay || fsOverlay.classList.contains("ym-sl-fs-layout-out")) return;
+    const next = nextFsLayoutMode(fsLayoutMode);
+    const fade = (next === "hits" || fsLayoutMode === "hits") && fsMotionOK() &&
+      !fsOverlay.classList.contains("ym-sl-fs-no-anim");
+    if (!fade) {
+      applyFullscreenLayout(next);
       return;
     }
-    const opts = options || {};
-    const fromHits = !!opts.fromHits;
-    const startEl = fromHits && fsHits ? fsHits.artWrap : fsArtImg;
-    const endEl = fromHits ? fsArtImg : (fsHits && fsHits.artWrap);
-    const startRadius = fsFlyRadius(startEl);
-    const endRadius = fsFlyRadius(endEl);
-    const startShadow = fsFlyShadow(startEl);
-    const endShadow = fsFlyShadow(endEl);
-    // This is a real box: left/top/width/height are animated, not a scaled
-    // bitmap. That keeps the corners and the header shadow changing during the
-    // flight instead of the shadow popping in when the clone lands. The image
-    // is clipped by the wrapper and scales with it.
-    const fly = h("div", { class: "ym-sl-fs-art-fly" });
-    const img = h("img", { class: "ym-sl-fs-art-fly-img", src, alt: "" });
-    img.draggable = false;
-    fly.appendChild(img);
-    fly.style.left = startRect.left + "px";
-    fly.style.top = startRect.top + "px";
-    fly.style.width = startRect.width + "px";
-    fly.style.height = startRect.height + "px";
-    fly.style.borderRadius = startRadius + "px";
-    fly.style.boxShadow = startShadow;
-    // Same bitmap, same box: hold the real card invisible so there is never a
-    // second cover on screen while the fly travels.
-    const previousOpacity = fsArtImg.style.opacity;
-    fsArtImg.style.opacity = "0";
-    fsOverlay.appendChild(fly);
-    let anim = null;
-    try {
-      anim = fly.animate([
-        {
-          left: startRect.left + "px",
-          top: startRect.top + "px",
-          width: startRect.width + "px",
-          height: startRect.height + "px",
-          borderRadius: startRadius + "px",
-          boxShadow: startShadow,
-        },
-        {
-          left: endRect.left + "px",
-          top: endRect.top + "px",
-          width: endRect.width + "px",
-          height: endRect.height + "px",
-          borderRadius: endRadius + "px",
-          boxShadow: endShadow,
-        },
-      ], {
-        duration: 600,
-        easing: "cubic-bezier(.4, 0, .2, 1)",
-        fill: "forwards",
-      });
-    } catch (_) {}
-    fsHitsArtFly = { node: fly, anim, art: fsArtImg, opacity: previousOpacity };
-    // WAAPI is the animation; this timer is the belt for a throttled/cancelled
-    // animation and the moment the real card takes over.
-    fsHitsArtFlyTimer = window.setTimeout(cleanupFsHitsToSide, 660);
-  }
-
-  function startFsHitsToSide(startRect, src) {
-    if (!fsOverlay || !fsArtImg || !src || !startRect ||
-        !startRect.width || !startRect.height) {
-      cleanupFsHitsToSide();
-      return;
-    }
-    const target = fsArtImg.getBoundingClientRect();
-    if (!target.width || !target.height) {
-      cleanupFsHitsToSide();
-      return;
-    }
-    startFsArtHandoff(startRect, target, src, { fromHits: true });
-  }
-
-  function startFsSideToHits(startRect, targetRect, src) {
-    if (!startRect || !targetRect || !src) {
-      cleanupFsHitsToSide();
-      return;
-    }
-    startFsArtHandoff(startRect, targetRect, src);
-  }
-
-  function measureFsHitsArtTarget() {
-    if (!fsHits || !fsHits.root || !fsHits.artWrap) return null;
-    const root = fsHits.root;
-    const prevDisplay = root.style.display;
-    const prevVisibility = root.style.visibility;
-    root.style.display = "block";
-    root.style.visibility = "hidden";
-    const rect = fsHits.artWrap.getBoundingClientRect();
-    root.style.display = prevDisplay;
-    root.style.visibility = prevVisibility;
-    return rect;
+    stopFsLayoutFade();
+    fsOverlay.classList.add("ym-sl-fs-layout-out");
+    fsLayoutFadeTimer = window.setTimeout(() => {
+      fsOverlay.classList.replace("ym-sl-fs-layout-out", "ym-sl-fs-layout-in");
+      applyFullscreenLayout(next);
+      fsLayoutFadeTimer = window.setTimeout(stopFsLayoutFade, FS_LAYOUT_FADE_IN_MS + 40);
+    }, FS_LAYOUT_FADE_OUT_MS);
   }
 
   const FS_VIDEO_CONTROL_PARTS = ".ym-sl-fs-transport > button, .ym-sl-fs-time, .ym-sl-fs-player-seek, .ym-sl-fs-player-volume, .ym-sl-fs-volume-icon, .ym-sl-fs-title-inner";
@@ -698,25 +592,20 @@
 
   function applyFullscreenLayout(mode, persist) {
     if (!fsOverlay) return;
-    // A second switch can land while the card is still flying; finish/cancel
-    // the previous handoff before choosing new geometry.
-    cleanupFsHitsToSide();
     const video = hasFsVideo();
     // Saved "lyrics" (or any value this build no longer knows) falls through
     // to side-by-side: Apple Music for art, Video + Lyrics for a video.
     if (mode !== "hits" && mode !== "side" && mode !== "background") {
       mode = "side";
     }
-    // Music videos are side-by-side only: a saved Hits (from before this rule)
+    // Music videos are side-by-side only: a saved Lyrics Only
     // must not bring the video composition back. Without a video there is no
     // backdrop for Video Background, so that also falls back to side.
     if (video && mode === "hits") mode = "side";
     if (!video && mode === "background") mode = "side";
-    // No lyrics: Hits has nothing to put under its header and its whole geometry
-    // is measured from that header, so it is not an available composition while
-    // the empty state is up. Coerce rather than merely hiding the option, so a
-    // stored Hits choice or a click on the cycle button cannot land there
-    //. persist=false keeps the stored preference intact for
+    // Without lyrics, Lyrics Only would be an empty screen. Coerce rather than
+    // merely hiding the option, so a stored choice or a click on the cycle
+    // button cannot land there. persist=false keeps the stored preference for
     // when lyrics return.
     if (!video && mode === "hits" && fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) {
       mode = "side";
@@ -724,14 +613,8 @@
     }
     if (mode !== fsLayoutMode) stopFsNoLyricsAnimation();
 
-    // Capture both ends before the class flip hides either one. The handoff is
-    // cover art only; a video that just appeared must cut straight to its side
-    // composition. fsLayoutApplied excludes the first paint, where the side
-    // layout has no mode class of its own.
     const wasHits = fsOverlay.classList.contains("ym-sl-fs-mode-hits");
     const wasBackground = fsOverlay.classList.contains("ym-sl-fs-mode-background");
-    const wasSide = fsLayoutApplied && !wasHits &&
-      !fsOverlay.classList.contains("ym-sl-fs-mode-background") && !video;
     // Video Background (the immersive canvas) is the one switch that moves the
     // media from a side pane to full-bleed. Everything below is timed off it.
     const backgroundSwitch = wasBackground !== (mode === "background");
@@ -754,36 +637,6 @@
       fsOverlay.classList.add("ym-sl-fs-video-layout-motion");
       void fsOverlay.offsetWidth;
     }
-    let hitsArtStart = null;
-    let hitsArtSrc = "";
-    let animateHitsToSide = false;
-    let sideArtStart = null;
-    let sideArtSrc = "";
-    let hitsArtTarget = null;
-    let animateSideToHits = false;
-    const animateArtHandoff = !reduceMotion && !fsOverlay.classList.contains("ym-sl-fs-no-anim");
-    if (wasHits && !video && mode === "side" && animateArtHandoff &&
-        fsHits && fsHits.art && fsHits.artWrap &&
-        fsArtImg && fsArtImg.isConnected) {
-      hitsArtSrc = fsHits.art.currentSrc || fsHits.art.getAttribute("src") || "";
-      const sideSrc = fsArtImg.getAttribute("src") || "";
-      if (hitsArtSrc && sideSrc) {
-        hitsArtStart = fsHits.artWrap.getBoundingClientRect();
-        animateHitsToSide = hitsArtStart.width > 0 && hitsArtStart.height > 0;
-      }
-    } else if (wasSide && mode === "hits" && animateArtHandoff &&
-        fsHits && fsHits.art && fsHits.artWrap &&
-        fsArtImg && fsArtImg.isConnected) {
-      sideArtSrc = fsArtImg.currentSrc || fsArtImg.getAttribute("src") || "";
-      const hitsSrc = fsHits.art.currentSrc || fsHits.art.getAttribute("src") || "";
-      if (sideArtSrc && hitsSrc) {
-        sideArtStart = fsArtImg.getBoundingClientRect();
-        hitsArtTarget = measureFsHitsArtTarget();
-        animateSideToHits = !!hitsArtTarget &&
-          sideArtStart.width > 0 && sideArtStart.height > 0 &&
-          hitsArtTarget.width > 0 && hitsArtTarget.height > 0;
-      }
-    }
     fsLayoutMode = mode;
     if (fsLayoutMode !== "background") {
       // The controls scrim only exists in Video Background; drop it at once
@@ -794,47 +647,20 @@
       fsLyricsFinalDimmed = false;
       fsOverlay.classList.remove("ym-sl-fs-gap-dim", "ym-sl-fs-intro-dim", "ym-sl-fs-final-dim");
     }
-    if (animateHitsToSide || animateSideToHits) {
-      fsOverlay.classList.add(
-        animateHitsToSide ? "ym-sl-fs-hits-to-side" : "ym-sl-fs-side-to-hits"
-      );
-      // Read the starting style once so the header/side chrome starts from the
-      // current composition and the lyrics animate from the current geometry.
-      // No paint happens between this flush and the class flip below.
-      void fsOverlay.offsetWidth;
-    }
     // Apply the new composition before measuring the video and controls.
     fsOverlay.classList.toggle("ym-sl-fs-mode-background", fsLayoutMode === "background");
     fsOverlay.classList.toggle("ym-sl-fs-mode-hits", fsLayoutMode === "hits");
-    if (wasHits !== (fsLayoutMode === "hits")) setFsHitsPopoutOpen(false);
-    // The header is display:none until the class above lands. Measure it right
-    // here, before the browser paints the transition, so the lyrics column's
-    // top target is the real header height on its very first frame instead of
-    // the 360px fallback (or last track's height) and then a second target.
-    if (fsLayoutMode === "hits") {
-      syncFsHitsCredits();
-      syncFsHitsGeometry();
-    }
-    // The Hits layout hides the overlay credit, so refreshFsTitle() skipped it
-    // while hidden. Patch it in now that the side/stage credit is laid out
-    // again, including anything that changed while the header owned the screen.
+    // The credit is hidden in Lyrics Only, so refreshFsTitle() skipped it. Patch
+    // it in now that it is laid out again.
     if (wasHits && fsLayoutMode !== "hits") refreshFsTitle();
     refreshFullscreenPlayerState();
-    placeFsArtUi();
-    // The flying card targets the side artwork's final box, measured after the
-    // layout classes are in place. It keeps the real card hidden until landing.
-    if (animateHitsToSide) startFsHitsToSide(hitsArtStart, hitsArtSrc);
-    else if (animateSideToHits) startFsSideToHits(sideArtStart, hitsArtTarget, sideArtSrc);
     // Background and Video + Lyrics both keep the readability layer on.
     syncFullscreenLyricsShade();
     // The volume group's home and the edge buttons follow the composition, so
     // re-home them once per layout switch. Positions themselves
     // are static — this only moves the volume node between the chip and the
-    // scrubber row, and re-pins the two edge buttons. Skip it during the reverse
-    // handoff: Hits hides this chrome anyway, and pulling the title out of the
-    // fading side column (or the volume into the scrubber) would rearrange it
-    // visibly mid-flight.
-    if (!animateSideToHits) syncFsChromeStructure();
+    // scrubber row, and re-pins the two edge buttons.
+    syncFsChromeStructure();
     if (animateVideoLayout) {
       restoreFsVideoLayoutMedia = animateFsMediaGeometry(videoMediaStart, FS_STAGE_ANIM_MS);
       placeFsAvSwitch();
@@ -854,7 +680,7 @@
     }
     // Separate preferences by track type: picking Video Background for an MV
     // must not change the cover-art composition, and an MV must never inherit
-    // the audio Hits choice. Automatic fallbacks pass persist=false so dropping
+    // the audio Lyrics Only choice. Automatic fallbacks pass persist=false so dropping
     // out of a mode the track no longer supports leaves the stored choice alone.
     if (persist !== false) {
       try {
@@ -862,6 +688,7 @@
       } catch (_) {}
     }
     recomputeActiveOffsetMode(true);
+    auroraSyncSettings();
     // Switching layout resizes and moves the lyrics column with a CSS transition,
     // so the old scrollTop no longer centres the active line — and nothing
     // corrected it until the next line change happened to retarget the spring.
@@ -877,16 +704,6 @@
     // AMLL owns its own scroll offset, so keep its focal line in step with this
     // layout switch too.
     amllSyncAlignPosition();
-    // Hits places the lyrics column from the header's measured height. The
-    // header is display:none until the class above lands, so the measurement
-    // has to wait for the frame that actually shows it.
-    if (fsLayoutMode === "hits") {
-      // The header mirrors the attribution when the Spicy renderer owns the
-      // lyrics. Refresh it on every switch back into Hits, then re-measure the
-      // header now that the credit block can be present.
-      syncFsHitsCredits();
-      requestAnimationFrame(syncFsHitsGeometry);
-    }
     fsLayoutApplied = true;
   }
 
@@ -1446,18 +1263,6 @@
     return svg;
   }
 
-  // Hits draws the cover in its own header card, so the artwork's hover
-  // cluster has to move there with it — otherwise the card stayed a static
-  // thumbnail while the side layout had both affordances.
-  function placeFsArtUi() {
-    if (!fsCoverSwitch || !fsOverlay || !fsMediaHost) return;
-    const ui = fsCoverSwitch.ui;
-    const card = fsOverlay.querySelector(".ym-sl-fs-hits-artwrap");
-    const hits = fsOverlay.classList.contains("ym-sl-fs-mode-hits") && card;
-    const parent = hits ? card : fsMediaHost;
-    if (ui.parentElement !== parent) parent.appendChild(ui);
-  }
-
   function buildFsCoverSwitch() {
     if (!fsMediaHost || fsCoverSwitch) return;
     const btn = h("button", {
@@ -1475,12 +1280,6 @@
       // flip the saved side either.
       if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-no-lyrics")) return;
       const nextSide = fsCoverSide === "left" ? "right" : "left";
-      // Hits has no side to swap: the cover is its header. A swap asked for
-      // from there means "show me the split layout, with the words on this
-      // side", so leave Hits first — otherwise the click would look inert.
-      if (fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
-        applyFullscreenLayout("side", true);
-      }
       applyFsCoverSide(nextSide, true);
     });
     // The cover layout's like affordance. Unlike the edge
@@ -1523,18 +1322,12 @@
       fsStagePreferred = !fsStagePreferred;
       try { localStorage.setItem(FS_STAGE_KEY, fsStagePreferred ? "1" : "0"); } catch (_) {}
       applyFsStage(true);
-      // Stage is a side-layout composition; from Hits it has to leave the
-      // header behind or the toggle would flip state with nothing on screen.
-      if (fsStage && fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits")) {
-        applyFullscreenLayout("side", true);
-      }
     });
     const layoutButtons = h("div", { class: "ym-sl-fs-art-layout-buttons" }, btn, stageBtn);
     const ui = h("div", { class: "ym-sl-fs-art-ui" }, layoutButtons, like);
     fsMediaHost.appendChild(ui);
     fsCoverSwitch = { ui, btn, stageBtn };
     syncFsCoverSwitch();
-    placeFsArtUi();
     applyFsRatingToButtons(getCurrentFsVideoId());
     // Restore the saved choice before the first paint.
     fsStagePreferred = readStoredFsStage();
@@ -1761,7 +1554,7 @@
     if (label.textContent !== text) label.textContent = text;
   }
 
-  function syncFullscreenSeekControl(clockOnly = false) {
+  function syncFullscreenSeekControl() {
     if (!fsPlayerSeekRange || !window.YTMod || !window.YTMod.player) return;
     const position = Number(window.YTMod.player.getPositionMs());
     const duration = Number(window.YTMod.player.getDurationMs());
@@ -1769,11 +1562,7 @@
     const percent = clamp((position / duration) * 100, 0, 100);
     const driving = fsSeekDragging ||
       performance.now() - fsSeekUserAt <= FS_SEEK_USER_GRACE_MS;
-    if (!driving) {
-      if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
-      if (!clockOnly) setFsElapsedClock(fsTimeCurrent, position);
-    }
-    if (clockOnly) return;
+    if (!driving) setFsElapsedClock(fsTimeCurrent, position);
     if (fsPlayerSeekRange.max !== String(duration)) fsPlayerSeekRange.max = String(duration);
     if (!driving) {
       fsPlayerSeekRange.value = String(position);

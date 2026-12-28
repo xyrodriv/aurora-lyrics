@@ -1634,9 +1634,8 @@
     const forcingSide = on && overlay.classList.contains("ym-sl-fs-mode-hits");
     const animate = animateChange && fsLayoutApplied && fsMotionOK() &&
       !overlay.classList.contains("ym-sl-fs-no-anim");
-    const mediaStart = animate
-      ? (forcingSide ? fsHits?.artWrap : fsMediaHost)?.getBoundingClientRect()
-      : null;
+    // Lyrics Only has no cover on screen for the centred one to move from.
+    const mediaStart = animate && !forcingSide ? fsMediaHost?.getBoundingClientRect() : null;
     const controlsStart = animate ? fsPlayerControls?.getBoundingClientRect() : null;
     const titleStart = animate ? fsTitleEl?.getBoundingClientRect() : null;
     const spacingStart = animate ? captureFsCoverControlSpacing() : [];

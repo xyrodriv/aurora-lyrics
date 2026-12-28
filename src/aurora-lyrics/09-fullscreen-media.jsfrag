@@ -456,7 +456,7 @@
         fsChromeFadeOut();
         setFsVideoLayout(true);
         syncFsChromeStructure();
-        // Hits is cover-art only; a video appearing mid-session moves straight
+        // Lyrics Only is for cover art; a video appearing mid-session moves straight
         // to the side-by-side composition without rewriting the stored MV layout.
         if (fsLayoutMode === "hits") applyFullscreenLayout("side", false);
       }

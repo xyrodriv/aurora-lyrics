@@ -141,6 +141,11 @@ body.spicy-renderer-portrait #SpicyLyricsPage .LyricsContainer .LyricsContent {
 	mask-image: none;
 }
 
+/* Matches --ym-sl-fs-hits-text; the frame is 93% of the screen wide. */
+body.spicy-renderer-lyrics-only #SpicyLyricsPage .LyricsContainer .LyricsContent {
+	--DefaultLyricsSize: calc(clamp(28px, min(6.4vh, 7.3vw), 150px) * var(--SL-LyricsScale, 1));
+}
+
 /* The upstream virtualizer appends half a viewport of spacer. This list is
    normal flow, so the caret follows the credits and gives the last sung line
    enough runway to reach the centre of the view. */

@@ -495,7 +495,7 @@
     }
     fsArtImg = null;
     ++fsArtImgSeq;
-    cleanupFsHitsToSide();
+    stopFsLayoutFade();
     fsLayoutApplied = false;
     const fsOptionsOverlay = document.querySelector(".ym-sl-fs-options-overlay");
     if (fsOptionsOverlay) fsOptionsOverlay.remove();
@@ -506,9 +506,10 @@
     unmountFsAvSwitch();
     if (fsOverlay) fsOverlay.remove();
     fsOverlay = null;
-    // AMLL outlives the overlay inside the restored panel; put its normal focal
-    // line back now that Hits is gone.
+    // These renderers outlive the overlay inside the restored panel; put their
+    // normal size and focal line back now that Lyrics Only is gone.
     amllSyncAlignPosition();
+    auroraSyncSettings();
     fsMediaHost = null;
     fsLyricsHost = null;
     fsControls = null;
@@ -517,12 +518,7 @@
     // class's pending timer so a second entry starts clean.
     fsCoverSwitch = null;
     fsArtLikeButton = null;
-    // Hits nodes went with the overlay. Drop the refs and the header observer
-    // so the next entry starts clean.
-    if (fsHitsRO) { fsHitsRO.disconnect(); fsHitsRO = null; }
     fsHits = null;
-    fsHitsTrackKey = "";
-    fsHitsMetaKey = "";
     if (fsHudTimer) { window.clearTimeout(fsHudTimer); fsHudTimer = 0; }
     fsHudEl = null;
     if (fsCoverFlipTimer) { window.clearTimeout(fsCoverFlipTimer); fsCoverFlipTimer = 0; }
@@ -543,7 +539,6 @@
     clearFsNoLyricsNotice();
     // Drop the pending year retry; it touches nodes that went with the overlay.
     if (fsTitleYearTimer) { window.clearTimeout(fsTitleYearTimer); fsTitleYearTimer = 0; }
-    fsTitleDeferWriters = false;
     fsTitleParts = null;
     // The loading spinner lives inside fsOverlay too. Drop its pending timer so
     // it cannot fire after the overlay is gone.
@@ -677,12 +672,6 @@
       if (handleSearchEscape(event)) return;
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
       if (document.fullscreenElement) return;
-      if (fsLayoutMode === "hits" && fsHits?.expand.getAttribute("aria-expanded") === "true") {
-        event.preventDefault();
-        event.stopPropagation();
-        setFsHitsPopoutOpen(false, true);
-        return;
-      }
       exitFullscreenMode();
       return;
     }

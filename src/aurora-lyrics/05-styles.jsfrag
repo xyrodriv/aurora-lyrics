@@ -44,6 +44,7 @@
     @property --ym-sl-fs-feather-top-a { syntax: "<number>"; inherits: true; initial-value: 1; }
     @property --ym-sl-fs-feather-top-b { syntax: "<number>"; inherits: true; initial-value: 1; }
     @property --ym-sl-fs-feather-top-c { syntax: "<number>"; inherits: true; initial-value: 1; }
+    @property --ym-sl-fs-hits-clear { syntax: "<number>"; inherits: false; initial-value: 0; }
     @property --ym-sl-fs-veil-opacity { syntax: "<number>"; inherits: true; initial-value: 0; }
     @property --ym-sl-fs-mv-feather { syntax: "<number>"; inherits: false; initial-value: 0; }
     @property --ym-sl-fs-mv-fade-x { syntax: "<number>"; inherits: false; initial-value: 0; }
@@ -1176,14 +1177,9 @@
       /* Same pin as .ym-sl-panel: the overlay is appended to <body>, which
          inherits YouTube's scaled root size. */
       font-size: var(--ym-yt-root-fs, 10px);
-      /* The Hits corner/pill metrics live on the overlay, not on the Hits mode
-         class: the reverse handoff drops that class on its first frame while
-         the pill is still fading, and the pill's offsets and size have to
-         survive that frame. One owner, so nothing can go stale. */
+      /* Shared by the Lyrics Only corner controls. */
       --ym-sl-hits-corner-right: clamp(16px, 2vw, 34px);
       --ym-sl-hits-corner-bottom: clamp(16px, 2.7vh, 34px);
-      --ym-sl-hits-pill-height: 48px;
-      --ym-sl-hits-pill-width: 120px;
     }
     /* Media and lyrics are ALWAYS absolute and animate their geometry. The
        transition list covers every property that changes between layouts.
@@ -1220,8 +1216,7 @@
     /* ===== no-lyrics fullscreen composition ===============
        Nothing to read means nothing for the cover to sit beside: the lyrics
        column fades out, the composition centres, and the Search CTA appears.
-       Hits centres its header; the side layouts centre the media pane. No backticks here: the
-       sheet is a template literal. */
+       No backticks here: the sheet is a template literal. */
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics-shade {
       opacity: 0 !important;
     }
@@ -3097,9 +3092,6 @@
       white-space: nowrap;
       will-change: transform;
     }
-    .ym-sl-fs-hits-writers.is-writers-in {
-      animation: ym-sl-fs-writers-in .28s ease both;
-    }
     @keyframes ym-sl-fs-writers-in {
       from { opacity: 0; }
       to { opacity: var(--ym-sl-fs-writers-opacity, 1); }
@@ -3729,10 +3721,6 @@
       .ym-sl-fs-title { transition: none; }
       .ym-sl-fs-title-writers-track.is-scrolling { animation: none; transform: none; }
       .ym-sl-fs-title-writers { transition: none; }
-      .ym-sl-fs-hits-writers.is-writers-in {
-        animation: none;
-        opacity: var(--ym-sl-fs-writers-opacity, 1);
-      }
     }
 
     .ym-sl-video-offset {
@@ -4389,11 +4377,11 @@
       z-index: 0;
     }
     /* Two stacked fills instead of one. Every composition carries the flat
-       .2 fill; Hits replaces it with a black ramp whose bottom edge is much
+       .2 fill; Lyrics Only replaces it with a black ramp whose bottom edge is much
        darker. A background gradient cannot interpolate, so swapping it on the
        mode class made that ramp pop in and out in a single frame. Keep both
        fills as layers and cross-fade their opacity instead, which follows the
-       rest of the handoff. */
+       layout fade. */
     .ym-sl-fs-bg-tint {
       position: absolute;
       inset: 0;
@@ -4408,13 +4396,9 @@
       inset: 0;
       pointer-events: none;
     }
-    /* Only the handoffs cross-fade. Opening fullscreen in Hits has no
-       previous composition to leave, so it should still land with the
-       final tint in one frame. The handoff classes are exactly the window
-       where the two fills change, and they outlive the .5s fade. */
-    .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::before,
-    .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::after {
-      transition: opacity .5s cubic-bezier(.4, 0, .2, 1);
+    .ym-sl-fs-overlay.ym-sl-fs-layout-in .ym-sl-fs-bg-tint::before,
+    .ym-sl-fs-overlay.ym-sl-fs-layout-in .ym-sl-fs-bg-tint::after {
+      transition: opacity .3s ease;
     }
     .ym-sl-fs-bg-tint::before {
       background: rgba(0, 0, 0, .2);
@@ -5073,9 +5057,12 @@
        Park the pill to the LEFT of that column instead: the stack's right inset
        (22px) + its width + the frost bleed (16px) + a 10px gap. Widths mirror
        .ym-sl-fs-nextup's own min(340px, 42vw) so the two stay in step at every
-       viewport. Hits has no Next up, so it keeps the corner to itself. */
+       viewport. Lyrics Only has no Next up, but its volume bar is there. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-hits) .ym-sl-jump {
       right: calc(22px + min(340px, 42vw) + 26px);
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-jump {
+      bottom: calc(var(--ym-sl-hits-corner-bottom) + 64px);
     }
     /* Stage with the artwork on the RIGHT mirrors Next up to the BOTTOM-left,
        so the pill must clear it on that side instead. The pane itself starts at
@@ -7822,9 +7809,11 @@
       .rv-lyrics{--size:100;--idle:.2;--glow:12px;--light:.25;--soft:15%;--lift:-.04em;height:100%;overflow:auto;position:absolute;scrollbar-width:none;overscroll-behavior:contain;outline:none;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);padding:0 3%;overflow-anchor:none}
       .rv-line:is(:hover,:active){background:none}
       .rv-line:active:not(.singing){transform:none}
-      .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(clamp(26px,6.2cqw,62px)*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
+      .rv-line{display:block;width:100%;text-align:left;border-radius:6px;max-width:88%;font-size:calc(var(--rv-text,clamp(26px,6.2cqw,62px))*var(--size)/100);font-weight:800;line-height:1.24;letter-spacing:-.038em;padding:.34em 0;text-wrap:balance;cursor:pointer}
+      /* Matches --ym-sl-fs-hits-text; this frame is 93% of the screen wide. */
+      .rv-lyrics.rv-lyrics-only{--rv-text:clamp(28px,min(6.4vh,7.3vw),150px);--rv-bg-text:calc(var(--rv-text)*.7)}
       .rv-line[data-duet]{margin-left:auto;text-align:right;transform-origin:right}
-      .rv-line[data-bg]{font-size:calc(clamp(20px,4.5cqw,42px)*var(--size)/100);margin-top:-.24em}
+      .rv-line[data-bg]{font-size:calc(var(--rv-bg-text,clamp(20px,4.5cqw,42px))*var(--size)/100);margin-top:-.24em}
       .rv-near{will-change:translate;translate:0 0 0}
       .rv-gap{display:flex;align-items:center;height:1.3em;font-size:clamp(22px,4cqw,36px);opacity:0;transition:opacity .28s}
       .rv-gap[data-duet]{justify-content:flex-end}
@@ -8421,7 +8410,7 @@
       pointer-events: none;
     }
     .ym-sl-fs-overlay:not(.ym-sl-fs-idle) .ym-sl-fs-art-ui:hover .ym-sl-fs-art-layout-buttons,
-    .ym-sl-fs-overlay:not(.ym-sl-fs-idle):is(.ym-sl-fs-stage, .ym-sl-fs-flipping, .ym-sl-fs-stage-anim, .ym-sl-fs-mode-hits) .ym-sl-fs-art-layout-buttons,
+    .ym-sl-fs-overlay:not(.ym-sl-fs-idle):is(.ym-sl-fs-stage, .ym-sl-fs-flipping, .ym-sl-fs-stage-anim) .ym-sl-fs-art-layout-buttons,
     .ym-sl-fs-art-layout-buttons:has(:focus-visible) {
       opacity: 1;
       pointer-events: auto;
@@ -9046,7 +9035,7 @@
        A bigger cover with matching controls, and the lyrics moved over to keep
        the spacing. --ym-am-cover stays the base unit, so the text keeps its
        normal size; only --ym-am-wide grows. Music videos get the same controls and
-       hide them with the pointer. Video Background and Hits are untouched. */
+       hide them with the pointer. Video Background and Lyrics Only are untouched. */
     @media (aspect-ratio > 1 / 1) {
       .ym-sl-fs-overlay.ym-sl-fs-wide:not(.ym-sl-fs-mode-background, .ym-sl-fs-mode-hits) {
         --ym-am-bar: max(5px, calc(var(--ym-am-cover) * .01624));
@@ -9299,17 +9288,13 @@
       }
     }
 
-    /* ===== HITS ===========================================
-       The alternate fullscreen composition: a centred header with the artwork,
-       title, metadata chips and the song actions, then the lyrics in the same
-       centred column beneath it. The header owns the top of the screen; its
-       measured height is published by JS as --ym-sl-fs-hits-head-h, which is
-       what positions the lyrics column. Kawarp is the backdrop and uses the
-       live Aurora Bloom settings; the blurred cover is only the fallback.
-       No backticks in this comment: the sheet is a template literal. */
+    /* ===== LYRICS ONLY ====================================
+       The alternate composition for cover art: just the words, nearly edge to
+       edge, over the moving backdrop. No backticks in this comment: the sheet
+       is a template literal. */
 
     /* Kawarp owns the backdrop. It already applies Bloom's saturation, warp,
-       blur, brightness and contrast through startFullscreenKawarp(), so Hits
+       blur, brightness and contrast through startFullscreenKawarp(), so Lyrics Only
        adds no filter of its own. The blurred art shows only when Kawarp could
        not start (no WebGL / no Dynamic add-on). */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-has-kawarp) .ym-sl-fs-bg-img {
@@ -9333,577 +9318,37 @@
       pointer-events: none;
     }
 
-    /* The Hits header takes over the regular top chrome. */
+    /* The corner buttons and the bottom controls take over the regular chrome. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-controls,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-title,
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-nextup {
       display: none !important;
     }
 
-    /* ---- header ---------------------------------------------------------- */
-    .ym-sl-fs-hits {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 19;
-      display: none;
-      pointer-events: none;
-      color: #fff;
-      /* Header chrome uses Satoshi, the same face as the credits footer. The
-         lyric font is for the lyrics, not the track details above them. */
-      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
-        "Segoe UI", Roboto, sans-serif;
-      /* No halo behind the title/byline: the Kawarp backdrop already gives the
-         text enough separation, and the soft shadow read as a smudge on bright
-         frames. */
-      text-shadow: none;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits { display: block; }
-    /* Same width and centring as the lyrics column below, so the meta block's
-       left edge and the artwork's right edge both line up with the lyrics. */
-    .ym-sl-fs-hits-inner {
-      width: min(900px, calc(100% - 2 * clamp(24px, 4.5vw, 64px)));
-      margin: 0 auto;
-      padding-top: clamp(24px, 3.2vh, 38px);
-      box-sizing: border-box;
-    }
-    .ym-sl-fs-hits-head {
-      display: flex;
-      align-items: flex-start;
-      gap: clamp(16px, 2vw, 28px);
-    }
-    .ym-sl-fs-hits-art-column { display: contents; }
-    .ym-sl-fs-hits-artwrap {
-      position: relative;
-      flex: 0 0 auto;
-      width: clamp(92px, 10.5vw, 148px);
-      aspect-ratio: 1;
-      border-radius: 16px;
-      overflow: hidden;
-      background: rgba(255, 255, 255, .06);
-      box-shadow: 0 18px 50px rgba(0, 0, 0, .48), inset 0 0 0 1px rgba(255, 255, 255, .08);
-      transition: opacity .3s ease, border-radius .25s ease;
-    }
-    .ym-sl-fs-hits-artwrap.is-empty { opacity: 0; }
-    .ym-sl-fs-hits-art {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    /* Hits: the artwork's hover cluster moves onto the header card. Only the
-       two layout affordances — swap the columns, and the stage. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui {
-      display: flex;
-      position: absolute;
-      inset: 0;
-      z-index: 2;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 4px;
-      padding: 5px;
-      box-sizing: border-box;
-      background: transparent;
-      opacity: 0;
-      transition: opacity .16s ease;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap:hover > .ym-sl-fs-art-ui,
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui:focus-within {
-      opacity: 1;
-    }
-    .ym-sl-fs-hits-artwrap .ym-sl-fs-art-layout-buttons::before { inset: -2px; }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui .ym-sl-fs-art-swap {
-      position: static;
-      flex: none;
-      width: 26px;
-      height: 26px;
-      min-width: 26px;
-      transform: none;
-      opacity: 1;
-      visibility: visible;
-      transition-delay: 0s;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui .ym-sl-fs-art-swap-icon {
-      width: 15px;
-      height: 15px;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-artwrap > .ym-sl-fs-art-ui .ym-sl-fs-art-like {
-      display: none;
-    }
-    /* The thumbs-up is the side composition's artwork affordance: the side layout
-       parks it in the title row, which lives inside the player panel, and the
-       animated side-to-Hits handoff skips the chrome restructure while the
-       side column fades. So the thumbs-up could stay in the panel and land on the
-       scrubber's right timestamp. Hits has no artwork surface for it and the
-       card rule above already hides it, so hide it wherever it sits. */
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-art-like {
-      display: none;
-    }
-    /* Animated cover inside the Hits card (the add-on reparents its one host
-       between this card, the stage pane and the page square). */
-    .ym-sl-fs-hits-artwrap > .ym-aa-host {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border-radius: inherit;
-      z-index: 1;
-    }
-    .ym-sl-fs-hits-meta {
-      flex: 1 1 auto;
-      min-width: 0;
-      padding-top: 2px;
-      text-align: left;
-    }
-    .ym-sl-fs-hits-title {
-      margin: 0;
-      font-size: clamp(28px, 3.5vw, 46px);
-      font-weight: 800;
-      line-height: 1.03;
-      letter-spacing: -.035em;
-      color: #fff;
-      overflow-wrap: anywhere;
-    }
-    .ym-sl-fs-hits-byline-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-top: 8px;
-      min-width: 0;
-    }
-    .ym-sl-fs-hits-byline {
-      margin-top: 0;
-      min-width: 0;
-      flex: 0 1 auto;
-      font-size: clamp(13px, 1.25vw, 17px);
-      font-weight: 500;
-      color: rgba(255, 255, 255, .72);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .ym-sl-fs-hits-byline-divider {
-      display: none;
-      flex: none;
-      width: 1px;
-      height: 13px;
-      background: rgba(255, 255, 255, .2);
-    }
-    .ym-sl-fs-hits-byline-row.has-writers .ym-sl-fs-hits-byline-divider {
-      display: block;
-    }
-    .ym-sl-fs-hits-writers {
-      display: none;
-      flex: 0 1 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: clamp(12px, 1.1vw, 15px);
-      font-weight: 500;
-      color: rgba(255, 255, 255, .55);
-    }
-    .ym-sl-fs-hits-writers.has-writers { display: block; }
-    .ym-sl-fs-hits-chips {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-top: 12px;
-    }
-    /* Attribution folded into the header. Same footer markup as the one under
-       the lyrics, but compact and card-free so it reads as part of the track
-       details instead of a second panel. Hits is the one layout where the
-       header is the attribution surface for BOTH renderers, so any copy under
-       the lyrics is suppressed (see the AMLL rule below). */
-    .ym-sl-fs-hits-credits {
-      margin-top: 10px;
-      max-width: 100%;
-      box-sizing: border-box;
-      color: rgba(255, 255, 255, .66);
-      font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont,
-        "Segoe UI", Roboto, sans-serif;
-      pointer-events: auto;
-      text-align: left;
-    }
-    .ym-sl-fs-hits-credits:empty { display: none; }
-    /* AMLL draws its own footer inside the lyric engine. Hits keeps attribution
-       in the header for both renderers, so hide that under-lyrics copy in this
-       mode only; every other layout still shows it. */
-    body.amll-active .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics .ym-sl-credits,
-    body.amll-active .ym-sl-fs-overlay.ym-sl-fs-mode-hits #ym-sl-amll-host .ym-sl-credits {
-      display: none !important;
-    }
-    /* The original footer stays in the scroll content for every other layout.
-       In Hits + Spicy its header copy is the visible one, so the below-lyrics
-       copy is suppressed rather than shown twice. */
-    body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-mode-hits.ym-sl-fs-hits-has-credits #ym-sl-panel.SpicyRenderer .ym-sl-credits {
-      display: none !important;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-credits {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: stretch;
-      gap: 8px;
-      width: 100%;
-      max-width: 100%;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      border-radius: 0;
-      background: none;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      overflow: visible;
-      pointer-events: none;
-      user-select: none;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-credit-box {
-      display: flex;
-      flex-direction: column;
-      flex: 0 1 auto;
-      gap: 3px;
-      min-width: 0;
-      max-width: 100%;
-      padding: 7px 10px;
-      box-sizing: border-box;
-      border: 1px solid rgba(255, 255, 255, .1);
-      border-radius: 10px;
-      background: rgba(255, 255, 255, .04);
-    }
-    .ym-sl-fs-hits-credits .ym-sl-credit-writers {
-      flex: 0 1 auto;
-    }
-    /* Uploaded by / Made by ride in the chip row, immediately after the provider
-       chip. The wrapper and the footer's people box both collapse so the two
-       person pills become siblings of the chips. */
-    .ym-sl-fs-hits-people,
-    .ym-sl-fs-hits-people .ym-sl-credit-people {
-      display: contents;
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader {
-      max-width: 100%;
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader-label {
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: .005em;
-      line-height: 1.25;
-      color: rgba(255, 255, 255, .5);
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader-link {
-      pointer-events: auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      min-width: 0;
-      overflow: hidden;
-      color: #fff;
-      font-weight: 600;
-      text-decoration: none;
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader-link.no-link { pointer-events: none; }
-    .ym-sl-fs-hits-people .ym-sl-uploader-avatar {
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      object-fit: cover;
-      flex: none;
-      background: rgba(255, 255, 255, .12);
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader-name {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      overflow-wrap: anywhere;
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader-arrow {
-      display: block;
-      width: 9px;
-      height: 9px;
-      flex: none;
-      margin-left: 1px;
-      color: #ff5a63;
-      opacity: .9;
-      transition: transform .18s ease;
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader-link:hover .ym-sl-uploader-arrow {
-      transform: translate(1px, -1px);
-    }
-    .ym-sl-fs-hits-credits :is(.ym-sl-credits-label, .ym-sl-provider-label, .ym-sl-uploader-label) {
-      margin: 0;
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: .005em;
-      line-height: 1.25;
-      color: rgba(255, 255, 255, .5);
-    }
-    .ym-sl-fs-hits-credits .ym-sl-credits-names {
-      font-size: 12px;
-      font-weight: 500;
-      line-height: 1.35;
-      letter-spacing: -.005em;
-      color: rgba(255, 255, 255, .9);
-      overflow-wrap: anywhere;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-credit-writers .ym-sl-credits-names {
-      font-size: 14px;
-      line-height: 1.3;
-      letter-spacing: -.01em;
-    }
-    .ym-sl-fs-hits-credits :is(.ym-sl-uploader, .ym-sl-provider) {
-      display: flex;
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 5px;
-      margin: 0;
-      min-width: 0;
-      font-size: 12px;
-      color: rgba(255, 255, 255, .66);
-    }
-    .ym-sl-fs-hits-credits .ym-sl-provider-name { color: #fff; font-weight: 500; }
-    .ym-sl-fs-hits-credits .ym-sl-provider-icon {
-      width: 14px;
-      height: 14px;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-link {
-      pointer-events: auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      max-width: 100%;
-      min-width: 0;
-      padding: 1px 7px 1px 3px;
-      border: 1px solid rgba(255, 255, 255, .09);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, .07);
-      color: #fff;
-      text-decoration: none;
-      transition: background-color .18s ease, border-color .18s ease;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-link:hover {
-      background: rgba(255, 255, 255, .13);
-      border-color: rgba(255, 255, 255, .16);
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-link.no-link {
-      pointer-events: none;
-      background: rgba(255, 255, 255, .05);
-      border-color: transparent;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-avatar {
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      object-fit: cover;
-      flex: none;
-      background: rgba(255, 255, 255, .12);
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-name {
-      font-weight: 500;
-      line-height: 1.2;
-      overflow-wrap: anywhere;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-arrow {
-      display: block;
-      width: 9px;
-      height: 9px;
-      flex: none;
-      margin-left: 1px;
-      color: #ff5a63;
-      opacity: .9;
-      transition: transform .18s ease;
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-link:hover .ym-sl-uploader-arrow {
-      transform: translate(1px, -1px);
-    }
-    /* Profiles in the chip row and the credit block answer the pointer with a
-       brighter border and a small spring scale. Transform-only, so the row's
-       layout never moves. */
-    .ym-sl-fs-hits-people .ym-sl-uploader.ym-sl-fs-hits-chip {
-      transform-origin: left center;
-      transition: background-color .18s ease, border-color .18s ease,
-        transform .2s cubic-bezier(.34, 1.56, .64, 1);
-    }
-    .ym-sl-fs-hits-people .ym-sl-uploader.ym-sl-fs-hits-chip:hover {
-      border-color: rgba(255, 255, 255, .38);
-      background: rgba(255, 255, 255, .13);
-      transform: scale(1.04);
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-link {
-      transform-origin: left center;
-      transition: background-color .18s ease, border-color .18s ease,
-        transform .2s cubic-bezier(.34, 1.56, .64, 1);
-    }
-    .ym-sl-fs-hits-credits .ym-sl-uploader-link:hover {
-      border-color: rgba(255, 255, 255, .38);
-      background: rgba(255, 255, 255, .13);
-      transform: scale(1.04);
-    }
-    .ym-sl-fs-hits-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      min-height: 30px;
-      padding: 0 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, .12);
-      background: rgba(255, 255, 255, .045);
-      color: rgba(255, 255, 255, .86);
-      font-size: 12px;
-      font-weight: 500;
-      line-height: 1;
-      letter-spacing: .005em;
-      white-space: nowrap;
-    }
-    .ym-sl-fs-hits-chip-icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex: none;
-    }
-    .ym-sl-fs-hits-chip-icon .ym-sl-provider-icon {
-      width: 16px;
-      height: 16px;
-    }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-cta {
-      right: calc(var(--ym-sl-hits-corner-right) + var(--ym-sl-hits-pill-width) + 10px);
-      bottom: var(--ym-sl-hits-corner-bottom);
-    }
-    .ym-sl-fs-hits-pill {
-      position: absolute;
       right: var(--ym-sl-hits-corner-right);
-      bottom: var(--ym-sl-hits-corner-bottom);
-      z-index: 24;
-      display: none;
-      align-items: center;
-      width: var(--ym-sl-hits-pill-width);
-      height: var(--ym-sl-hits-pill-height);
-      box-sizing: border-box;
-      padding: 2px;
-      border: 1px solid rgba(255, 255, 255, .16);
-      border-radius: 999px;
-      background: #151215;
-      color: #fff;
+      bottom: calc(var(--ym-sl-hits-corner-bottom) + 64px);
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) .ym-sl-fs-hits-pill {
-      display: flex;
-    }
-    /* The pill is part of the Hits composition, not a pop-in after the move.
-       Keep it laid out through the handoff and fade it with the same staging
-       as the header copy, so entering Hits reveals it and returning fades it
-       out instead of display:none cutting it. */
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-pill,
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-pill {
-      display: flex;
-      pointer-events: none;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-pill {
-      opacity: 0;
-      visibility: hidden;
-      transition: opacity .4s ease .18s, visibility 0s .58s;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-pill {
-      opacity: 1;
-      visibility: visible;
-      transition: opacity .4s ease .18s, visibility 0s;
-    }
-    /* A transition, not a keyframe with fill:both. Adding this class changes
-       the opacity from 1 (Hits) to 0 in a style that also declares the
-       transition, so it starts from the opacity the pill actually had. A
-       keyframe starts from its own from{} and could snap a mid-fade reversal
-       back to fully opaque. Match the 380ms header fade so the pill leaves
-       with the rest of the Hits chrome. No backticks in this comment: the
-       sheet is a template literal. */
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-pill {
-      opacity: 0;
-      transition: opacity .4s cubic-bezier(.4, 0, .2, 1);
-    }
-    .ym-sl-fs-hits-pill button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 100%;
-      padding: 0;
-      border: 0;
-      border-radius: 999px;
-      background: none;
-      color: inherit;
-      font: inherit;
-      cursor: pointer;
-      transition: background-color .14s ease;
-    }
-    .ym-sl-fs-hits-pill button:hover { background: rgba(255, 255, 255, .08); }
-    .ym-sl-fs-hits-pill button:active { background: rgba(255, 255, 255, .14); }
-    .ym-sl-fs-hits-pill .ym-sl-fs-hits-pill-play { flex: 0 0 42px; }
-    .ym-sl-fs-hits-pill-play svg { display: block; width: 17px; height: 17px; }
-    .ym-sl-fs-hits-pill .ym-sl-fs-hits-pill-expand {
-      flex: 1;
-      gap: 6px;
-      padding-right: 4px;
-    }
-    .ym-sl-fs-hits-pill-time {
-      min-width: 4.6ch;
-      color: rgba(255, 255, 255, .75);
-      font-family: "SpicyLyrics", "Segoe UI", sans-serif;
-      font-size: 12px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    .ym-sl-fs-hits-pill-expand svg {
-      width: 15px;
-      height: 15px;
-      transition: transform .22s cubic-bezier(.23, 1, .32, 1);
-    }
-    .ym-sl-fs-hits-pill-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
-
-    /* The shared fullscreen layer becomes a compact player in Hits. The
-       layout stays put while the panel moves and fades around the pill. */
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls {
-      inset: auto var(--ym-sl-hits-corner-right)
-        calc(var(--ym-sl-hits-corner-bottom) + var(--ym-sl-hits-pill-height) + 10px) auto;
+    /* The shared controls layer sits along the bottom: transport over the seek
+       bar in the middle, volume on the right. Only the controls themselves take
+       the pointer, so the lines between them stay clickable. */
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls {
+      inset: auto 3.5vw clamp(18px, 3vh, 34px);
       z-index: 23;
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 6px;
-      width: min(420px, calc(100% - var(--ym-sl-hits-corner-right) * 2));
+      display: grid;
+      grid-template-columns: minmax(104px, 1fr) minmax(0, 520px) minmax(104px, 1fr);
+      align-items: center;
+      gap: 2px 28px;
+      width: auto;
       height: auto;
-      box-sizing: border-box;
-      padding: 13px clamp(12px, 2.2vw, 19px) 12px;
-      border: 1px solid rgba(255, 255, 255, .16);
-      border-radius: 18px;
-      background: #191619;
-      box-shadow: 0 10px 32px rgba(0, 0, 0, .28);
-      opacity: 0;
-      visibility: hidden;
+      padding: 0;
       pointer-events: none;
-      translate: none;
-      transform-origin: calc(100% - 38px) calc(100% + 10px);
-      transform: translate(5px, 13px) scale(.91);
-      transition: none;
-    }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.has-opened-popout {
-      transition: transform .195s cubic-bezier(.36, 0, .55, 1),
-        opacity .165s cubic-bezier(.36, 0, .55, 1), visibility 0s .195s;
-    }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.is-popout-open {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
       transform: none;
-      transition: transform .245s cubic-bezier(.23, 1, .32, 1),
-        opacity .17s ease-out, visibility 0s;
+      transition: opacity .3s ease;
     }
-    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-play-chip,
-    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-scrubber,
-    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls[inert] .ym-sl-fs-volume-group {
-      pointer-events: none;
-    }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-scrubber {
-      order: 1;
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls > * { pointer-events: auto; }
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-scrubber {
+      grid-area: 2 / 2;
       position: static;
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -9914,21 +9359,20 @@
       opacity: 1;
       transform: none;
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-time {
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-time {
       color: rgba(255, 255, 255, .72);
       font-size: 12px;
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-play-chip {
-      order: 2;
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-play-chip {
+      grid-area: 1 / 2;
       position: static;
       width: auto;
-      /* The seek timestamps add height above transport. Balance it against the volume rail. */
-      margin: -6px 0 6px;
+      margin: 0;
       padding: 0;
       opacity: 1;
       transform: none;
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-transport {
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-transport {
       display: grid;
       grid-template-columns: minmax(0, 1fr) repeat(3, auto) minmax(0, 1fr);
       gap: clamp(0px, 1.5vw, 13px);
@@ -9937,17 +9381,17 @@
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-repeat { justify-self: end; }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-like--edge,
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-dislike--edge { display: none; }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-volume-group {
-      order: 3;
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-volume-group {
+      grid-area: 2 / 3;
       display: flex;
-      align-self: stretch;
-      width: auto;
+      justify-self: end;
+      width: min(100%, 170px);
       padding: 0;
       margin: 0;
       gap: 10px;
       transform: none;
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-volume-icon {
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-volume-icon {
       display: block;
       width: 17px;
       height: 17px;
@@ -9957,56 +9401,43 @@
       --ym-am-bar: 4px;
       --ym-am-bar-hover: 6px;
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-player-seek {
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-seek {
       width: 100%;
       height: 22px;
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls .ym-sl-fs-player-volume {
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-volume {
       flex: 1;
       height: 22px;
     }
     .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-player-volume:focus-visible::after {
       content: none;
     }
-    .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls :focus-visible,
-    .ym-sl-fs-hits-pill button:focus-visible {
+    .ym-sl-fs-mode-hits #ym-sl-fs-player-controls :focus-visible {
       outline: 2px solid rgba(255, 255, 255, .86);
       outline-offset: 2px;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.has-opened-popout,
-      .ym-sl-fs-mode-hits:not(.ym-sl-fs-side-to-hits) #ym-sl-fs-player-controls.is-popout-open,
-      .ym-sl-fs-hits-pill button, .ym-sl-fs-hits-pill-expand svg {
-        transition: none;
-      }
+    .ym-sl-fs-hits-top-utils {
+      position: absolute;
+      top: clamp(16px, 2.4vh, 28px);
+      right: var(--ym-sl-hits-corner-right);
+      z-index: 24;
+      display: none;
+      gap: 4px;
     }
+    .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils { display: flex; }
     .ym-sl-fs-hits-btn {
-      -webkit-appearance: none;
-      appearance: none;
-      position: relative;
-      flex: 0 0 auto;
-      display: inline-flex;
+      display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      min-height: 38px;
-      padding: 0 12px;
-      box-sizing: border-box;
-      overflow: visible;
+      width: 38px;
+      height: 38px;
+      padding: 0;
       border: 0;
       border-radius: 999px;
       background: transparent;
-      color: rgba(255, 255, 255, .84);
-      font: inherit;
-      font-size: 12.5px;
-      font-weight: 500;
-      line-height: 1;
+      color: rgba(255, 255, 255, .76);
       cursor: pointer;
-      pointer-events: auto;
-      white-space: nowrap;
-      text-shadow: none;
-      transition: background-color .16s ease, color .16s ease,
-        transform .16s ease;
+      transition: background-color .16s ease, color .16s ease, transform .16s ease;
     }
     .ym-sl-fs-hits-btn:hover {
       background: rgba(255, 255, 255, .1);
@@ -10017,247 +9448,98 @@
       outline: 2px solid rgba(255, 255, 255, .55);
       outline-offset: 2px;
     }
-    .ym-sl-fs-hits-btn.is-icon { width: 38px; padding: 0; }
-    .ym-sl-fs-hits-btn.is-on { color: #ffd98a; }
-    /* The custom thumb is one closed outline; the pressed state fills it. */
-    .ym-sl-fs-hits-btn.is-on .ym-sl-fs-hits-icon path { fill: currentColor; }
-    .ym-sl-fs-hits-btn.is-done { color: #9ff0b5; }
-    /* Icon-only controls get a floating confirmation; labeled copy buttons
-       swap their label instead. */
-    .ym-sl-fs-hits-btn[data-flash]::after {
-      content: attr(data-flash);
-      position: absolute;
-      right: 0;
-      bottom: calc(100% + 7px);
-      z-index: 2;
-      padding: 4px 8px;
-      border-radius: 7px;
-      background: rgba(18, 18, 20, .94);
-      color: #fff;
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 1;
-      white-space: nowrap;
+    .ym-sl-fs-hits-btn svg { display: block; width: 17px; height: 17px; }
+    /* Only the words stay once the pointer rests or leaves the window. Keyboard
+       focus keeps the controls up. */
+    .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils {
+      transition: opacity .3s ease;
+    }
+    .ym-sl-fs-mode-hits.ym-sl-fs-idle:not(:has(:is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) :focus-visible)) :is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) {
+      opacity: 0;
+    }
+    .ym-sl-fs-mode-hits.ym-sl-fs-idle:not(:has(:is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) :focus-visible)) :is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls > *) {
       pointer-events: none;
     }
-    .ym-sl-fs-hits-btn svg,
-    .ym-sl-fs-hits-btn .ym-sl-fs-hits-icon {
-      width: 16px;
-      height: 16px;
-      flex: 0 0 auto;
-      display: block;
-      fill: none;
-      stroke: currentColor;
-      transform-origin: center;
-      transition: transform .24s cubic-bezier(.34, 1.56, .64, 1);
+    @media (max-width: 600px) {
+      .ym-sl-fs-mode-hits #ym-sl-fs-player-controls { grid-template-columns: minmax(0, 1fr); }
+      .ym-sl-fs-mode-hits #ym-sl-fs-player-controls :is(.ym-sl-fs-play-chip, .ym-sl-fs-scrubber, .ym-sl-fs-volume-group) { grid-area: auto; }
+      .ym-sl-fs-mode-hits #ym-sl-fs-player-controls .ym-sl-fs-volume-group { width: 100%; }
+      .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-av { top: clamp(16px, 2.4vh, 28px); bottom: auto; }
     }
-    .ym-sl-fs-hits-btn svg * { vector-effect: non-scaling-stroke; }
-    /* Secondary actions sit in their own row under the metadata chips. They
-       reuse the provider-chip box so the old Copy link / Copy lyrics buttons
-       read the same as Uploaded by / Made by. */
-    .ym-sl-fs-hits-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-top: 12px;
+    /* ---- lyrics ---------------------------------------------------------- */
+    /* Lyric size for every renderer here. Height decides on a wide screen and
+       width on a tall one, so both a monitor on its side and an ultrawide get
+       big text. The Spicy and Aurora frames repeat it in their own sheets. */
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits {
+      --ym-sl-fs-hits-text: clamp(28px, min(6.4vh, 6.8vw), 150px);
     }
-    .ym-sl-fs-hits-actions .ym-sl-fs-hits-btn {
-      min-height: 30px;
-      padding: 0 12px;
-      gap: 7px;
-      border: 1px solid rgba(255, 255, 255, .12);
-      border-radius: 8px;
-      background: rgba(255, 255, 255, .045);
-      color: rgba(255, 255, 255, .86);
-      font-size: 12px;
-      font-weight: 500;
-      letter-spacing: .005em;
-      transition: background-color .16s ease, border-color .16s ease,
-        color .16s ease, transform .16s ease;
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits #ym-sl-panel.SpicyRenderer .LyricsContent {
+      /* 1.3 is the default Lyric size setting. */
+      --DefaultLyricsSize: calc(var(--ym-sl-fs-hits-text) * var(--ym-sl-lyrics-scale) / 1.3);
+      /* The usual 80px lift would end the list short of the bottom edge. */
+      --ym-sl-lyrics-offset: 0px !important;
     }
-    .ym-sl-fs-hits-actions .ym-sl-fs-hits-btn:hover {
-      border-color: rgba(255, 255, 255, .38);
-      background: rgba(255, 255, 255, .13);
-      color: #fff;
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits #ym-sl-panel .ym-sl-braccato {
+      /* The engine caches its .28 scroll ratio and counts it below this padding,
+         so the padding is what rests the line at 45%. */
+      padding-top: 17cqh;
     }
-    .ym-sl-fs-hits-actions .ym-sl-fs-hits-btn.is-done {
-      color: #9ff0b5;
-      border-color: rgba(159, 240, 181, .3);
-    }
-    .ym-sl-fs-hits-actions .ym-sl-fs-hits-btn svg,
-    .ym-sl-fs-hits-actions .ym-sl-fs-hits-btn .ym-sl-fs-hits-icon {
-      width: 15px;
-      height: 15px;
-    }
-    .ym-sl-fs-hits-actions .ym-sl-fs-hits-btn-label {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    /* ---- top-right layout control ----------------------------------------
-       The old Hits layout button lives at the viewport's top-right; the
-       secondary actions now sit in the header row under the chips. */
-    .ym-sl-fs-hits-top-utils {
-      position: fixed;
-      top: clamp(18px, 2.4vh, 28px);
-      right: clamp(18px, 2vw, 28px);
-      z-index: 40;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      opacity: .72;
-      transition: opacity .2s ease;
-      pointer-events: auto;
-    }
-    .ym-sl-fs-hits-top-utils:hover,
-    .ym-sl-fs-hits-top-utils:focus-within {
-      opacity: 1;
-    }
-    .ym-sl-fs-hits-top-utils > .ym-sl-fs-hits-portrait-control { display: none; }
-    /* Keep the cluster compact once the header column starts to reach it. */
-    @media (max-width: 1400px) {
-      .ym-sl-fs-hits-top-utils .ym-sl-fs-hits-layout .ym-sl-fs-hits-btn-label {
-        display: none;
-      }
-      .ym-sl-fs-hits-top-utils .ym-sl-fs-hits-layout {
-        width: 34px;
-        padding: 0;
-        justify-content: center;
-      }
-    }
-    /* Portrait Hits controls sit directly below the cover. */
-    @media (max-aspect-ratio: 1 / 1) {
-      .ym-sl-fs-mode-hits .ym-sl-fs-hits-art-column {
-        display: flex;
-        flex: 0 0 auto;
-        flex-direction: column;
-        align-items: flex-end;
-      }
-      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils {
-        position: static;
-        margin-top: 6px;
-      }
-      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils > .ym-sl-fs-hits-btn {
-        display: inline-flex;
-        width: 34px;
-        min-height: 38px;
-        padding: 0;
-      }
-      .ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils .ym-sl-fs-hits-btn-label,
-      .ym-sl-fs-mode-hits .ym-sl-fs-hits-actions > .ym-sl-fs-hits-options {
-        display: none;
-      }
-    }
-    /* ---- lyrics column --------------------------------------------------- */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics {
-      left: 50% !important;
-      top: calc(var(--ym-sl-fs-hits-head-h, 360px) + clamp(16px, 2.6vh, 28px)) !important;
-      /* The playback pill floats over the corner while the lyrics run to the bottom edge. */
+      left: 3.5vw !important;
+      top: 0 !important;
       bottom: 0 !important;
-      /* The base pane is height:100%; with top+bottom set, that height would
-         beat the insets and stop the column ending cleanly at the bottom. */
-      height: auto !important;
-      width: min(900px, calc(100% - 2 * clamp(24px, 4.5vw, 64px))) !important;
-      transform: translateX(-50%) !important;
+      width: 93vw !important;
+      height: 100% !important;
+      transform: none !important;
       padding: 0 !important;
       box-sizing: border-box;
       background: transparent;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
-      /* The column starts directly under the header and runs to the bottom
-         edge. Only the top fades into the backdrop: the old bottom fade began
-         ~30px above the edge and read as lyrics being cut off too early
-. Lines now stay lit all the way to the screen edge. */
-      -webkit-mask-image: linear-gradient(to bottom,
-        transparent 0,
-        rgba(0, 0, 0, .35) clamp(14px, 4vh, 34px),
-        #000 clamp(56px, 12vh, 104px));
-      mask-image: linear-gradient(to bottom,
-        transparent 0,
-        rgba(0, 0, 0, .35) clamp(14px, 4vh, 34px),
-        #000 clamp(56px, 12vh, 104px));
+      -webkit-mask-image: none;
+      mask-image: none;
       transition: opacity .35s ease;
     }
-    /* The general fullscreen scrollport carries its own mask that fades the
-       bottom 18% to transparent. Hits already runs to the screen edge, so that
-       inner fade made the last lines dissolve well above the bottom and read
-       as clipped. The pane's top-only mask above is the one
-       fade Hits keeps; suppress the inner one here. */
+    /* The lines fade out under the controls while those are up, and run to the
+       bottom edge once they hide. This sits on the lyrics and not on the pane,
+       which also holds the jump button. */
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics .LyricsContainer {
+      --ym-sl-fs-hits-clear: 1;
+      --ym-sl-fs-hits-mask: linear-gradient(to bottom,
+        transparent calc(var(--ym-sl-fs-hits-clear) * 58px),
+        rgba(0, 0, 0, .35) calc(clamp(14px, 4vh, 34px) + var(--ym-sl-fs-hits-clear) * 58px),
+        #000 calc(clamp(56px, 12vh, 104px) + var(--ym-sl-fs-hits-clear) * 58px),
+        #000 calc(100% - 290px),
+        rgba(0, 0, 0, calc(1 - var(--ym-sl-fs-hits-clear))) calc(100% - 150px));
+      -webkit-mask-image: var(--ym-sl-fs-hits-mask);
+      mask-image: var(--ym-sl-fs-hits-mask);
+      transition: --ym-sl-fs-hits-clear .3s ease;
+    }
+    .ym-sl-fs-overlay.ym-sl-fs-mode-hits.ym-sl-fs-idle:not(:has(:is(.ym-sl-fs-hits-top-utils, #ym-sl-fs-player-controls) :focus-visible)) .ym-sl-fs-lyrics .LyricsContainer {
+      --ym-sl-fs-hits-clear: 0;
+    }
+    /* The general fullscreen scrollport has its own bottom fade. */
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-lyrics .LyricsContent {
       -webkit-mask-image: none !important;
       mask-image: none !important;
     }
 
-    /* ---- Hits -> Video + Lyrics handoff (cover art) -----------------------
-       The header thumbnail becomes a fixed flying card and lands on the side
-       artwork's box; the header copy lifts and fades, and the lyrics column
-       keeps a real geometry transition instead of snapping right. JS adds this
-       class only for the handoff and removes it when the card lands. */
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits { display: block; }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-meta {
-      opacity: 0;
-      transform: translateY(-8px);
-      transition: opacity .38s ease, transform .38s cubic-bezier(.22, .61, .36, 1);
+    /* ---- switching to and from Lyrics Only --------------------------------
+       The two layouts share nothing on screen, so one fades out before the
+       other fades in. The geometry changes while everything is hidden. */
+    .ym-sl-fs-overlay:is(.ym-sl-fs-layout-out, .ym-sl-fs-layout-in) > :is(.ym-sl-fs-media, .ym-sl-fs-lyrics) {
+      transition: opacity .14s ease !important;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-artwrap {
-      /* The flying card is already the only cover. Leaving the header copy
-         fading on its own .3s clock put a second, ghosted sleeve in the
-         corner for the first third of the return trip. */
-      opacity: 0;
-      visibility: hidden;
+    .ym-sl-fs-overlay.ym-sl-fs-layout-out > :is(.ym-sl-fs-media, .ym-sl-fs-lyrics, .ym-sl-fs-lyrics-shade, .ym-sl-fs-player-controls, .ym-sl-fs-controls, .ym-sl-fs-title, .ym-sl-fs-nextup, .ym-sl-fs-av, .ym-sl-fs-hits-top-utils) {
+      opacity: 0 !important;
+      transition: opacity .14s ease !important;
     }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-top-utils {
-      opacity: 0;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-btn {
-      pointer-events: none;
-    }
-    /* The return trip used to show the side dock at full opacity the instant
-       Hits let go, while the header was still fading out. Bring the side
-       chrome in after the card is airborne, so the two compositions hand off
-       instead of sitting on top of each other. */
-    @keyframes ym-sl-fs-side-chrome-in {
+    @keyframes ym-sl-fs-layout-in {
       from { opacity: 0; }
-      to   { opacity: 1; }
     }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-controls,
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-player-controls {
-      display: flex !important;
-      animation: ym-sl-fs-side-chrome-in .32s ease .2s both;
-      pointer-events: none;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-lyrics {
-      /* Auto height lets the pane grow with the animated top inset; height:100%
-         would jump to its final box on the first frame. */
-      height: auto;
-      /* Same clock and curve as the flying card. The old short ease-out put the
-         words ~90% home while the cover was still halfway, which read as a
-         separate, fake move instead of one layout handoff. */
-      transition:
-        left .6s cubic-bezier(.4, 0, .2, 1),
-        width .6s cubic-bezier(.4, 0, .2, 1),
-        top .6s cubic-bezier(.4, 0, .2, 1),
-        transform .6s cubic-bezier(.4, 0, .2, 1),
-        padding .6s cubic-bezier(.4, 0, .2, 1),
-        opacity .35s ease;
-    }
-    /* A real fly box, not a transform-scaled bitmap: width/height, radius and
-       shadow all move together, so the header card's corners and drop shadow
-       are part of the flight instead of arriving after it lands. */
-    .ym-sl-fs-art-fly {
-      position: fixed;
-      z-index: 30;
-      overflow: hidden;
-      background: #000;
-      pointer-events: none;
-      will-change: left, top, width, height, border-radius, box-shadow;
-    }
-    .ym-sl-fs-art-fly-img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+    .ym-sl-fs-overlay.ym-sl-fs-layout-in > :is(.ym-sl-fs-media, .ym-sl-fs-lyrics, .ym-sl-fs-player-controls, .ym-sl-fs-controls, .ym-sl-fs-title, .ym-sl-fs-av, .ym-sl-fs-hits-top-utils) {
+      transition: none !important;
+      animation: ym-sl-fs-layout-in .3s ease;
     }
     /* Spicy renders the lyrics in an iframe. In fullscreen give that frame a
        stable, full-viewport-tall render surface and centre that surface in the
@@ -10268,88 +9550,6 @@
       height: 100vh !important;
       top: calc((100% - 100vh) / 2) !important;
       bottom: auto !important;
-    }
-    /* Hold the renderer at its destination width for the side <-> Hits handoff.
-       A width following the pane re-ran the renderer's whole text layout every
-       frame. These formulas match the pane's destination content box. */
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-spicy-live-frame {
-      width: min(900px, 100vw - (2 * clamp(24px, 4.5vw, 64px))) !important;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side:not(.ym-sl-fs-has-video) .ym-sl-spicy-live-frame {
-      width: calc(54vw - (2 * clamp(24px, 4vw, 72px))) !important;
-    }
-    @media (max-aspect-ratio: 1 / 1) {
-      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-spicy-live-frame {
-        width: 100% !important;
-      }
-    }
-    /* ---- Video + Lyrics -> Hits handoff (cover art) -----------------------
-       The reverse trip: the side card becomes the flying clone, shrinks into
-       the header thumbnail, and the lyrics return to the centred column. The
-       header copy fades in while the side chrome fades out. */
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits { display: block; }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-meta {
-      opacity: 0;
-      transform: translateY(-8px);
-      /* Let the side chrome leave and the card get airborne before the header
-         type arrives. Otherwise the destination title is already sitting at
-         full opacity while the old one is still ghosting out, which is what
-         made the handoff read as a cross-fade. */
-      transition:
-        opacity .3s ease .18s,
-        transform .42s cubic-bezier(.22, .61, .36, 1) .18s;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-meta {
-      opacity: 1;
-      transform: none;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-meta > * {
-      animation-delay: .2s;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-artwrap {
-      /* No opacity transition: the clone is the only cover until it lands,
-         then the real thumbnail appears in the same frame. */
-      visibility: hidden;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-top-utils {
-      opacity: 0;
-      transition: opacity .3s ease .18s;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-top-utils {
-      opacity: .72;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-btn {
-      pointer-events: none;
-    }
-    /* Hits normally hides the classic chrome. Keep it in the tree for the
-       reverse handoff so the side title/controls fade out instead of blinking
-       away under the incoming header. */
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-controls,
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-player-controls {
-      display: flex !important;
-      opacity: 1;
-      pointer-events: none;
-      /* Leave quickly: the card is already leaving with the cover, and a
-         half-faded copy of the old title under the new header is the ghost
-         that made the reverse handoff look synthetic. */
-      transition: opacity .18s ease;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-title {
-      display: block !important;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-controls,
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-player-controls {
-      opacity: 0;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics {
-      height: auto;
-      transition:
-        left .6s cubic-bezier(.4, 0, .2, 1),
-        width .6s cubic-bezier(.4, 0, .2, 1),
-        top .6s cubic-bezier(.4, 0, .2, 1),
-        transform .6s cubic-bezier(.4, 0, .2, 1),
-        padding .6s cubic-bezier(.4, 0, .2, 1),
-        opacity .35s ease;
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics {
       /* Top and bottom size the pane in both orientations. */
@@ -10391,105 +9591,17 @@
         transition: opacity .22s ease;
       }
     }
-    /* The readability shade belongs to the words. Hits does not need it once
-       the column is centred, but cutting it with display:none mid-move reads
-       as the black gradient blinking out. Hold the layer and fade it over the
-       handoff instead; the reverse fades it back in with the side column. */
-    .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics-shade {
-      transition: opacity .5s cubic-bezier(.4, 0, .2, 1),
-        left .6s cubic-bezier(.4, 0, .2, 1);
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-lyrics-shade {
-      transition: opacity .45s cubic-bezier(.4, 0, .2, 1) .08s,
-        left .6s cubic-bezier(.4, 0, .2, 1);
-    }
-    /* The handoffs re-wrap the real column while its width animates. Isolate
-       the lyric layout and stop the karaoke line transforms for that 600ms so
-       the reflow is the only work, then let the normal engine take over. */
-    body:not(.amll-active) .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side, .ym-sl-fs-video-layout-motion) .ym-sl-fs-lyrics :is(.LyricsContainer, .LyricsContent) {
+    /* The video layout switch re-wraps the real column while its width
+       animates. Isolate the lyric layout and stop the karaoke line transforms
+       until it lands, so the reflow is the only work. */
+    body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics :is(.LyricsContainer, .LyricsContent) {
       contain: layout paint;
     }
-    body:not(.amll-active) .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side, .ym-sl-fs-video-layout-motion) .ym-sl-fs-lyrics .line,
-    body:not(.amll-active) .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side, .ym-sl-fs-video-layout-motion) .ym-sl-fs-lyrics .line * {
+    body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics .line,
+    body:not(.amll-active) .ym-sl-fs-overlay.ym-sl-fs-video-layout-motion .ym-sl-fs-lyrics .line * {
       transition: none !important;
       animation: none !important;
     }
-    /* Hits entrance. The header is display:none until the mode class lands, so
-       a normal transition has no first painted frame to start from and the
-       title/buttons just appear. A keyframe animation starts from the explicit
-       0 state once the header is shown, which gives the reverse handoff a real
-       fade-in instead of a pop. */
-    @keyframes ym-sl-fs-hits-fade-in {
-      from { opacity: 0; transform: translateY(-8px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-meta > * {
-      animation: ym-sl-fs-hits-fade-in .42s cubic-bezier(.22, .61, .36, 1) both;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-meta,
-      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-lyrics,
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-meta,
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics,
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-controls,
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-player-controls,
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-lyrics-shade,
-      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-lyrics-shade,
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits .ym-sl-fs-hits-pill,
-      .ym-sl-fs-overlay.ym-sl-fs-hits-to-side .ym-sl-fs-hits-pill,
-      /* The reveal rule carries an extra mode class, so it outranks the two
-         handoff selectors above: repeat it here or the fade-in keeps running
-         for reduced-motion users. */
-      .ym-sl-fs-overlay.ym-sl-fs-side-to-hits.ym-sl-fs-mode-hits .ym-sl-fs-hits-pill {
-        transition: none;
-      }
-      .ym-sl-fs-overlay.ym-sl-fs-mode-hits .ym-sl-fs-hits-meta > * {
-        animation: none;
-      }
-      .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::before,
-      .ym-sl-fs-overlay:is(.ym-sl-fs-side-to-hits, .ym-sl-fs-hits-to-side) .ym-sl-fs-bg-tint::after {
-        transition: none;
-      }
-    }
-
-    @media (max-width: 860px) {
-      .ym-sl-fs-hits-inner { padding-top: 20px; }
-      .ym-sl-fs-hits-head { align-items: center; gap: 16px; }
-      .ym-sl-fs-hits-artwrap { width: 84px; border-radius: 12px; }
-      .ym-sl-fs-hits-title { font-size: clamp(24px, 5.8vw, 34px); }
-      .ym-sl-fs-hits-byline-row { margin-top: 6px; gap: 8px; }
-      .ym-sl-fs-hits-chips { margin-top: 10px; gap: 6px; }
-      .ym-sl-fs-hits-credits { margin-top: 10px; }
-      .ym-sl-fs-hits-chip { min-height: 26px; padding: 0 9px; font-size: 11px; }
-      .ym-sl-fs-hits-actions { margin-top: 12px; gap: 6px; }
-      .ym-sl-fs-hits-btn { min-height: 34px; padding: 0 11px; font-size: 12px; }
-      .ym-sl-fs-hits-btn.is-icon { width: 34px; padding: 0; }
-    }
-    @media (max-height: 760px) {
-      .ym-sl-fs-hits-inner { padding-top: 20px; }
-      .ym-sl-fs-hits-artwrap { width: clamp(76px, 9vw, 104px); }
-      .ym-sl-fs-hits-title { font-size: clamp(26px, 3vw, 38px); }
-      .ym-sl-fs-hits-credits { margin-top: 8px; }
-      .ym-sl-fs-hits-actions { margin-top: 10px; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-hits-btn,
-      .ym-sl-fs-hits-artwrap { transition: none; }
-      .ym-sl-fs-hits-actions .ym-sl-fs-hits-btn { transition: none; }
-      .ym-sl-fs-hits-btn:active { transform: none; }
-      .ym-sl-fs-hits-btn svg,
-      .ym-sl-fs-hits-btn .ym-sl-fs-hits-icon { transition: none; }
-      .ym-sl-fs-hits-btn:hover,
-      .ym-sl-fs-hits-btn:hover svg,
-      .ym-sl-fs-hits-btn:hover .ym-sl-fs-hits-icon,
-      .ym-sl-fs-hits-btn:active svg,
-      .ym-sl-fs-hits-btn:active .ym-sl-fs-hits-icon { transform: none; }
-      .ym-sl-fs-hits-people .ym-sl-uploader.ym-sl-fs-hits-chip,
-      .ym-sl-fs-hits-credits .ym-sl-uploader-link { transition: none; }
-      .ym-sl-fs-hits-people .ym-sl-uploader.ym-sl-fs-hits-chip:hover,
-      .ym-sl-fs-hits-credits .ym-sl-uploader-link:hover { transform: none; }
-    }
-
     /* ===== Options, rebuilt as a scrolling card ==========================
        The add-ons panel's split, reused here: one rail, one scrolling pane,
        and a single red marker that slides between rows. The shell is fixed
@@ -11847,7 +10959,7 @@
         --ym-sl-fs-veil-opacity .6s cubic-bezier(.4, 0, .2, 1);
     }
     /* A layout flip arms its own media transition for the 0.6s move. Stage
-       can start in that same window (Hits -> stage); keep that left transition
+       can start in that same window (Lyrics Only -> stage); keep that left transition
        and add the stage vars, or the veil and feather land on frame one. */
     .ym-sl-fs-overlay.ym-sl-fs-stage-anim.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       transition:
@@ -11924,7 +11036,7 @@
       width: 38px;
     }
     @media (max-aspect-ratio: 1 / 1) {
-      .ym-sl-fs-overlay :is(.ym-sl-fs-media, .ym-sl-fs-hits-artwrap) > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle:disabled {
+      .ym-sl-fs-overlay .ym-sl-fs-media > .ym-sl-fs-art-ui .ym-sl-fs-stage-toggle:disabled {
         display: none;
       }
       .ym-sl-fs-has-video .ym-sl-fs-art-layout-buttons:has(.ym-sl-fs-stage-toggle:disabled) { display: none; }
@@ -12023,7 +11135,7 @@
     }
     /* No-lyrics audio composition: the artwork hover layer only revealed a
        swap whose slow side move read as a fly-out, and the layout cycle's next
-       stop (Hits) is coerced away, so both are dead ends. The like stays in
+       stop (Lyrics Only) is coerced away, so both are dead ends. The like stays in
        the title row. Repeated at the end of the sheet because the media's own
        display rules come later than the state block above; when those rules
        move, this has to stay after them. A video keeps both (stage toggle,

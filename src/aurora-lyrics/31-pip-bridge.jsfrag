@@ -35,6 +35,7 @@
     },
     settings: () => Object.assign(spicyLiveIframeSettings(), {
       portraitFullscreen: false,
+      lyricsOnly: false,
       textScale: currentSettings.size / DEFAULT_SETTINGS.size,
       fitWordEffects: currentSettings.amllFitWaves === true,
       letterWave: currentSettings.braccatoLetterWave !== false,

@@ -158,21 +158,14 @@
   }
 
   function setFullscreenPlayIcons(action) {
-    const inHits = fsLayoutMode === "hits" && fsHits;
-    const pillPlay = inHits && fsHits.pillPlay;
-    if (pillPlay && pillPlay.dataset.playState !== action) fsSetPlayMorph(pillPlay, action);
-    if (fsPlayerPlayButton.dataset.playState !== action) {
-      fsSetPlayMorph(fsPlayerPlayButton, action, !!inHits && fsPlayerControls.inert);
-    }
+    if (fsPlayerPlayButton.dataset.playState !== action) fsSetPlayMorph(fsPlayerPlayButton, action);
   }
 
   function refreshFullscreenPlayerState() {
     if (!fsPlayerPlayButton) return;
-    if (!fsPlayerControls.inert) syncFullscreenModeButtons();
+    syncFullscreenModeButtons();
     refreshFsRatingState();
-    const hits = fsLayoutMode === "hits";
-    if (hits) syncFsHitsLive();
-    syncFullscreenSeekControl(hits && fsPlayerControls.inert);
+    syncFullscreenSeekControl();
     syncFullscreenVolumeControl();
     const paused = window.YTMod && window.YTMod.player && window.YTMod.player.isPaused
       ? window.YTMod.player.isPaused()
@@ -934,339 +927,28 @@
     }, FS_HUD_HOLD_MS);
   }
 
-  /* ---- Hits fullscreen layout -----------------------------
-     The default fullscreen composition. Album art, track title, byline and the
-     real sync / provider chips sit in a centred header; the control dock under
-     it carries seek, transport, volume and the utilities. The lyrics start
-     beneath both. Music videos move that dock to the bottom-left of the
-     details column instead. The header's measured height is published as
-     --ym-sl-fs-hits-head-h, so a wrapped title or a narrower window still puts
-     the lyrics in the right place without any hard-coded pixel offset.
-
-     Built ONCE per entry. Text and live state refresh through refreshFsHits()
-     (track change plus the 500ms tick); the DOM is never rebuilt on a tick. */
-  const FS_HITS_ICON_COPY = [
-    { tag: "rect", attrs: { x: "9", y: "9", width: "11", height: "11", rx: "2", fill: "none", stroke: "currentColor", "stroke-width": "2" } },
-    { tag: "path", attrs: { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-  ];
-  const FS_HITS_ICON_LINK = [
-    { tag: "path", attrs: { d: "M10.6 13.4a4.5 4.5 0 0 0 6.4 0l2.2-2.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-    { tag: "path", attrs: { d: "M13.4 10.6a4.5 4.5 0 0 0-6.4 0l-2.2 2.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" } },
-  ];
-  function fsHitsIcon(parts, viewBox) {
-    const svg = fsSvgIcon(parts, viewBox);
-    svg.setAttribute("class", "ym-sl-fs-hits-icon");
-    return svg;
-  }
-
-  function fsHitsButton(cls, label, icon, iconOnly) {
-    const btn = h("button", {
-      type: "button",
-      class: "ym-sl-fs-hits-btn" + (cls ? " " + cls : "") + (iconOnly ? " is-icon" : ""),
-      title: label,
-      "aria-label": label,
-    });
-    btn.appendChild(icon);
-    if (!iconOnly) {
-      btn.appendChild(h("span", { class: "ym-sl-fs-hits-btn-label", text: label }));
-    }
+  /* ---- Lyrics Only fullscreen layout ----------------------
+     Nothing but the words, across the whole screen. Three small buttons sit in
+     the top-right corner and the shared controls layer runs along the bottom.
+     Both hide with the pointer. Built once per entry. */
+  function fsHitsButton(label, icon) {
+    const btn = h("button", { type: "button", class: "ym-sl-fs-hits-btn", title: label, "aria-label": label });
+    btn.appendChild(fsSvgIcon(icon));
     return btn;
-  }
-
-  function flashFsHits(button, label) {
-    if (!button || !label) return;
-    const labelEl = button.querySelector(".ym-sl-fs-hits-btn-label");
-    const previous = labelEl ? labelEl.textContent : button.title;
-    // Per-button timer: the link and lyrics copy buttons sit next to each other,
-    // and one shared timer left the first button stuck green (or titled Copied)
-    // when the second was clicked within the same 1.2s.
-    if (button._fsHitsFlashTimer) window.clearTimeout(button._fsHitsFlashTimer);
-    if (labelEl) labelEl.textContent = label;
-    else button.title = label;
-    button.dataset.flash = label;
-    button.classList.add("is-done");
-    button._fsHitsFlashTimer = window.setTimeout(() => {
-      button._fsHitsFlashTimer = 0;
-      button.classList.remove("is-done");
-      delete button.dataset.flash;
-      if (labelEl) labelEl.textContent = previous;
-      else button.title = previous;
-    }, 1200);
-  }
-
-  function fsHitsLegacyCopy(text, done) {
-    try {
-      const box = document.createElement("textarea");
-      box.value = text;
-      box.setAttribute("readonly", "");
-      box.style.cssText = "position:fixed;top:-1000px;left:-1000px;opacity:0";
-      document.body.appendChild(box);
-      box.select();
-      const ok = document.execCommand("copy");
-      box.remove();
-      if (ok) done();
-    } catch (_) {}
-  }
-
-  function fsHitsWriteClipboard(text, done) {
-    if (!text) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, () => fsHitsLegacyCopy(text, done));
-      return;
-    }
-    fsHitsLegacyCopy(text, done);
-  }
-
-  function fsHitsLineText(line) {
-    if (!line) return "";
-    if (line.Syllables && line.Syllables.Lead && typeof syllablesToText === "function") {
-      return syllablesToText(line.Syllables.Lead).trim();
-    }
-    return String(line.Text || "").trim();
-  }
-
-  function fsHitsPlainText() {
-    const out = [];
-    for (const line of modelLines) {
-      if (!line || line.DotLine) continue;
-      const text = fsHitsLineText(line);
-      if (text) out.push(text);
-    }
-    return out.join("\n");
-  }
-
-  function syncFsHitsChips(force) {
-    if (!fsHits) return;
-    // Hits is the cover-art layout. It shows the source, not whether the track
-    // is word- or line-synced; that technical label belongs in the old info
-    // rail, not over the artwork.
-    const providerLabel = currentProvider || "Aurora";
-    if (!force && providerLabel === fsHitsMetaKey) return;
-    fsHitsMetaKey = providerLabel;
-    if (fsHits.providerText.textContent !== providerLabel) fsHits.providerText.textContent = providerLabel;
-    // The provider mark sits to the LEFT of the chip label. Rebuilding just the
-    // icon slot keeps the text node stable while the source changes.
-    const icon = buildProviderIcon(providerLabel);
-    fsHits.providerIcon.replaceChildren();
-    if (icon) fsHits.providerIcon.appendChild(icon);
-  }
-
-  function fsHitsPersonKey(person) {
-    return person
-      ? [person.id || "", person.username || "", person.avatar || "", person.url || "", person.creditLabel || ""].join("~")
-      : "";
-  }
-
-  // The attribution block belongs in the header in Hits, alongside the title
-  // and byline. Build a compact second copy for that header; the footer under
-  // the lyrics stays in the tree for every other layout.
-  function syncFsHitsCredits() {
-    if (!fsHits || !fsOverlay) return;
-    // Lyrics can land after the header was built, so keep the provider chip and
-    // the fullscreen writer line live from the same credit state.
-    syncFsHitsChips(false);
-    syncFsTitleWriters();
-    const names = fullscreenSongwriters();
-    const hasCredits = !!(names.length || currentProvider || currentUploader || currentMaker);
-    const clear = () => {
-      fsHits.creditsKey = "";
-      fsHits.writers.textContent = "";
-      fsHits.writers.classList.remove("has-writers", "is-writers-in");
-      fsHits.bylineRow.classList.remove("has-writers");
-      fsHits.people.replaceChildren();
-      fsOverlay.classList.remove("ym-sl-fs-hits-has-credits");
-    };
-    if (!hasCredits) { clear(); return; }
-    const key = [
-      names.join("\u0001"),
-      currentProvider || "",
-      fsHitsPersonKey(currentUploader),
-      fsHitsPersonKey(currentMaker),
-      staticLyricsActive ? "static" : "synced",
-    ].join("\u0002");
-    if (key === fsHits.creditsKey) return;
-    try {
-      const footer = buildCreditsFooter(names, false);
-      // People credits are chips in the header row, next to the provider chip.
-      const people = footer.querySelector(".ym-sl-credit-people");
-      if (people) {
-        people.querySelectorAll(".ym-sl-uploader").forEach((row) => {
-          row.classList.add("ym-sl-fs-hits-chip");
-        });
-        fsHits.people.replaceChildren(people);
-      } else {
-        fsHits.people.replaceChildren();
-      }
-      // Writers are inline after the byline: names only, no label and no box.
-      const writerNames = footer.querySelector(".ym-sl-credit-writers .ym-sl-credits-names");
-      const writerText = writerNames ? writerNames.textContent.trim() : "";
-      const writerChanged = fsHits.writers.textContent !== writerText;
-      fsHits.writers.textContent = writerText;
-      fsHits.writers.classList.toggle("has-writers", !!writerText);
-      fsHits.bylineRow.classList.toggle("has-writers", !!writerText);
-      if (writerChanged) {
-        fsHits.writers.classList.remove("is-writers-in");
-        if (writerText) {
-          fsFullscreenWritersSourceRef = names;
-          void fsHits.writers.offsetWidth;
-          fsHits.writers.classList.add("is-writers-in");
-        }
-      }
-      fsHits.creditsKey = key;
-      fsOverlay.classList.add("ym-sl-fs-hits-has-credits");
-    } catch (_) {
-      clear();
-    }
-  }
-
-
-  function syncFsHitsGeometry() {
-    if (!fsOverlay || !fsHits) return;
-    const height = Math.ceil(fsHits.root.getBoundingClientRect().height);
-    if (!height) return;
-    fsOverlay.style.setProperty("--ym-sl-fs-hits-head-h", height + "px");
-  }
-
-  function setFsHitsPopoutOpen(open, restoreFocus = false) {
-    if (!fsHits || !fsPlayerControls) return;
-    const inHits = fsLayoutMode === "hits";
-    const expanded = inHits && open;
-    const { expand } = fsHits;
-    if (restoreFocus) expand.focus({ preventScroll: true });
-    expand.setAttribute("aria-expanded", String(expanded));
-    expand.setAttribute("aria-label", expanded ? "Hide playback controls" : "Show playback controls");
-    fsPlayerControls.inert = inHits && !expanded;
-    if (expanded || !inHits) fsPlayerControls.classList.toggle("has-opened-popout", expanded);
-    fsPlayerControls.classList.toggle("is-popout-open", expanded);
-    if (expanded) refreshFullscreenPlayerState();
-  }
-
-  function syncFsHitsLive() {
-    if (!fsHits || fsLayoutMode !== "hits") return;
-    syncFsHitsChips(false);
-    // The classic top-right chrome (and its layout button) is hidden in Hits,
-    // so the floating top-right layout button carries the next mode.
-    if (fsHits.layoutLabel) {
-      const nextMode = nextFsLayoutMode(fsLayoutMode);
-      const currentName = fsLayoutName(fsLayoutMode);
-      const nextName = fsLayoutName(nextMode);
-      const text = "Layout: " + nextName;
-      if (fsHits.layoutLabel.textContent !== text) fsHits.layoutLabel.textContent = text;
-      const hint = "Current: " + currentName + " — switch to " + nextName;
-      if (fsHits.layout.title !== hint) fsHits.layout.title = hint;
-      fsHits.layout.setAttribute("aria-label", hint);
-    }
-  }
-
-  function refreshFsHits() {
-    if (!fsHits || !fsOverlay) return;
-    const track = getCurrentTrack();
-    const title = (track && track.title) || "";
-    const artist = (track && track.artist) || "";
-    const art = (track && track.artworkUrl) || "";
-    const key = [getCurrentFsVideoId(), title, artist, art].join("|");
-    if (key !== fsHitsTrackKey) {
-      fsHitsTrackKey = key;
-      fsHits.title.textContent = title || "Unknown song";
-      fsHits.byline.textContent = [artist, title].filter(Boolean).join(" • ");
-      if (art) {
-        fsHits.art.src = hiResArt(art);
-        fsHits.artWrap.classList.remove("is-empty");
-      } else {
-        fsHits.art.removeAttribute("src");
-        fsHits.artWrap.classList.add("is-empty");
-      }
-      syncFsHitsChips(true);
-    }
-    syncFsHitsLive();
-    syncFsHitsCredits();
-    syncFsHitsGeometry();
   }
 
   function buildFsHits() {
     if (!fsOverlay || fsHits) return;
-    const art = h("img", { class: "ym-sl-fs-hits-art", alt: "" });
-    const artWrap = h("div", { class: "ym-sl-fs-hits-artwrap" }, art);
-    const title = h("div", { class: "ym-sl-fs-hits-title", text: "Unknown song" });
-    const byline = h("div", { class: "ym-sl-fs-hits-byline" });
-    const writers = h("div", { class: "ym-sl-fs-hits-writers" });
-    const bylineDivider = h("span", { class: "ym-sl-fs-hits-byline-divider", "aria-hidden": "true" });
-    const bylineRow = h("div", { class: "ym-sl-fs-hits-byline-row" }, byline, bylineDivider, writers);
-    const chipProviderIcon = h("span", { class: "ym-sl-fs-hits-chip-icon" });
-    const chipProviderText = h("span", { class: "ym-sl-fs-hits-chip-text", text: "Aurora" });
-    const chipProvider = h("span", { class: "ym-sl-fs-hits-chip ym-sl-fs-hits-chip-provider" }, chipProviderIcon, chipProviderText);
-    const people = h("div", { class: "ym-sl-fs-hits-people" });
-    const chips = h("div", { class: "ym-sl-fs-hits-chips" }, chipProvider, people);
-    // Labeled secondary actions match the provider chips above them.
-    const copyLink = fsHitsButton("ym-sl-fs-hits-copy-link", "Copy song link", fsHitsIcon(FS_HITS_ICON_LINK), false);
-    const copyLyrics = fsHitsButton("ym-sl-fs-hits-copy", "Copy lyrics", fsHitsIcon(FS_HITS_ICON_COPY), false);
-    const options = fsHitsButton("ym-sl-fs-hits-options", "Options", fsHitsIcon(FS_ICON_OPTIONS), false);
-    const layout = fsHitsButton("ym-sl-fs-hits-layout", "Layout", fsHitsIcon(FS_ICON_LAYOUT), false);
-    const portraitOptions = fsHitsButton("ym-sl-fs-hits-portrait-control", "Options", fsHitsIcon(FS_ICON_OPTIONS), true);
-    const portraitExit = fsHitsButton("ym-sl-fs-hits-portrait-control", "Exit fullscreen", fsHitsIcon(FS_ICON_EXIT), true);
-    const layoutLabel = layout.querySelector(".ym-sl-fs-hits-btn-label");
-    const actions = h("div", { class: "ym-sl-fs-hits-actions" }, copyLink, copyLyrics, options);
-    const meta = h("div", { class: "ym-sl-fs-hits-meta" }, title, bylineRow, chips, actions);
-    const topUtils = h("div", { class: "ym-sl-fs-hits-top-utils" }, layout, portraitOptions, portraitExit);
-    const artColumn = h("div", { class: "ym-sl-fs-hits-art-column" }, artWrap, topUtils);
-    const head = h("div", { class: "ym-sl-fs-hits-head" }, meta, artColumn);
-    const inner = h("div", { class: "ym-sl-fs-hits-inner" }, head);
-    const root = h("div", { class: "ym-sl-fs-hits" }, inner);
+    const layout = fsHitsButton("Layout", FS_ICON_LAYOUT);
+    const options = fsHitsButton("Options", FS_ICON_OPTIONS);
+    const exit = fsHitsButton("Exit fullscreen", FS_ICON_EXIT);
+    const utils = h("div", { class: "ym-sl-fs-hits-top-utils" }, layout, options, exit);
 
-    const pillPlay = h("button", { class: "ym-sl-fs-hits-pill-play", type: "button", "aria-label": "Pause" }, fsPlayMorphSvg());
-    pillPlay.dataset.playState = "pause";
-    const pillTime = h("span", { class: "ym-sl-fs-hits-pill-time", text: "0:00", "aria-hidden": "true" });
-    const chevron = fsSvgIcon([
-      { tag: "path", attrs: { d: "M6 15l6-6 6 6", fill: "none", stroke: "currentColor", "stroke-width": "2.3", "stroke-linecap": "round", "stroke-linejoin": "round" } },
-    ], "0 0 24 24");
-    const expand = h("button", {
-      class: "ym-sl-fs-hits-pill-expand", type: "button",
-      "aria-controls": fsPlayerControls.id, "aria-expanded": "false",
-      "aria-label": "Show playback controls",
-    }, pillTime, chevron);
-    const pill = h("div", { class: "ym-sl-fs-hits-pill" }, pillPlay, expand);
-
-    fsHits = {
-      root, art, artWrap, title, byline, writers, bylineRow,
-      creditsKey: "", people, providerIcon: chipProviderIcon, providerText: chipProviderText,
-      layout, layoutLabel, pillPlay, pillTime, expand,
-    };
-    fsOverlay.appendChild(root);
-    fsOverlay.insertBefore(pill, fsPlayerControls);
-    pillPlay.addEventListener("click", () => fsPlayerPlayButton.click());
-    const isOpen = () => expand.getAttribute("aria-expanded") === "true";
-    expand.addEventListener("click", () => setFsHitsPopoutOpen(!isOpen()));
-    const closeOutside = (event) => {
-      if (isOpen() && !pill.contains(event.target) && !fsPlayerControls.contains(event.target)) {
-        setFsHitsPopoutOpen(false);
-      }
-    };
-    fsOverlay.addEventListener("pointerdown", closeOutside, true);
-    fsOverlay.addEventListener("focusin", closeOutside);
-    copyLink.addEventListener("click", () => {
-      const videoId = getCurrentFsVideoId();
-      const url = videoId
-        ? "https://music.youtube.com/watch?v=" + encodeURIComponent(videoId)
-        : location.href;
-      fsHitsWriteClipboard(url, () => flashFsHits(copyLink, "Link copied"));
-    });
-    options.addEventListener("click", () => {
-      if (fsOptionsButton) fsOptionsButton.click();
-    });
-    portraitOptions.addEventListener("click", () => options.click());
-    portraitExit.addEventListener("click", () => exitFullscreenMode());
-    layout.addEventListener("click", () => {
-      applyFullscreenLayout(nextFsLayoutMode(fsLayoutMode));
-    });
-    copyLyrics.addEventListener("click", () => {
-      const text = fsHitsPlainText();
-      if (!text) return;
-      fsHitsWriteClipboard(text, () => flashFsHits(copyLyrics, "Lyrics copied"));
-    });
-
-    fsHitsRO = new ResizeObserver(() => syncFsHitsGeometry());
-    fsHitsRO.observe(root);
-    refreshFsHits();
+    fsHits = { layout };
+    fsOverlay.appendChild(utils);
+    layout.addEventListener("click", cycleFullscreenLayout);
+    options.addEventListener("click", () => fsOptionsButton?.click());
+    exit.addEventListener("click", () => exitFullscreenMode());
   }
 
   // Mirror the native Premium switch. YouTube owns the actual change,
@@ -1590,9 +1272,8 @@
       id: "ym-sl-fs-player-controls", class: "ym-sl-fs-player-controls",
     }, playChip, scrubber);
     fsOverlay.append(fsControls, fsPlayerControls);
-    // Hits header. Built after the classic chrome so its buttons can
-    // reuse the existing play / rating / options handlers instead of cloning
-    // their logic.
+    // Built after the classic chrome so its buttons can reuse the play and
+    // options handlers.
     buildFsHits();
     // Like / Dislike live in the CONTROLS LAYER (z-index 21), NOT in the media.
     // The media is z-index 2 and the lyrics pane is z-index 3, so a button
@@ -1823,7 +1504,6 @@
       if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
         fsPlayerSeekRange.style.setProperty("--slider-fill", clamp(position / duration * 100, 0, 100) + "%");
         setFsElapsedClock(fsTimeCurrent, position);
-        if (fsLayoutMode === "hits") setFsElapsedClock(fsHits?.pillTime, position);
       }
       // The bubble tracks the thumb live through the whole drag (input also
       // fires for keyboard arrows, which is the desired behaviour there too).
@@ -1835,9 +1515,7 @@
         window.YTMod.player.seek(position);
       }
     });
-    fsLayoutSelect.addEventListener("click", () => {
-      applyFullscreenLayout(nextFsLayoutMode(fsLayoutMode));
-    });
+    fsLayoutSelect.addEventListener("click", cycleFullscreenLayout);
     fsLyricsToggle.addEventListener("click", () => {
       fsLyricsHidden = !fsLyricsHidden;
       if (fsOverlay) {
@@ -1851,7 +1529,7 @@
       fsLyricsToggle.setAttribute("aria-label", fsLyricsHidden ? "Show lyrics" : "Hide lyrics");
     });
     // Both track types open side-by-side: Apple Music for cover art (art left,
-    // lyrics right) and Video + Lyrics for a video. Hits remains an alternate
+    // lyrics right) and Video + Lyrics for a video. Lyrics Only is an alternate
     // for cover art and is stored separately, so watching an MV cannot change it.
     const hasVideo = !!findPlayerVideo();
     let savedMode = "side";
@@ -1925,7 +1603,7 @@
     if (!fsHavePointer) return false;
     const el = document.elementFromPoint(fsLastPointerX, fsLastPointerY);
     return !!(el && (el.closest(".ym-sl-fs-player-controls") ||
-      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av")));
+      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av, .ym-sl-fs-hits-top-utils")));
   }
 
   // Any activity: hide the ring while the pointer is moving, then re-arm it to
@@ -2043,6 +1721,11 @@
     if (fsPointerDown) {
       fsPointerDown = false;
       handleFsActivity();
+    }
+    // Lyrics Only clears the screen as soon as the pointer is gone.
+    if (fsActive && fsLayoutMode === "hits") {
+      clearTimeout(fsIdleTimer);
+      fsIdleTimer = setTimeout(hideFsChrome, 150);
     }
   }
 

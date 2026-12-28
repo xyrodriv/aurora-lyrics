@@ -382,9 +382,8 @@
     if (currentSongwriters.length || currentLyricsfileArtist || currentProvider || currentUploader || currentMaker) {
       linesRoot.appendChild(buildCreditsFooter(currentSongwriters, contentEndsOnDuet(content)));
     }
-    // The Hits header mirrors this attribution; refresh it now rather than
-    // waiting for the next 500ms tick.
-    if (fsHits) syncFsHitsCredits();
+    // The fullscreen credit lists the writers too.
+    if (fsActive) syncFsTitleWriters();
     // The offset panel's sharing controls depend on this provider. It is only
     // known once the lyrics land, so hide/show Post offset immediately instead
     // of waiting for the user to move the slider.

@@ -158,7 +158,7 @@
   let fsTitleYearTimer = 0;
   let fsTitleYearTries = 0;
 
-  // Hits owns its own credit and hides this node. The layout switch calls
+  // Lyrics Only hides this node. The layout switch calls
   // refreshFsTitle() again once the overlay credit is visible.
   function fsTitleHiddenByHits() {
     return !!(fsOverlay && fsOverlay.classList.contains("ym-sl-fs-mode-hits"));
@@ -264,16 +264,7 @@
       fsTitleYearTimer = 0;
     }
     fsTitleYearTries = 0;
-    // syncFsHitsCredits() also refreshes the overlay writers. Skip that path
-    // while this track change is being applied; the swap below owns the batch.
-    fsTitleDeferWriters = true;
-    try {
-      renderFsNextUp();
-      // Hits owns its own credit; it refreshes from the same track-change signal.
-      refreshFsHits();
-    } finally {
-      fsTitleDeferWriters = false;
-    }
+    renderFsNextUp();
     if (!fsTitleEl || fsTitleHiddenByHits()) return;
     const track = getCurrentTrack();
     const artist = (track && track.artist) || "";
@@ -452,7 +443,7 @@
   }
 
   function syncFsTitleWriters() {
-    if (fsTitleHiddenByHits() || fsTitleDeferWriters) return;
+    if (fsTitleHiddenByHits()) return;
     const parts = ensureFsTitleStructure();
     if (!parts) return;
     const { byline, writersTrack: track } = parts;
@@ -723,7 +714,7 @@
       }
     }
 
-    // The side layouts and the Hits popout have a separate volume row.
+    // The side layouts and Lyrics Only have a separate volume row.
     const volumeHome = (side || hits) ? column : scrubber;
     if (vol.parentElement !== volumeHome) volumeHome.appendChild(vol);
 
