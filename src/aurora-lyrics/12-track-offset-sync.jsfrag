@@ -182,8 +182,8 @@
   }
 
   function formatOffset(ms) {
-    const sign = ms > 0 ? "+" : "";
-    return sign + (ms / 1000).toFixed(1) + "s";
+    const sign = ms > 0 ? "+" : ms < 0 ? "\u2212" : "";
+    return sign + (Math.abs(ms) / 1000).toFixed(1) + " s";
   }
 
   // Frame dimensions linger during Premium switches. Match the recording
@@ -223,15 +223,6 @@
     return getActiveOffsetMs() + currentSettings.globalOffsetMs;
   }
 
-  function syncGlobalTimingControl(row) {
-    const ms = currentSettings.globalOffsetMs;
-    const range = row.querySelector(".ym-sl-global-range");
-    const label = (ms > 0 ? "+" : "") + ms + " ms";
-    if (range.valueAsNumber !== ms) range.value = String(ms);
-    range.setAttribute("aria-valuetext", label);
-    row.querySelector(".ym-sl-global-value").textContent = label;
-  }
-
   function getOffsetForLine() {
     return getOffsetForPosition();
   }
@@ -255,93 +246,16 @@
     }
   }
 
-  // Updates the panel offset control. (The fullscreen chrome no longer carries
-  // its own offset fields — the options overlay's Sync tab does.) We skip
-  // rewriting a field the user is actively typing in to avoid clobbering the
-  // caret.
+  // Shows the current offsets in the options panel.
   function refreshVideoOffsetControl() {
-    document.querySelectorAll(".ym-sl-global-timing").forEach(syncGlobalTimingControl);
-    const ms = editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs;
-    const text = (ms / 1000).toFixed(1);
-    const globalMs = currentSettings.globalOffsetMs;
-    document.querySelectorAll(".ym-sl-global-offset-note").forEach((el) => {
-      el.hidden = !globalMs;
-      const total = ms + globalMs;
-      el.textContent = globalMs ? "Global timing " + (globalMs > 0 ? "+" : "") + globalMs +
-        " ms. Combined offset " + (total > 0 ? "+" : "") + total + " ms." : "";
-    });
-    document.querySelectorAll(".ym-sl-video-offset").forEach((root) => {
-      const range = root.querySelector("input[type=range]");
-      const number = root.querySelector("input.ym-sl-offset-number");
-      const applied = root.querySelector(".ym-sl-offset-applied");
-      const editing = number && document.activeElement === number;
-      if (range && document.activeElement !== range) range.value = String(ms);
-      if (number && !editing && number.value !== text) number.value = text;
-      if (applied) applied.textContent = activeOffsetMode === "video" ? "video" : "song";
-    });
-  }
-
-  // A native range maps the whole +/- 60s onto the track's width: at the panel's
-  // ~240px that is half a second per pointer pixel, so a careful nudge of one or
-  // two pixels already reads 0.4s and the 100ms steps are unreachable with a
-  // mouse. Drags are therefore RELATIVE and scaled instead of positional:
-  // 20ms per pixel at a careful pace (0.1s every 5px), with a speed gain so a
-  // deliberate sweep still covers seconds. Keyboard arrows keep the native
-  // 100ms step, and the typed field is untouched. Clicking the track no longer
-  // jumps by up to a minute — a click is zero pixels of drag.
-  const OFFSET_DRAG_MS_PER_PX = 20;
-  const OFFSET_DRAG_GAIN_FROM_PX_PER_MS = 1.2;
-  const OFFSET_DRAG_MAX_GAIN = 8;
-
-  function attachFineOffsetDrag(range) {
-    let drag = null;
-    // Chrome starts the native thumb drag on mousedown; cancelling it is what
-    // makes this handler the only thing that moves the value.
-    range.addEventListener("mousedown", (event) => event.preventDefault());
-    range.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || !event.isPrimary) return;
-      event.preventDefault();
-      // Cancelling mousedown also cancels focus, and the arrow keys need it.
-      try { range.focus({ preventScroll: true }); } catch (_) {}
-      const value = Number(range.value) || 0;
-      drag = { id: event.pointerId, x: event.clientX, time: performance.now(), value, shown: value };
-      try { range.setPointerCapture(event.pointerId); } catch (_) {}
-    });
-    range.addEventListener("pointermove", (event) => {
-      if (!drag || event.pointerId !== drag.id) return;
-      const dx = event.clientX - drag.x;
-      if (!dx) return;
-      const now = performance.now();
-      const speed = Math.abs(dx) / Math.max(1, now - drag.time); // px per ms
-      const gain = Math.min(OFFSET_DRAG_MAX_GAIN,
-        1 + Math.max(0, speed - OFFSET_DRAG_GAIN_FROM_PX_PER_MS) * 2);
-      drag.value = clamp(drag.value + dx * OFFSET_DRAG_MS_PER_PX * gain, -60000, 60000);
-      drag.x = event.clientX;
-      drag.time = now;
-      const step = Math.max(Number(range.step) || 100, 1);
-      const ms = clamp(Math.round(drag.value / step) * step, -60000, 60000);
-      if (ms === drag.shown) return;
-      drag.shown = ms;
-      // The control's own `input` handler does the rest (clamp, persist, labels).
-      range.value = String(ms);
-      range.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const end = (event) => {
-      if (!drag || (event && event.pointerId !== drag.id)) return;
-      try { range.releasePointerCapture(drag.id); } catch (_) {}
-      drag = null;
-    };
-    range.addEventListener("pointerup", end);
-    range.addEventListener("pointercancel", end);
-    range.addEventListener("lostpointercapture", end);
+    if (timingDial) timingDial.sync();
   }
 
   function setVideoOffsetMs(value, save) {
     const numeric = Number(value);
     const ms = Number.isFinite(numeric)
-      // +/- 60s. This clamp is what actually ENFORCES the offset limit — the
-      // sliders in 06-panel-ui.jsfrag and 08-fullscreen-controls.jsfrag only
-      // advertise it. Keep all three in step.
+      // +/- 60s. This clamp is what actually ENFORCES the offset limit. The dial
+      // in 32-timing-dial.jsfrag only advertises it. Keep both in step.
       ? clamp(Math.round(numeric / 100) * 100, -60000, 60000)
       : 0;
     if (editingOffsetMode === "video") offsetVideoMs = ms;
@@ -390,15 +304,15 @@
 
   function communityOffsetErrorText(body, fallback) {
     const labels = {
-      offset_locked: "Someone already posted an offset for this track.",
+      offset_locked: "Someone already shared an offset for this track.",
       not_a_music_video: "Offsets are only for music videos.",
       video_not_found: "That video is not available on YouTube.",
       music_check_unavailable: "YouTube could not confirm this is a music video. Try again in a few minutes.",
       offset_not_found: "That shared offset is no longer active.",
-      forbidden: "Only the person who posted this offset can undo it.",
+      forbidden: "Only the person who shared this offset can undo it.",
       missing_offset_token: "This browser does not have the owner token for that offset.",
       rate_limited: "Too many requests from this connection. Try again later.",
-      origin_not_allowed: "This page cannot post community offsets. Open Aurora on YouTube Music and try again.",
+      origin_not_allowed: "This page cannot share offsets. Open Aurora on YouTube Music and try again.",
       reports_not_configured: "Reporting is not configured on the community server.",
       invalid_offset: "That offset value is not valid.",
       offset_out_of_range: "The offset must be between -60s and +60s.",
@@ -434,55 +348,8 @@
     }
   }
 
-  function paintCommunityOffsetIdentity() {
-    if (!communityOffsetAccount || !communityOffsetAccountAvatar || !communityOffsetAccountName) return;
-    const identity = communityOffsetIdentity;
-    if (!identity) return;
-    communityOffsetAccountName.textContent = identity.username;
-    const profileUrl = identity.profileUrl || "";
-    if (profileUrl) {
-      communityOffsetAccount.href = profileUrl;
-      communityOffsetAccount.target = "_blank";
-      communityOffsetAccount.rel = "noopener noreferrer";
-      communityOffsetAccount.title = `Open ${identity.username}'s Aurora profile`;
-    } else {
-      communityOffsetAccount.removeAttribute("href");
-      communityOffsetAccount.removeAttribute("target");
-      communityOffsetAccount.removeAttribute("rel");
-      communityOffsetAccount.removeAttribute("title");
-    }
-    communityOffsetAccount.setAttribute(
-      "aria-label",
-      "Posting as " + identity.username + ", Aurora maker" +
-        (profileUrl ? " — open profile" : "")
-    );
-    const avatar = identity.avatar || "";
-    const avatarKey = identity.username + "|" + avatar;
-    if (communityOffsetAccountAvatar.dataset.identity === avatarKey) return;
-    communityOffsetAccountAvatar.dataset.identity = avatarKey;
-    communityOffsetAccountAvatar.replaceChildren();
-    const initial = document.createElement("span");
-    initial.className = "ym-sl-community-offset-initial";
-    initial.textContent = identity.username.charAt(0).toUpperCase() || "?";
-    communityOffsetAccountAvatar.append(initial);
-    if (!avatar) return;
-    const image = document.createElement("img");
-    image.alt = "";
-    image.loading = "lazy";
-    image.decoding = "async";
-    image.referrerPolicy = "no-referrer";
-    image.addEventListener("load", () => { initial.hidden = true; }, { once: true });
-    image.addEventListener("error", () => {
-      image.remove();
-      initial.hidden = false;
-    }, { once: true });
-    image.src = avatar;
-    communityOffsetAccountAvatar.append(image);
-  }
-
   function renderCommunityOffsetUI() {
     if (!communityOffsetStatus || !communityOffsetPostButton) return;
-    paintCommunityOffsetIdentity();
     const track = getCurrentTrack();
     const key = currentTrackKey || getTrackKey(track);
     const videoId = track && typeof track.videoId === "string" ? track.videoId : "";
@@ -490,169 +357,110 @@
     const offset = loaded ? communityOffsetData[activeOffsetMode] : null;
     const owner = !!(offset && communityOffsetTokens[offset.id]);
     const identity = communityOffsetIdentity;
-    const busy = communityOffsetBusy;
     // One answer for the whole paint: the track type cannot change mid-render,
-    // and the slider calls this on every pointer move.
+    // and the dial calls this on every step.
     const hasNoVideo = communityOffsetTrackHasNoVideo();
     // Aurora Community lyrics are the canonical shared timing for the track.
     // A second public offset would compete with them, so this provider can keep
-    // local slider edits but cannot upload. Undo/report stay available when an
-    // older shared offset is already on screen.
+    // local edits but cannot upload. Undo/report stay available when an older
+    // shared offset is already on screen.
     const localOnly = currentProvider === "Aurora Community";
     const globalTiming = currentSettings.globalOffsetMs !== 0;
-    const show = (el, visible) => { if (el) el.classList.toggle("hidden", !visible); };
-    const statusText = communityOffsetNotice || "";
-    const setStatus = (fallback, state) => {
-      communityOffsetStatus.textContent = statusText || fallback;
-      communityOffsetStatus.dataset.state = communityOffsetNoticeError ? "error" : (state || "none");
-      communityOffsetStatus.title = !hasNoVideo && offset ? "Offset ID: " + offset.id : "";
-    };
-    // Any failed community-offset action (check, post, undo, report) gets the
-    // code, reference, copy and retry. The status line above stays the short
-    // summary; this card carries the details a report needs.
-    // A cover-art track has no offset UI to fail, so a failed GET must not sit
-    // under the "only for music videos" line.
-    const showError = !!communityOffsetErrorInfo && !hasNoVideo &&
-      !(globalTiming && communityOffsetErrorInfo.action === "post");
-    const errorRef = showError ? (communityOffsetErrorInfo.ref || "unknown") : "";
-    const errorChanged = errorRef !== communityOffsetErrorRenderedRef;
-    if (communityOffsetError) {
-      communityOffsetError.classList.toggle("hidden", !showError);
-      if (showError) {
-        const action = communityOffsetErrorInfo.action || "load";
-        communityOffsetErrorTitle.textContent =
-          action === "post" ? "Couldn't post the offset"
-            : action === "undo" ? "Couldn't undo the offset"
-              : action === "report" ? "Couldn't report the offset"
-                : "Offset check failed";
-        communityOffsetErrorCode.textContent = communityOffsetErrorInfo.status
-          ? "HTTP " + communityOffsetErrorInfo.status
-          : "NETWORK";
-        communityOffsetErrorMessage.textContent = communityOffsetErrorInfo.message ||
-          "The community server could not be reached.";
-        communityOffsetErrorRef.textContent = "Ref " + communityOffsetErrorInfo.ref;
-        communityOffsetErrorRetry.classList.toggle("hidden", communityOffsetErrorInfo.retryable === false);
+
+    // What the tab says, and which one of its actions it offers.
+    let title = "Share this offset";
+    let note = "";
+    let action = "";
+    let profile = null;
+    if (!track || !key) {
+      note = "Play a song first.";
+    } else if (!videoId) {
+      note = "Waiting for this track's video ID…";
+    } else if (hasNoVideo) {
+      // A cover-art track has no video to time, so the tab never shows a
+      // shared offset there, not even one posted before this rule.
+      title = "Sharing is off";
+      note = "Offsets can only be shared on music videos.";
+    } else if (offset) {
+      const sharedMs = Number(offset.offsetMs) || 0;
+      const localMs = getActiveOffsetMs();
+      title = owner ? "You shared this offset" : "Shared by " + (offset.username || "Anonymous");
+      note = owner
+        ? "Everyone on this video gets " + formatOffset(sharedMs) + "."
+        : "Their offset is " + formatOffset(sharedMs) + ".";
+      if (communityOffsetManual && localMs !== sharedMs) note += " You're using " + formatOffset(localMs) + ".";
+      action = owner ? "undo" : communityOffsetReported.has(offset.id) ? "" : "report";
+    } else if (localOnly) {
+      title = "Sharing is off";
+      note = "Aurora Community lyrics keep offsets on your device.";
+    } else if (globalTiming) {
+      note = "Reset the Every song timing to 0 ms first.";
+    } else if (communityOffsetLoading) {
+      note = "Checking for a shared offset…";
+      action = "post";
+    } else {
+      note = "Nobody has shared one for this video yet.";
+      action = "post";
+      if (identity) {
+        note = "It will show as";
+        profile = identity;
       }
-      // Starting a new failure (or hiding the card) owns a fresh copy label.
-      // Re-renders for the same ref must leave the 1.8s Copied feedback alone.
-      if (errorChanged && communityOffsetErrorCopy) {
-        if (communityOffsetErrorCopy._copyTimer) {
-          window.clearTimeout(communityOffsetErrorCopy._copyTimer);
-          communityOffsetErrorCopy._copyTimer = 0;
-        }
-        communityOffsetErrorCopy.textContent = "Copy diagnostics";
-        communityOffsetErrorCopy.classList.remove("is-done");
-      }
+    }
+
+    // A failed check, post, undo or report replaces all of that with what went
+    // wrong. The code and reference a report needs go out with Copy details.
+    // A cover-art track has no offset UI to fail, so a failed GET must not show
+    // over the "only on music videos" line.
+    const failed = communityOffsetErrorInfo && !hasNoVideo &&
+      !(globalTiming && communityOffsetErrorInfo.action === "post") ? communityOffsetErrorInfo : null;
+    if (failed) {
+      title = {
+        post: "Couldn't share the offset",
+        undo: "Couldn't undo the offset",
+        report: "Couldn't report the offset",
+      }[failed.action] || "Offset check failed";
+      note = failed.message || "The community server could not be reached.";
+      profile = null;
+      if (failed.retryable !== false) action = "retry";
+    } else if (communityOffsetNotice && (offset || !globalTiming)) {
+      note = communityOffsetNotice;
+      profile = null;
+    }
+
+    const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+    const show = (el, visible) => { if (el) el.hidden = !visible; };
+    setText(communityOffsetTitle, title);
+    setText(communityOffsetStatus, note);
+    communityOffsetStatus.title = failed ? "Ref " + failed.ref : !hasNoVideo && offset ? "Offset ID: " + offset.id : "";
+    if (communityOffsetProfile && profile) {
+      setText(communityOffsetProfile, profile.username);
+      if (profile.profileUrl) communityOffsetProfile.href = profile.profileUrl;
+      else communityOffsetProfile.removeAttribute("href");
+    }
+    show(communityOffsetProfile, !!profile);
+    show(communityOffsetGuidelines, !failed && (action === "post" || action === "report"));
+    show(communityOffsetName, action === "post" && !identity);
+    show(communityOffsetPostButton, action === "post");
+    show(communityOffsetUndoButton, action === "undo");
+    show(communityOffsetReportButton, action === "report");
+    show(communityOffsetErrorRetry, action === "retry");
+    show(communityOffsetErrorCopy, !!failed);
+
+    // A new failure owns a fresh copy label. Re-renders for the same one must
+    // leave the 1.8s Copied feedback alone.
+    const errorRef = failed ? (failed.ref || "unknown") : "";
+    if (errorRef !== communityOffsetErrorRenderedRef && communityOffsetErrorCopy) {
+      window.clearTimeout(communityOffsetErrorCopy._copyTimer);
+      communityOffsetErrorCopy._copyTimer = 0;
+      communityOffsetErrorCopy.textContent = "Copy details";
     }
     communityOffsetErrorRenderedRef = errorRef;
 
-    communityOffsetPostButton.disabled = busy || globalTiming;
+    const busy = communityOffsetBusy;
+    communityOffsetPostButton.disabled = busy || globalTiming || (communityOffsetLoading && !offset);
     communityOffsetUndoButton.disabled = busy;
     communityOffsetReportButton.disabled = busy;
     communityOffsetName.disabled = busy;
-
-    if (!track || !key) {
-      show(communityOffsetAccount, false);
-      show(communityOffsetName, false);
-      show(communityOffsetPostButton, false);
-      show(communityOffsetUndoButton, false);
-      show(communityOffsetReportButton, false);
-      setStatus("Play a track to share an offset.", "none");
-      return;
-    }
-
-    if (!videoId) {
-      show(communityOffsetAccount, false);
-      show(communityOffsetName, false);
-      show(communityOffsetPostButton, false);
-      show(communityOffsetUndoButton, false);
-      show(communityOffsetReportButton, false);
-      setStatus("Waiting for this track's video ID…", "none");
-      return;
-    }
-
-    // A cover-art track has no video to time, so the section never shows a
-    // shared offset there — not even one posted before this rule.
-    if (hasNoVideo) {
-      show(communityOffsetAccount, false);
-      show(communityOffsetName, false);
-      show(communityOffsetPostButton, false);
-      show(communityOffsetUndoButton, false);
-      show(communityOffsetReportButton, false);
-      setStatus("Offsets are only for music videos.", "none");
-      return;
-    }
-
-    if (offset) {
-      const localMs = getActiveOffsetMs();
-      let text = "Saved by " + (offset.username || "Anonymous")
-        + (owner ? " (you)" : "") + " · " + formatOffset(Number(offset.offsetMs) || 0);
-      text += " · ID " + String(offset.id || "").slice(0, 8);
-      if (communityOffsetManual && localMs !== (Number(offset.offsetMs) || 0)) {
-        text += " · using " + formatOffset(localMs) + " locally";
-      }
-      setStatus(text, owner ? "owned" : "shared");
-      // Keep the account row next to an offset this maker posted from here.
-      show(communityOffsetAccount, !!(identity && owner && identity.username === offset.username));
-      show(communityOffsetName, false);
-      show(communityOffsetPostButton, false);
-      show(communityOffsetUndoButton, owner);
-      show(communityOffsetReportButton, !owner && !communityOffsetReported.has(offset.id));
-      return;
-    }
-
-    if (globalTiming) {
-      show(communityOffsetAccount, false);
-      show(communityOffsetName, false);
-      show(communityOffsetPostButton, true);
-      show(communityOffsetUndoButton, false);
-      show(communityOffsetReportButton, false);
-      communityOffsetStatus.dataset.state = "none";
-      communityOffsetStatus.title = "";
-      communityOffsetStatus.textContent = "Reset Global timing to 0 ms to post an offset.";
-      return;
-    }
-
-    if (communityOffsetLoading) {
-      show(communityOffsetAccount, !localOnly && !!identity);
-      show(communityOffsetName, !localOnly && !identity);
-      show(communityOffsetPostButton, !localOnly);
-      show(communityOffsetUndoButton, false);
-      show(communityOffsetReportButton, false);
-      communityOffsetPostButton.disabled = true;
-      setStatus(
-        localOnly
-          ? "Aurora Community lyrics use local-only offsets."
-          : "Checking for a shared offset…",
-        "none"
-      );
-      return;
-    }
-
-    if (localOnly) {
-      show(communityOffsetAccount, false);
-      show(communityOffsetName, false);
-      show(communityOffsetPostButton, false);
-      show(communityOffsetUndoButton, false);
-      show(communityOffsetReportButton, false);
-      setStatus("Aurora Community lyrics use local offsets. Uploading is disabled for this track.", "none");
-      return;
-    }
-
-    show(communityOffsetAccount, !!identity);
-    show(communityOffsetName, !identity);
-    show(communityOffsetPostButton, true);
-    show(communityOffsetUndoButton, false);
-    show(communityOffsetReportButton, false);
-    communityOffsetPostButton.disabled = busy;
-    setStatus(
-      communityOffsetLoadError
-        ? "Could not check the shared offset" +
-          (communityOffsetErrorInfo && communityOffsetErrorInfo.status ? " (" + communityOffsetErrorInfo.status + ")" : "") +
-          ". You can still post one."
-        : "No shared offset for this track yet. Set an offset and post it for everyone.",
-      communityOffsetLoadError ? "error" : "none"
-    );
   }
 
   // Only the video slot is shared. The song slot would only ever apply to a
@@ -759,7 +567,7 @@
     const track = getCurrentTrack();
     const key = currentTrackKey || getTrackKey(track);
     if (!track || !track.videoId || !key) {
-      communityOffsetNotice = "Play a track before posting an offset.";
+      communityOffsetNotice = "Play a song first.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
@@ -773,7 +581,7 @@
     }
     const offsetMs = getActiveOffsetMs();
     if (offsetMs === 0) {
-      communityOffsetNotice = "Set a non-zero offset before posting.";
+      communityOffsetNotice = "Set an offset in Timing first, then share it.";
       communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
@@ -812,7 +620,7 @@
       if (response.status === 409 && body && body.data && body.data.offset) {
         const shared = body.data.offset;
         if (shared.mode === "video" || shared.mode === "song") communityOffsetData[shared.mode] = shared;
-        communityOffsetNotice = "Someone already posted an offset for this track. " +
+        communityOffsetNotice = "Someone already shared an offset for this track. " +
           (shared.username || "Anonymous") + " can undo it.";
         communityOffsetNoticeError = true;
         return;
@@ -826,7 +634,7 @@
       const offset = body.data && body.data.offset;
       if (!offset) {
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "post");
-        communityOffsetErrorInfo.message = "The server did not return the posted offset.";
+        communityOffsetErrorInfo.message = "The server did not return the shared offset.";
         communityOffsetErrorInfo.retryable = true;
         communityOffsetNotice = communityOffsetErrorInfo.message;
         communityOffsetNoticeError = true;
@@ -891,7 +699,7 @@
       if (response.status === 403 && body && body.error === "forbidden") {
         delete communityOffsetTokens[offset.id];
         persistCommunityOffsetTokens();
-        communityOffsetNotice = "This browser's owner token was rejected. Only the poster can undo it.";
+        communityOffsetNotice = "This browser's owner token was rejected. Only the person who shared it can undo it.";
         communityOffsetNoticeError = true;
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
         communityOffsetErrorInfo.message = communityOffsetNotice;
@@ -1040,14 +848,14 @@
     syncTrackLyrics(true);
   }
 
-  // Shows the "Delete saved" button only when a permanent file exists
+  // Shows the Delete button only when a permanent file exists
   // for the current track, so it is obvious there is something to remove.
   async function refreshPermanentDeleteState() {
     const btn = deletePermanentButton;
     if (!btn) return;
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (!key) {
-      btn.classList.add("hidden");
+      btn.hidden = true;
       return;
     }
     const copy = btn.parentElement?.querySelector(".ym-sl-legacy-copy");
@@ -1088,17 +896,16 @@
     // Offer the button only when the file it would delete is what is on screen.
     if (key !== (currentTrackKey || getTrackKey(getCurrentTrack()))) return;
     const showingSaved = !!saved && (manualLyricsIsPermanent || currentLyricsFromSavedFile);
-    btn.classList.toggle("hidden", !showingSaved);
+    btn.hidden = !showingSaved;
     refreshFileImportedNote(saved);
   }
 
-  // The File tab says where the lyrics on screen came from whenever that was not
-  // the API: a file uploaded during this session (permanent or one-play), or one
+  // The Lyrics tab says where the lyrics on screen came from whenever that was not
+  // the API: a file imported during this session (permanent or one-play), or one
   // saved earlier and loaded automatically on this track.
   function setFileImportedNote(text) {
     if (!fileImportedNote) return;
-    fileImportedNote.textContent = text;
-    fileImportedNote.classList.toggle("hidden", !text);
+    fileImportedNote.textContent = text || "Use your own TTML, LRC or ALRC.";
   }
 
   function refreshFileImportedNote(saved) {
@@ -1109,18 +916,18 @@
       const format = typeof saved === "string"
         ? "TTML"
         : (saved.format === "alf" || saved.format === "alrc" ? "ALRC" : "LRC");
-      setFileImportedNote(`Saved ${format} · Loaded for this song.`);
+      setFileImportedNote(`Your saved ${format} is loaded.`);
     } else if (importedLyricsFormat) {
       const format = importedLyricsFormat.toUpperCase();
       setFileImportedNote(manualLyricsIsPermanent
-        ? `Imported ${format} · Saved for this song.`
-        : `Imported ${format} · Temporary.`);
+        ? `Your ${format} is saved for this song.`
+        : `Your ${format} is loaded until the song changes.`);
     } else {
       setFileImportedNote("");
     }
   }
 
-  // "Clear cache for this song" must not run while that song is on screen: the
+  // Clearing the cache for "This song" must not run while that song is on screen: the
   // next lookup would re-resolve and repaint it mid-play. So a click only QUEUES
   // the clear, the entry is stamped to die when the song does (so the promise
   // survives a reload too), and the queued clear runs at the first track change
@@ -1171,18 +978,15 @@
     const track = getCurrentTrack();
     const key = currentTrackKey || getTrackKey(track);
     if (!track || !key) {
-      songCacheStatus.textContent = "";
-      songCacheStatus.classList.remove("pending");
-      songCacheClearButton.classList.add("hidden");
+      songCacheStatus.textContent = "Kept for up to 30 days.";
+      songCacheClearButton.hidden = true;
       return;
     }
     if (pendingSongCacheClear && pendingSongCacheClear.trackKey === key) {
-      songCacheStatus.textContent = "Cache will be cleared after this song ends.";
-      songCacheStatus.classList.add("pending");
-      songCacheClearButton.classList.add("hidden");
+      songCacheStatus.textContent = "Clears when this song ends.";
+      songCacheClearButton.hidden = true;
       return;
     }
-    songCacheStatus.classList.remove("pending");
     let status = null;
     try {
       status = await spicyCacheStatusForTrack(track);
@@ -1211,7 +1015,7 @@
     const lrclibCached = lrclibCache.has(key) || hasLyricsPersistent(key);
     const cached = spicyCached || communityCached || unisonCached || lrclibCached;
     songCacheStatus.textContent = spicyCached
-      ? `Cached for this song · ${status.daysLeft} ${status.daysLeft === 1 ? "day" : "days"} left.`
+      ? `This song is kept for ${status.daysLeft} more ${status.daysLeft === 1 ? "day" : "days"}.`
       : communityCached
         ? "Aurora Community lyrics cached for this song."
         : unisonCached
@@ -1219,10 +1023,10 @@
           : lrclibCached
             ? (isManualLyricsPersistent(key) ? "Saved search pick for this song." : "Cached for this song.")
             : "Not cached for this song.";
-    songCacheClearButton.classList.toggle("hidden", !cached);
+    songCacheClearButton.hidden = !cached;
   }
 
-  // Export is for the user's OWN file only. A TTML chosen with Upload is the one
+  // Export is for the user's OWN file only. A TTML chosen with Import is the one
   // source whose raw XML is kept, so this also guarantees that lyrics fetched
   // from a provider can never be written out to disk. LRC and ALRC imports keep
   // working for playback but have no export.
@@ -1230,16 +1034,8 @@
     return currentTTMLSource === "imported" && !!importedTTMLXml;
   }
 
-  // The Export card has one button and one format. It is enabled only while an
-  // imported TTML is on screen, and the label never changes.
   function refreshExportButton() {
-    if (!exportButton) return;
-    const canExport = canExportTTML();
-    exportButton.disabled = !canExport;
-    exportButton.textContent = "Export .ttml";
-    exportButton.title = canExport
-      ? "Download the imported TTML with this track's offset applied"
-      : "Only a TTML file you imported can be exported";
+    if (exportButton) exportButton.hidden = !canExportTTML();
   }
 
   async function refreshFileTabState() {
@@ -1279,7 +1075,7 @@
     // for this track turns the button back on (loadTTML → refreshExportButton).
     currentTTMLSource = "none";
     importedTTMLXml = "";
-    // The File tab's import note is cleared with it; otherwise the previous
+    // The Lyrics tab's import note is cleared with it; otherwise the previous
     // song's "Imported TTML · Temporary." lingered while this one loaded.
     importedLyricsFormat = "";
     currentLyricsFromSavedFile = false;

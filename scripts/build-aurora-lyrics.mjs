@@ -16,6 +16,7 @@ const parts = [
   "04-state-settings.jsfrag",
   "05-styles.jsfrag",
   "06-panel-ui.jsfrag",
+  "32-timing-dial.jsfrag",
   "07-fullscreen-layout.jsfrag",
   "08-fullscreen-controls.jsfrag",
   "09-fullscreen-media.jsfrag",

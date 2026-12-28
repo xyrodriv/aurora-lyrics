@@ -204,6 +204,8 @@
       // Let the close button and any real control inside the header behave
       // normally instead of starting a drag.
       if (event.target.closest("button, input, select, textarea, a")) return;
+      // Docked in the PiP view, the panel is part of the page and stays put.
+      if (panel.classList.contains("ym-sl-options-docked")) return;
       const rect = panel.getBoundingClientRect();
       dragging = true;
       pointerId = event.pointerId;
@@ -289,14 +291,14 @@
     const post = h("button", {
       class: "ym-sl-offset-guide-post",
       type: "button",
-      text: "Post offset",
+      text: "Share offset",
     });
     guide.append(
       h("div", { class: "ym-sl-offset-guide-card" },
         h("h2", {
           class: "ym-sl-offset-guide-title",
           id: "ym-sl-offset-guide-title",
-          text: "Post this offset?",
+          text: "Share this offset?",
         }),
         h("p", {
           class: "ym-sl-offset-guide-body",
@@ -418,52 +420,25 @@
     fontLinkEl.rel = "stylesheet";
     fontLinkEl.href = SPICY_LYRICS_FONT_CSS;
     document.head.appendChild(fontLinkEl);
-    // Segmented control: a compact row of pill buttons for a small
-    // set of choices — cleaner than a dropdown for 2-3 options. Exposes `.value`
-    // (getter) + `.setValue()` so callers that read `el.value` keep working.
-    const buildSegmentedControl = (config) => {
-      const options = config.options || [];
-      let current = config.value != null ? config.value : (options[0] ? options[0].value : "");
-      const root = h("div", { class: "ym-sl-segmented" + (config.class ? " " + config.class : "") });
-      const els = options.map((option) => {
-        const el = h("button", {
-          class: "ym-sl-segmented-option" + (option.value === current ? " active" : ""),
-          type: "button",
-          "data-value": option.value,
-          text: option.label,
-        });
-        el.addEventListener("click", () => {
-          if (current === option.value) return;
-          current = option.value;
-          els.forEach((x) => x.classList.toggle("active", x.getAttribute("data-value") === current));
-          if (config.onChange) config.onChange(current);
-        });
-        root.appendChild(el);
-        return el;
-      });
-      Object.defineProperty(root, "value", { get() { return current; } });
-      root.setValue = (value) => {
-        current = value;
-        els.forEach((x) => x.classList.toggle("active", x.getAttribute("data-value") === current));
-      };
-      return root;
-    };
     panelEl = h("div", { id: "ym-sl-panel", class: "ym-sl-panel hidden SpicyRenderer" });
     const importButton = h("button", {
-      class: "ym-sl-import ym-sl-op-btn ym-sl-op-btn-primary",
+      class: "ym-sl-op-btn",
       type: "button",
       title: "Import a TTML, LRC or ALRC (.alrc) file",
       "aria-label": "Import a TTML, LRC or ALRC file",
-      text: "Upload",
+      text: "Import",
     });
-    const importMode = buildSegmentedControl({
-      "aria-label": "Lyrics file import duration",
-      value: "permanent",
-      options: [
-        { value: "permanent", label: "Permanent" },
-        { value: "temporary", label: "Temporary" },
-      ],
+    // On, an import is saved for the song. Off, it lasts for this play only.
+    const keepImport = h("button", {
+      class: "ym-sl-op-row ym-sl-op-keep",
+      type: "button",
+      role: "switch",
+      "aria-checked": "true",
+    }, h("span", { text: "Remember it for this song" }), h("i", { "aria-hidden": "true" }));
+    keepImport.addEventListener("click", () => {
+      keepImport.setAttribute("aria-checked", String(keepImport.getAttribute("aria-checked") !== "true"));
     });
+    const importDuration = () => keepImport.getAttribute("aria-checked") === "true" ? "permanent" : "temporary";
     jumpButton = h("button", {
       class: "ym-sl-jump hidden",
       type: "button",
@@ -481,132 +456,31 @@
     importButton.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", (event) => {
       const file = event.target.files && event.target.files[0];
-      if (file) readFile(file, importMode.value);
+      if (file) readFile(file, importDuration());
       event.target.value = "";
     });
-
-    const globalRange = h("input", {
-      class: "ym-sl-global-range", type: "range", min: "-2000", max: "2000", step: "10",
-      value: String(currentSettings.globalOffsetMs), "aria-label": "Global timing in milliseconds"
-    });
-    const globalReset = h("button", {
-      class: "ym-sl-global-reset", type: "button", text: "Reset", "aria-label": "Reset global timing"
-    });
-    const globalControl = h("div", { class: "ym-sl-global-timing" },
-      globalRange, h("output", { class: "ym-sl-global-value" }), globalReset);
-    syncGlobalTimingControl(globalControl);
-    const previewGlobalTiming = (ms) => {
-      const previous = currentSettings.globalOffsetMs;
-      currentSettings.globalOffsetMs = ms;
-      refreshGlobalTiming(previous);
-    };
-    globalRange.addEventListener("input", () => previewGlobalTiming(globalRange.valueAsNumber));
-    globalReset.addEventListener("click", () => previewGlobalTiming(0));
-
-    const videoOffsetWrap = h("div", { class: "ym-sl-video-offset", title: "Shift lyric timing for this track" });
-    const videoOffsetLabel = h("span", { text: "Offset" });
-    // "Video vs Song" offset-scope picker removed:
-    // recomputeActiveOffsetMode() already auto-switches the control between the
-    // video/song slot by track type (music video vs audio-only), so the manual
-    // override was redundant. The read-only .ym-sl-offset-applied badge still
-    // shows which slot is active.
-    // (+/- 60s each way — the clamp in setVideoOffsetMs enforces it.)
-    // Offset range is +/- 60s — a full minute each way, raised from +/- 30s.
-    // The SAME limit is declared in two places and they have to agree: here and
-    // the clamp in setVideoOffsetMs (12-track-offset-sync.jsfrag). The clamp is
-    // the one that actually ENFORCES it, so changing only the slider would
-    // silently cap the value back to 30s.
-    const videoOffsetRange = h("input", {
-      type: "range",
-      min: "-60000",
-      max: "60000",
-      step: "100",
-      value: "0",
-      "aria-label": "Lyric offset",
-    });
-    const videoOffsetNumber = h("input", {
-      type: "number",
-      class: "ym-sl-offset-number",
-      step: "0.1",
-      min: "-60",
-      max: "60",
-      value: "0.0",
-      title: "Offset in seconds (typed)",
-      "aria-label": "Lyric offset in seconds",
-    });
-    const offsetApplied = h("span", { class: "ym-sl-offset-applied", text: "video" });
-    videoOffsetWrap.append(videoOffsetLabel, videoOffsetRange, videoOffsetNumber, offsetApplied);
-    videoOffsetRange.addEventListener("input", () => {
-      setVideoOffsetMs(Number(videoOffsetRange.value) || 0, true);
-    });
-    attachFineOffsetDrag(videoOffsetRange);
-    videoOffsetNumber.addEventListener("input", () => {
-      const seconds = parseFloat(videoOffsetNumber.value);
-      if (Number.isFinite(seconds)) setVideoOffsetMs(seconds * 1000, true);
-    });
-    videoOffsetNumber.addEventListener("blur", () => refreshVideoOffsetControl());
 
     // Community-shared offset. The first person to post claims the track + mode
     // slot; everyone else gets that value on load. The owner token lives only in
     // localStorage, so Undo appears on the poster's own browser. Guests can use
-    // a display label; a signed-in maker's public identity replaces that input
-    // through the website bridge.
-    const communityOffsetWrap = h("div", { class: "ym-sl-community-offset" });
-    const communityOffsetHead = h("div", { class: "ym-sl-community-offset-head" });
-    // The guidelines page is the one place that explains what a shared offset
-    // has to be, so the section title carries the way there. It opens the real
-    // site in a new tab: the panel lives inside YouTube Music and a same-tab
-    // navigation would take the player with it.
-    communityOffsetHead.append(
-      h("span", { class: "ym-sl-options-section-title", text: "Community offset" }),
-      h("span", { class: "ym-sl-community-offset-headmeta" },
-        h("span", { class: "ym-sl-community-offset-badge", text: "shared" }),
-        h("a", {
-          class: "ym-sl-community-offset-link",
-          href: AURORA_OFFSETS_URL,
-          target: "_blank",
-          rel: "noopener noreferrer",
-          text: "Guidelines",
-          title: "How shared offsets should be posted",
-          "aria-label": "Community offset guidelines (opens in a new tab)",
-        })
-      )
-    );
-    communityOffsetStatus = h("div", {
-      class: "ym-sl-community-offset-status",
-      role: "status",
-      "aria-live": "polite",
-      text: "Play a track to share an offset.",
+    // a display name; a signed-in maker's public name replaces that input
+    // through the website bridge. renderCommunityOffsetUI (12-track-offset-sync)
+    // fills all of this in.
+    communityOffsetTitle = h("h3");
+    communityOffsetStatus = h("span", { role: "status" });
+    communityOffsetProfile = h("a", { target: "_blank", rel: "noopener noreferrer", hidden: "" });
+    // The guidelines open in a new tab: the panel lives inside YouTube Music and
+    // a same-tab navigation would take the player with it.
+    communityOffsetGuidelines = h("a", {
+      href: AURORA_OFFSETS_URL,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: "Guidelines",
+      title: "How shared offsets should be posted",
+      "aria-label": "Community offset guidelines (opens in a new tab)",
     });
-    // Load failures get more than a status line: the HTTP status, a local
-    // reference, and a copy/retry pair the listener can act on. Rendered by
-    // renderCommunityOffsetUI (12-track-offset-sync) when a check fails.
-    const communityOffsetErrorHead = h("div", { class: "ym-sl-community-offset-error-head" });
-    communityOffsetErrorCode = h("span", { class: "ym-sl-community-offset-error-code" });
-    communityOffsetErrorTitle = h("span", { class: "ym-sl-community-offset-error-title", text: "Offset check failed" });
-    communityOffsetErrorHead.append(communityOffsetErrorCode, communityOffsetErrorTitle);
-    communityOffsetErrorMessage = h("div", { class: "ym-sl-community-offset-error-msg" });
-    communityOffsetErrorRef = h("div", { class: "ym-sl-community-offset-error-ref" });
-    communityOffsetErrorCopy = h("button", {
-      class: "ym-sl-community-offset-btn ym-sl-community-offset-ghost",
-      type: "button",
-      text: "Copy diagnostics",
-    });
-    communityOffsetErrorRetry = h("button", {
-      class: "ym-sl-community-offset-btn",
-      type: "button",
-      text: "Retry",
-    });
-    communityOffsetErrorCopy.addEventListener("click", () => { copyCommunityOffsetDiagnostics(communityOffsetErrorCopy); });
-    communityOffsetErrorRetry.addEventListener("click", () => { retryCommunityOffsetAction(); });
-    communityOffsetError = h("div", { class: "ym-sl-community-offset-error hidden" },
-      communityOffsetErrorHead,
-      communityOffsetErrorMessage,
-      communityOffsetErrorRef,
-      h("div", { class: "ym-sl-community-offset-error-actions" }, communityOffsetErrorCopy, communityOffsetErrorRetry)
-    );
     communityOffsetName = h("input", {
-      class: "ym-sl-community-offset-name",
+      class: "ym-sl-op-field",
       type: "text",
       maxlength: "24",
       autocomplete: "nickname",
@@ -625,60 +499,21 @@
         }
       } catch (_) {}
     });
-    // An anchor rather than a div: once the maker identity arrives, both the
-    // avatar and the username become one target for the public profile. Without
-    // a profile URL the href is removed again and the row stays inert.
-    communityOffsetAccount = h("a", {
-      class: "ym-sl-community-offset-account hidden",
-    });
-    communityOffsetAccountAvatar = h("span", {
-      class: "ym-sl-community-offset-avatar",
-      "aria-hidden": "true",
-    });
-    const communityOffsetAccountCopy = h("span", {
-      class: "ym-sl-community-offset-accountcopy",
-    });
-    communityOffsetAccountName = h("strong", {
-      class: "ym-sl-community-offset-accountname",
-    });
-    communityOffsetAccountCopy.append(
-      communityOffsetAccountName,
-      h("span", { class: "ym-sl-community-offset-accountmeta", text: "Aurora maker" })
-    );
-    communityOffsetAccount.append(communityOffsetAccountAvatar, communityOffsetAccountCopy);
-    communityOffsetPostButton = h("button", {
-      class: "ym-sl-community-offset-btn ym-sl-community-offset-post",
-      type: "button",
-      title: "Share the current offset with everyone",
-      text: "Post offset",
-    });
-    communityOffsetUndoButton = h("button", {
-      class: "ym-sl-community-offset-btn ym-sl-community-offset-undo hidden",
-      type: "button",
-      title: "Remove the shared offset you posted",
-      text: "Undo",
-    });
-    communityOffsetReportButton = h("button", {
-      class: "ym-sl-community-offset-btn ym-sl-community-offset-report hidden",
-      type: "button",
-      title: "Report this offset to the moderators",
-      text: "Report",
-    });
-    communityOffsetPostButton.addEventListener("click", () => {
+    const opButton = (text, title, onClick, kind = "") => {
+      const button = h("button", { class: "ym-sl-op-btn" + kind, type: "button", text, title });
+      button.addEventListener("click", onClick);
+      return button;
+    };
+    communityOffsetPostButton = opButton("Share", "Share the current offset with everyone", () => {
       // Only prompt when the post could actually go out; the same guards run
       // again inside postCommunityOffset as the request's own check.
-      if (!communityOffsetPostReady()) return;
-      openCommunityOffsetGuide();
+      if (communityOffsetPostReady()) openCommunityOffsetGuide();
     });
-    communityOffsetUndoButton.addEventListener("click", () => { undoCommunityOffset(); });
-    communityOffsetReportButton.addEventListener("click", () => { reportCommunityOffset(); });
-
-    const communityOffsetActions = h("div", { class: "ym-sl-community-offset-actions" },
-      communityOffsetPostButton, communityOffsetUndoButton, communityOffsetReportButton
-    );
-    communityOffsetWrap.append(
-      communityOffsetHead, communityOffsetStatus, communityOffsetError, communityOffsetAccount, communityOffsetName, communityOffsetActions
-    );
+    communityOffsetUndoButton = opButton("Undo", "Remove the shared offset you posted", () => { undoCommunityOffset(); });
+    communityOffsetReportButton = opButton("Report", "Report this offset to the moderators", () => { reportCommunityOffset(); });
+    communityOffsetErrorRetry = opButton("Retry", null, () => { retryCommunityOffsetAction(); });
+    communityOffsetErrorCopy = opButton("Copy details", "Copy what went wrong, for a bug report",
+      () => { copyCommunityOffsetDiagnostics(communityOffsetErrorCopy); }, " quiet");
 
     // Options is a pill beside the song-layout switcher, in the empty band
     // above both panels. It used to be a hover-revealed row
@@ -697,604 +532,194 @@
       text: "Options",
     });
 
-    // The remaining controls (track, offset, import mode, upload) moved out of
-    // the toolbar into a draggable overlay. The overlay is a child of <body> on
-    // purpose: .ym-sl-panel sets container-type: size, which makes the panel a
-    // containing block for fixed-position descendants and would trap + clip a
-    // nested overlay (the panel also has overflow: hidden).
-    const optionsOverlay = h("div", { class: "ym-sl-options-overlay ym-sl-op2 hidden" });
-    // Export is ONE card with ONE action, and it only ever writes a TTML the
-    // user imported. Provider lyrics are not exportable: the button stays
-    // disabled until an import gives the File tab raw XML to write. See
-    // canExportTTML / refreshExportButton / exportTTMLFile.
-    exportButton = h("button", {
-      class: "ym-sl-import ym-sl-export-button",
-      type: "button",
-      text: "Export .ttml",
-      title: "Only a TTML file you imported can be exported",
-      "aria-label": "Export the TTML file you imported",
-    });
-    exportButton.disabled = true;
-    exportButton.addEventListener("click", () => exportTTMLFile());
-    const exportActions = h("div", { class: "ym-sl-options-export-actions" }, exportButton);
-    deletePermanentButton = h("button", {
-      class: "ym-sl-import ym-sl-delete-permanent-button hidden",
-      type: "button",
-      title: "Delete the saved lyrics file for this track",
-      "aria-label": "Delete the saved lyrics file",
-      text: "Delete saved",
-    });
-    deletePermanentButton.addEventListener("click", deletePermanentLyricsForCurrentTrack);
+    // The options panel is a child of <body> on purpose: .ym-sl-panel sets
+    // container-type: size, which makes the panel a containing block for
+    // fixed-position descendants and would trap + clip a nested overlay (the
+    // panel also has overflow: hidden).
+    // Export only ever writes a TTML the user imported, so it is on screen only
+    // while there is one. See canExportTTML / refreshExportButton.
+    exportButton = opButton("Export", "Download the imported TTML with this track's offset applied", () => exportTTMLFile());
+    exportButton.hidden = true;
+    deletePermanentButton = opButton("Delete", "Delete the saved lyrics file for this song", deletePermanentLyricsForCurrentTrack, " quiet");
+    deletePermanentButton.hidden = true;
     const legacyCopy = h("button", {
-      type:"button", class:"ym-sl-import ym-sl-legacy-copy",
-      title:"Copy older title-based settings to this recording only",
+      type: "button",
+      class: "ym-sl-op-btn ym-sl-legacy-copy",
+      title: "Copy older title-based settings to this recording only",
+      hidden: "",
     });
-    legacyCopy.hidden = true;
+    fileImportedNote = h("p", { role: "status" });
+    setFileImportedNote("");
 
-    // (H) Cache section. Spicy Lyrics, Aurora Community and Unison results are
-    // cached for up to 30 days; this exposes an explicit purge so a stale or
-    // wrong match can be cleared without nuking unrelated LRCLIB data. The
-    // stores are separate, so every purge func must run here.
-    const cacheSection = h("div", { class: "ym-sl-options-section ym-sl-cache-section" });
-    const cacheStatus = h("div", { class: "ym-sl-cache-status", text: "Spicy Lyrics, Aurora Community and Unison results are cached for up to 30 days." });
-    const cacheClear = h("button", {
-      class: "ym-sl-import ym-sl-cache-clear",
-      type: "button",
-      "aria-label": "Clear cached lyrics",
-      text: "Clear cache",
+    // Cached lyrics. "This song" waits until the song is over, see
+    // queueSongCacheClear() in 12-track-offset-sync. "All songs" purges at once
+    // and cannot be undone, so both sit behind the Clear button. The stores are
+    // separate, so every purge func must run here.
+    songCacheStatus = h("p", { role: "status", text: "Kept for up to 30 days." });
+    const cacheWarning = h("p", { text: "This can't be undone.", hidden: "" });
+    const chooseCache = (open) => {
+      cacheChoices.hidden = cacheWarning.hidden = !open;
+      cacheClear.hidden = songCacheStatus.hidden = open;
+    };
+    const cacheClear = opButton("Clear", "Clear cached lyrics", () => {
+      chooseCache(true);
+      cacheCancel.focus({ preventScroll: true });
     });
-    // The button wipes the cache instantly and irreversibly, so gate it behind an
-    // explicit confirmation: clicking "Clear cache" reveals an "Are you sure?" row
-    // with a RED delete action (trash icon) + a Cancel. The user expected a
-    // confirm step here and was surprised it fired immediately.
-    const cacheConfirm = h("div", { class: "ym-sl-cache-confirm hidden" });
-    const cacheConfirmText = h("div", {
-      class: "ym-sl-cache-confirm-text",
-      text: "Clear all cached lyrics? This cannot be undone.",
+    const closeCacheChoice = () => {
+      chooseCache(false);
+      cacheClear.focus({ preventScroll: true });
+    };
+    const cacheCancel = opButton("Cancel", null, closeCacheChoice, " quiet");
+    songCacheClearButton = opButton("This song", "Clear this song's cached lyrics once it has finished playing", () => {
+      queueSongCacheClear();
+      closeCacheChoice();
     });
-    const cacheConfirmRow = h("div", { class: "ym-sl-cache-confirm-row" });
-    const cacheDelete = h("button", {
-      class: "ym-sl-cache-delete",
-      type: "button",
-      "aria-label": "Delete cached lyrics",
-      title: "Delete cached lyrics",
-    });
-    // Trash-can icon (SVG, white on the red button via currentColor).
-    const trashNS = "http://www.w3.org/2000/svg";
-    const trashSvg = document.createElementNS(trashNS, "svg");
-    trashSvg.setAttribute("viewBox", "0 0 24 24");
-    trashSvg.setAttribute("class", "ym-sl-trash-icon");
-    trashSvg.setAttribute("aria-hidden", "true");
-    trashSvg.setAttribute("focusable", "false");
-    const trashPath = document.createElementNS(trashNS, "path");
-    trashPath.setAttribute("d", "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z");
-    trashPath.setAttribute("fill", "currentColor");
-    trashSvg.appendChild(trashPath);
-    cacheDelete.append(trashSvg, document.createTextNode("Delete"));
-    const cacheCancel = h("button", {
-      class: "ym-sl-cache-cancel",
-      type: "button",
-      text: "Cancel",
-      "aria-label": "Cancel clearing the cache",
-    });
-    cacheConfirmRow.append(cacheDelete, cacheCancel);
-    cacheConfirm.append(cacheConfirmText, cacheConfirmRow);
-
-    function showCacheConfirm() {
-      cacheClear.classList.add("hidden");
-      cacheConfirm.classList.remove("hidden");
-      cacheDelete.focus();
-    }
-    function hideCacheConfirm() {
-      cacheConfirm.classList.add("hidden");
-      cacheClear.classList.remove("hidden");
-    }
-    cacheClear.addEventListener("click", () => {
-      if (cacheClear.disabled) return;
-      showCacheConfirm();
-    });
-    cacheCancel.addEventListener("click", () => hideCacheConfirm());
-    cacheDelete.addEventListener("click", async () => {
-      if (cacheDelete.disabled) return;
-      cacheDelete.disabled = true;
-      cacheCancel.disabled = true;
-      cacheStatus.textContent = "Clearing…";
+    const cacheAll = opButton("All songs", "Clear every cached song now", async () => {
+      closeCacheChoice();
+      songCacheStatus.textContent = "Clearing…";
       try {
-        const [spicyCount, communityCount, unisonCount] = await Promise.all([
-          spicyCacheEntryCount(),
-          communityCacheEntryCount(),
-          unisonCacheEntryCount(),
-        ]);
-        await Promise.all([
-          clearSpicyLyricsCache(),
-          clearCommunityLyricsCache(),
-          clearUnisonLyricsCache(),
-        ]);
-        const count = spicyCount + communityCount + unisonCount;
-        cacheStatus.textContent = count
-          ? `Cleared ${count} cached ${count === 1 ? "entry" : "entries"}.`
-          : "Nothing to clear — the cache was already empty.";
+        const counts = await Promise.all([spicyCacheEntryCount(), communityCacheEntryCount(), unisonCacheEntryCount()]);
+        await Promise.all([clearSpicyLyricsCache(), clearCommunityLyricsCache(), clearUnisonLyricsCache()]);
+        const count = counts.reduce((sum, n) => sum + n, 0);
+        songCacheStatus.textContent = count
+          ? `Cleared ${count} ${count === 1 ? "entry" : "entries"}.`
+          : "Nothing to clear.";
       } catch (error) {
-        cacheStatus.textContent = "Could not clear the cache.";
+        songCacheStatus.textContent = "Couldn't clear the cache.";
         alWarn("clear cache failed:", error);
       }
-      cacheDelete.disabled = false;
-      cacheCancel.disabled = false;
-      hideCacheConfirm();
-    });
-    cacheSection.append(cacheStatus, cacheClear, cacheConfirm);
+    }, " danger");
+    const cacheChoices = h("div", { class: "ym-sl-op-actions", hidden: "" }, cacheCancel, songCacheClearButton, cacheAll);
 
-    // ---- Options body: ADAPTIVE SHELL -------------------
-    // The add-ons panel's split, reused here: one rail, one scrolling pane,
-    // and a single red marker that slides between rows. The old build stacked
-    // absolutely positioned pages inside a height it measured itself; one missed
-    // measurement left the visible page blank or put its controls under an
-    // invisible sibling. Here only the active page is in flow, so there is
-    // nothing to measure and nothing to overlap.
-    // YouTube Music enforces Trusted Types: assigning SVG markup with innerHTML
-    // throws and aborts buildUI, taking the Options pill and the Lyrics tab with
-    // it. Build the icons as real SVG nodes instead.
-    const OP_SVG_NS = "http://www.w3.org/2000/svg";
-    const opSvgNode = (tag, attrs) => {
-      const node = document.createElementNS(OP_SVG_NS, tag);
-      for (const key in attrs) node.setAttribute(key, attrs[key]);
-      return node;
-    };
-    const opIcon = (draw, className) => {
-      const el = h("span", { class: className, "aria-hidden": "true" });
-      const svg = opSvgNode("svg", {
-        viewBox: "0 0 24 24",
-        fill: "none",
-        stroke: "currentColor",
-        "stroke-width": "1.8",
-        "stroke-linecap": "round",
-        "stroke-linejoin": "round",
-        focusable: "false",
-        "aria-hidden": "true",
-      });
-      draw(svg);
-      el.appendChild(svg);
-      return el;
-    };
-    const OP_ICON = {
-      sliders: (svg) => {
-        svg.appendChild(opSvgNode("path", { d: "M4 7h9M17 7h3M4 17h3M11 17h9" }));
-        svg.appendChild(opSvgNode("circle", { cx: "15", cy: "7", r: "2" }));
-        svg.appendChild(opSvgNode("circle", { cx: "9", cy: "17", r: "2" }));
-      },
-      sync: (svg) => {
-        ["M12 7v5l3 2", "M20 12a8 8 0 1 1-2.34-5.66", "M20 4v4h-4"]
-          .forEach((d) => svg.appendChild(opSvgNode("path", { d })));
-      },
-      file: (svg) => {
-        ["M7 3h7l4 4v14H7z", "M14 3v5h5", "M9 13h6M9 17h5"]
-          .forEach((d) => svg.appendChild(opSvgNode("path", { d })));
-      },
-      cache: (svg) => {
-        svg.appendChild(opSvgNode("ellipse", { cx: "12", cy: "6", rx: "7", ry: "3" }));
-        ["M5 6v6c0 1.66 3.13 3 7 3s7-1.34 7-3V6", "M5 12v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"]
-          .forEach((d) => svg.appendChild(opSvgNode("path", { d })));
-      },
-      close: (svg) => {
-        svg.appendChild(opSvgNode("path", { d: "M6 6l12 12M18 6L6 18", "stroke-width": "2" }));
-      },
-    };
-    const optionPageId = (id) => "ym-sl-op-page-" + id;
-    const optionTabId = (id) => "ym-sl-op-tab-" + id;
-    const optionPageHead = (title, copy) => h("header", { class: "ym-sl-op-pagehead" },
-      h("h2", { class: "ym-sl-op-pagetitle", text: title }),
-      h("p", { class: "ym-sl-op-pagesub", text: copy })
-    );
-    const optionCard = (title, copy, ...children) => h("section", { class: "ym-sl-op-card" },
-      title ? h("div", { class: "ym-sl-op-cardhead" },
-        h("h3", { class: "ym-sl-op-cardtitle", text: title }),
-        copy ? h("p", { class: "ym-sl-op-cardcopy", text: copy }) : null
-      ) : null,
-      ...children
-    );
-
-    const panelSync = h("section", {
-      class: "ym-sl-op-page",
-      id: optionPageId("sync"),
-      role: "tabpanel",
-      "aria-labelledby": optionTabId("sync"),
-      tabindex: "-1",
-    },
-      optionPageHead(
-        "Sync & timing",
-        "Negative values show lyrics earlier. Positive values show them later."
-      ),
-      optionCard(
-        "Track offset",
-        "Adjust this track on top of global timing.",
-        videoOffsetWrap,
-        h("div", { class: "ym-sl-global-offset-note", hidden: true }),
-        communityOffsetWrap
-      ),
-      optionCard(
-        "Global timing",
-        "Applies to every song. Set to 0 ms to share community offsets.",
-        globalControl
-      )
-    );
-
-    // Per-SONG cache controls, in the File tab next to the import buttons. The
-    // global purge lives in the Cache tab; this one only ever touches the track
-    // that is on screen, and it cannot run while that track is playing — see
-    // queueSongCacheClear() in 12-track-offset-sync.
-    fileImportedNote = h("div", { class: "ym-sl-file-note hidden", role: "status" });
-    songCacheStatus = h("div", { class: "ym-sl-file-note ym-sl-song-cache-status" });
-    songCacheClearButton = h("button", {
-      class: "ym-sl-import ym-sl-song-cache-clear hidden",
-      type: "button",
-      title: "Drop this song's cached lyrics once it has finished playing",
-      "aria-label": "Clear this song's cached lyrics",
-      text: "Clear cache for this song",
-    });
-    songCacheClearButton.addEventListener("click", () => {
-      if (songCacheClearButton.disabled) return;
-      queueSongCacheClear();
-    });
-    const panelFile = h("section", {
-      class: "ym-sl-op-page",
-      id: optionPageId("file"),
-      role: "tabpanel",
-      "aria-labelledby": optionTabId("file"),
-      tabindex: "-1",
-    },
-      optionPageHead(
-        "Lyrics file",
-        "Import a lyrics file, export a TTML you imported, or clear this song's lookup."
-      ),
-      optionCard(
-        "Import",
-        "Choose a TTML, LRC or ALRC (.alrc) file and whether to save it for this song.",
-        importMode,
-        h("div", { class: "ym-sl-options-file-actions" }, importButton, deletePermanentButton),
-        legacyCopy, fileImportedNote
-      ),
-      optionCard(
-        "Export",
-        "Writes back the TTML file you imported, with this track's offset applied. Lyrics loaded from a provider can't be exported.",
-        exportActions
-      ),
-      optionCard(
-        "This song's cache",
-        "The cached lookup is dropped only after this track has finished playing.",
-        songCacheStatus,
-        songCacheClearButton
-      )
-    );
-
-    const panelCache = h("section", {
-      class: "ym-sl-op-page",
-      id: optionPageId("cache"),
-      role: "tabpanel",
-      "aria-labelledby": optionTabId("cache"),
-      tabindex: "-1",
-    },
-      optionPageHead(
-        "Cache",
-        "Spicy Lyrics, Aurora Community and Unison results are kept for up to 30 days so repeats load instantly."
-      ),
-      optionCard(
-        "Stored results",
-        "Clearing is immediate and cannot be undone.",
-        cacheSection
-      )
-    );
-
+    timingDial = buildTimingDial();
+    const optionRow = (title, note, ...actions) => h("div", { class: "ym-sl-op-row" },
+      h("div", { class: "ym-sl-op-text" }, h("h3", { text: title }), ...note), ...actions);
     const optionSections = [
-      { id: "sync", label: "Sync & timing", hint: "Offset & community", icon: OP_ICON.sync, panel: panelSync },
-      { id: "file", label: "Lyrics file", hint: "Import & export", icon: OP_ICON.file, panel: panelFile },
-      { id: "cache", label: "Cache", hint: "Stored results", icon: OP_ICON.cache, panel: panelCache },
+      ["timing", "Timing", [timingDial.el]],
+      ["sharing", "Sharing", [h("div", { class: "ym-sl-op-share" },
+        communityOffsetTitle,
+        h("p", null, communityOffsetStatus, " ", communityOffsetProfile, " ", communityOffsetGuidelines),
+        h("div", { class: "ym-sl-op-actions" }, communityOffsetName, communityOffsetPostButton, communityOffsetUndoButton,
+          communityOffsetReportButton, communityOffsetErrorRetry, communityOffsetErrorCopy)
+      )]],
+      ["lyrics", "Lyrics", [
+        optionRow("Lyrics file", [fileImportedNote],
+          h("div", { class: "ym-sl-op-actions" }, legacyCopy, deletePermanentButton, exportButton, importButton)),
+        keepImport,
+        optionRow("Cached lyrics", [songCacheStatus, cacheWarning],
+          h("div", { class: "ym-sl-op-actions" }, cacheClear), cacheChoices),
+      ]],
     ];
-    // Options opens on Sync, the reason the panel exists (offset + community).
-    const DEFAULT_OPTION_TAB = 0;
-    let activeOptionIndex = DEFAULT_OPTION_TAB;
-    let optionsSwapFinish = null;
-    let optionsLayoutRaf = 0;
-    let optionsEntrancePending = false;
-    let optionsFocusBefore = null;
-
-    const optionsMotionOK = () =>
-      !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-    const optionsTabs = h("div", {
-      class: "ym-sl-op-tabs",
-      role: "tablist",
-      "aria-label": "Options sections",
-    });
-    const optionsIndicator = h("span", { class: "ym-sl-op-ind", "aria-hidden": "true" });
-    optionsTabs.appendChild(optionsIndicator);
-
-    const optionTabs = optionSections.map((section, index) => {
+    const optionTabs = optionSections.map(([id, label], index) => {
       const tab = h("button", {
-        class: "ym-sl-op-tab" + (index === DEFAULT_OPTION_TAB ? " is-active" : ""),
         type: "button",
         role: "tab",
-        id: optionTabId(section.id),
-        "aria-controls": optionPageId(section.id),
-        "aria-selected": index === DEFAULT_OPTION_TAB ? "true" : "false",
-        tabindex: index === DEFAULT_OPTION_TAB ? "0" : "-1",
-      },
-        opIcon(section.icon, "ym-sl-op-tabicon"),
-        h("span", { class: "ym-sl-op-tabcopy" },
-          h("strong", { text: section.label }),
-          h("small", { text: section.hint })
-        )
-      );
-      tab.addEventListener("click", () => switchOptionTab(index, { focusTab: true }));
-      tab.addEventListener("keydown", (event) => {
-        const key = event.key;
-        let next = null;
-        if (key === "ArrowDown" || key === "ArrowRight") next = (index + 1) % optionSections.length;
-        else if (key === "ArrowUp" || key === "ArrowLeft") next = (index - 1 + optionSections.length) % optionSections.length;
-        else if (key === "Home") next = 0;
-        else if (key === "End") next = optionSections.length - 1;
-        if (next == null) return;
-        event.preventDefault();
-        switchOptionTab(next, { focusTab: true });
+        id: "ym-sl-op-tab-" + id,
+        "aria-controls": "ym-sl-op-pane-" + id,
+        "aria-selected": String(!index),
+        tabindex: index ? "-1" : "0",
+        text: label,
       });
-      optionsTabs.appendChild(tab);
+      tab.addEventListener("click", () => switchOptionTab(index));
+      tab.addEventListener("keydown", (event) => {
+        const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: optionSections.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        switchOptionTab((next + optionSections.length) % optionSections.length);
+      });
       return tab;
     });
-
-    optionSections.forEach((section, index) => {
-      const active = index === DEFAULT_OPTION_TAB;
-      section.panel.hidden = !active;
-      section.panel.inert = !active;
-      section.panel.setAttribute("aria-hidden", active ? "false" : "true");
+    const optionPanes = optionSections.map(([id, , children], index) => {
+      const pane = h("div", {
+        class: "ym-sl-op-pane is-" + id,
+        id: "ym-sl-op-pane-" + id,
+        role: "tabpanel",
+        "aria-labelledby": "ym-sl-op-tab-" + id,
+      }, ...children);
+      pane.inert = index > 0;
+      return pane;
     });
-
-    const optionsReel = h("div", { class: "ym-sl-op-reel" });
-    optionSections.forEach((section) => optionsReel.appendChild(section.panel));
-    const optionsScroll = h("div", { class: "ym-sl-op-scroll", tabindex: "-1" }, optionsReel);
-    const optionsPane = h("main", { class: "ym-sl-op-pane" }, optionsScroll);
-    const optionsRail = h("aside", { class: "ym-sl-op-rail" },
-      h("div", { class: "ym-sl-op-railhead", text: "Settings" }),
-      optionsTabs,
-      h("div", { class: "ym-sl-op-railfoot", text: "Changes save as you go." })
-    );
-    const optionsBody = h("div", { class: "ym-sl-op-body" }, optionsRail, optionsPane);
-
-    const optionsHeading = h("span", { class: "ym-sl-op-title", id: "ym-sl-op-heading", text: "Options" });
-    const optionsShellClose = h("button", {
-      class: "ym-sl-op-close",
-      type: "button",
-      title: "Close options",
-      "aria-label": "Close options",
-    }, opIcon(OP_ICON.close, "ym-sl-op-closesvg"));
-    const optionsShellHead = h("header", { class: "ym-sl-op-head" },
-      h("div", { class: "ym-sl-op-brand" },
-        opIcon(OP_ICON.sliders, "ym-sl-op-mark"),
-        h("div", { class: "ym-sl-op-brandcopy" }, optionsHeading)
-      ),
-      optionsShellClose
-    );
-    const optionsShell = h("section", {
-      class: "ym-sl-op-shell",
-      role: "dialog",
-      "aria-labelledby": "ym-sl-op-heading",
-    }, optionsShellHead, optionsBody);
-
-    function positionOptionIndicator(instant) {
-      const tab = optionTabs[activeOptionIndex];
-      if (!tab) return;
-      if (instant) {
-        optionsIndicator.classList.remove("ready");
-        void optionsIndicator.offsetWidth;
-      }
-      optionsIndicator.style.height = tab.offsetHeight + "px";
-      optionsIndicator.style.transform = "translateY(" + tab.offsetTop + "px)";
-      optionsIndicator.style.opacity = tab.offsetHeight ? "1" : "0";
-      optionsIndicator.classList.add("ready");
-    }
-
-    function syncOptionEdges() {
-      const max = optionsScroll.scrollHeight - optionsScroll.clientHeight;
-      optionsPane.classList.toggle("has-top", optionsScroll.scrollTop > 2);
-      optionsPane.classList.toggle("has-bottom", max > 2 && optionsScroll.scrollTop < max - 2);
-    }
-
-    function settleOptionSwap() {
-      const finish = optionsSwapFinish;
-      optionsSwapFinish = null;
-      if (finish) finish();
-    }
-
-    function reelOptionPages(oldPage, newPage, dir) {
-      const span = Math.max(optionsScroll.clientHeight, 260);
-      const dur = 380;
-      const ease = "cubic-bezier(.32,.72,0,1)";
-      oldPage.style.position = "absolute";
-      oldPage.style.top = "0";
-      oldPage.style.left = "0";
-      oldPage.style.right = "0";
-      oldPage.style.width = "100%";
-      oldPage.style.pointerEvents = "none";
-      newPage.style.position = "absolute";
-      newPage.style.top = "0";
-      newPage.style.left = "0";
-      newPage.style.right = "0";
-      newPage.style.width = "100%";
-      newPage.style.pointerEvents = "none";
-      optionsScroll.style.overflowY = "hidden";
-      const out = oldPage.animate(
-        [{ opacity: 1, transform: "translateY(0px)" },
-         { opacity: 0, transform: "translateY(" + (-span * dir) + "px)" }],
-        { duration: dur, easing: ease }
-      );
-      const inn = newPage.animate(
-        [{ opacity: 0, transform: "translateY(" + (span * dir) + "px)" },
-         { opacity: 1, transform: "translateY(0px)" }],
-        { duration: dur, easing: ease }
-      );
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        try { out.cancel(); inn.cancel(); } catch (_) {}
-        oldPage.hidden = true;
-        oldPage.removeAttribute("style");
-        newPage.hidden = false;
-        newPage.removeAttribute("style");
-        optionsScroll.style.overflowY = "";
-        if (optionsSwapFinish === finish) optionsSwapFinish = null;
-        syncOptionEdges();
-      };
-      optionsSwapFinish = finish;
-      out.onfinish = finish;
-      inn.onfinish = finish;
-      window.setTimeout(finish, dur + 90);
-    }
-
-    function switchOptionTab(next, opts) {
-      if (next < 0 || next >= optionSections.length) return;
-      if (next === activeOptionIndex) {
-        if (opts && opts.focusTab) optionTabs[next].focus({ preventScroll: true });
-        return;
-      }
-      settleOptionSwap();
-      const oldIndex = activeOptionIndex;
-      const dir = next > oldIndex ? 1 : -1;
-      const oldPage = optionSections[oldIndex].panel;
-      const newPage = optionSections[next].panel;
-      activeOptionIndex = next;
+    let activeOptionTab = 0;
+    function switchOptionTab(next) {
+      activeOptionTab = next;
       optionTabs.forEach((tab, i) => {
-        const on = i === next;
-        tab.classList.toggle("is-active", on);
-        tab.setAttribute("aria-selected", on ? "true" : "false");
-        tab.tabIndex = on ? 0 : -1;
+        tab.setAttribute("aria-selected", String(i === next));
+        tab.tabIndex = i === next ? 0 : -1;
+        optionPanes[i].inert = i !== next;
       });
-      optionSections.forEach((section, i) => {
-        const on = i === next;
-        section.panel.inert = !on;
-        section.panel.setAttribute("aria-hidden", on ? "false" : "true");
-      });
-      newPage.hidden = false;
-      optionsScroll.scrollTop = 0;
-      positionOptionIndicator(false);
-      if (optionsMotionOK() && typeof oldPage.animate === "function") {
-        reelOptionPages(oldPage, newPage, dir);
-      } else {
-        oldPage.hidden = true;
-        syncOptionEdges();
-      }
-      if (opts && opts.focusTab) {
-        optionTabs[next].focus({ preventScroll: true });
-      }
+      chooseCache(false);
+      optionTabs[next].focus({ preventScroll: true });
     }
 
-    function playOptionEntrance() {
-      if (!optionsMotionOK() || optionsOverlay.classList.contains("ym-sl-options-docked")) return;
-      optionTabs.forEach((tab, i) => {
-        if (!tab.animate) return;
-        tab.animate(
-          [{ opacity: 0, transform: "translateX(-12px)" }, { opacity: 1, transform: "none" }],
-          { duration: 420, delay: 30 + i * 45, easing: "cubic-bezier(.34,1.4,.5,1)", fill: "backwards" }
-        );
-      });
-      const page = optionSections[activeOptionIndex].panel;
-      if (page && page.animate) {
-        page.animate(
-          [{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }],
-          { duration: 420, delay: 70, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" }
-        );
-      }
-    }
+    // YouTube Music enforces Trusted Types: assigning SVG markup with innerHTML
+    // throws and aborts buildUI, taking the Options pill and the Lyrics tab with
+    // it. Build the icon as real SVG nodes instead.
+    const closeIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const closePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    closeIcon.setAttribute("viewBox", "0 0 24 24");
+    closeIcon.setAttribute("aria-hidden", "true");
+    closePath.setAttribute("d", "M7 7l10 10M17 7L7 17");
+    closeIcon.appendChild(closePath);
+    const optionsClose = h("button", {
+      class: "ym-sl-op-close", type: "button", title: "Close options", "aria-label": "Close options",
+    }, closeIcon);
+    const optionsHead = h("header", { class: "ym-sl-op-head" },
+      h("div", { class: "ym-sl-op-tabs", role: "tablist", "aria-label": "Options" }, ...optionTabs), optionsClose);
+    const optionsOverlay = h("div", {
+      class: "ym-sl-options-overlay ym-sl-op hidden", role: "dialog", "aria-label": "Options",
+    }, optionsHead, h("div", { class: "ym-sl-op-panes" }, ...optionPanes));
 
-    function queueOptionLayout(entrance) {
-      if (entrance) optionsEntrancePending = true;
-      if (optionsLayoutRaf) return;
-      optionsLayoutRaf = requestAnimationFrame(() => {
-        optionsLayoutRaf = 0;
-        if (optionsOverlay.classList.contains("hidden")) return;
-        positionOptionIndicator(true);
-        syncOptionEdges();
-        if (optionsEntrancePending) {
-          optionsEntrancePending = false;
-          playOptionEntrance();
-        }
-      });
-    }
-
-    function openOptionsPanel() {
-      if (!optionsOverlay.classList.contains("hidden")) return;
-      optionsFocusBefore = document.activeElement;
-      settleOptionSwap();
-      optionsOverlay.classList.remove("hidden");
-      refreshFileTabState();
-      optionsScroll.scrollTop = 0;
-      queueOptionLayout(true);
-      requestAnimationFrame(() => {
-        optionTabs[activeOptionIndex].focus({ preventScroll: true });
-      });
-    }
-
+    let optionsFocusBefore = null;
+    const isOptionsClosed = () => optionsOverlay.classList.contains("hidden");
     function closeOptionsPanel() {
-      if (optionsOverlay.classList.contains("hidden")) return;
-      if (optionsOverlay.classList.contains("ym-sl-options-docked")) return;
+      if (isOptionsClosed() || optionsOverlay.classList.contains("ym-sl-options-docked")) return;
       closeCommunityOffsetGuide(false);
       optionsOverlay.classList.add("hidden");
       if (optionsFocusBefore && optionsFocusBefore.isConnected) {
         optionsFocusBefore.focus({ preventScroll: true });
       }
     }
-
-    optionsOverlay.replaceChildren(optionsShell);
-    makeDraggable(optionsOverlay, optionsShellHead);
+    makeDraggable(optionsOverlay, optionsHead);
+    // The fullscreen button toggles the class itself, then calls this.
     optionsOverlay._staggerOpen = () => {
-      if (optionsOverlay.classList.contains("hidden")) return;
-      settleOptionSwap();
-      refreshFileTabState();
-      optionsScroll.scrollTop = 0;
-      queueOptionLayout(true);
-      optionTabs[activeOptionIndex].focus({ preventScroll: true });
+      if (!isOptionsClosed()) optionTabs[activeOptionTab].focus({ preventScroll: true });
     };
-    // (No _exportActions handoff: nothing ever read it.)
     if (window.MutationObserver) {
-      // Other features (fullscreen, PiP) show this overlay by removing the
-      // hidden class themselves. Re-measure on that class change instead of
-      // assuming our own button is the only way in.
-      const optionsVisibilityObserver = new MutationObserver(() => {
-        if (!optionsOverlay.classList.contains("hidden")) queueOptionLayout(true);
-      });
-      optionsVisibilityObserver.observe(optionsOverlay, { attributes: true, attributeFilter: ["class"] });
+      // Fullscreen and PiP show this panel by removing the hidden class
+      // themselves, so refresh on that instead of on our own button.
+      let wasClosed = true;
+      new MutationObserver(() => {
+        const closed = isOptionsClosed();
+        if (wasClosed && !closed) {
+          chooseCache(false);
+          timingDial.rest();
+          refreshFileTabState();
+        }
+        wasClosed = closed;
+      }).observe(optionsOverlay, { attributes: true, attributeFilter: ["class"] });
     }
     optionsButton.addEventListener("click", () => {
-      if (optionsOverlay.classList.contains("hidden")) openOptionsPanel();
-      else closeOptionsPanel();
+      if (!isOptionsClosed()) {
+        closeOptionsPanel();
+        return;
+      }
+      optionsFocusBefore = document.activeElement;
+      optionsOverlay.classList.remove("hidden");
+      optionTabs[activeOptionTab].focus({ preventScroll: true });
     });
-    optionsShellClose.addEventListener("click", closeOptionsPanel);
+    optionsClose.addEventListener("click", closeOptionsPanel);
     optionsOverlay.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
         closeOptionsPanel();
       }
     });
-    optionsScroll.addEventListener("scroll", syncOptionEdges, { passive: true });
     window.addEventListener("resize", () => {
-      if (!optionsOverlay.classList.contains("hidden")) queueOptionLayout(false);
       // The next-up strip's hover shift is measured, so a width change has to
       // re-measure it (it lives in the fullscreen overlay, not this panel).
       if (fsNextUp) syncFsNextUpShift();
     });
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => {
-        if (!optionsOverlay.classList.contains("hidden")) queueOptionLayout(false);
-      }).catch(() => {});
-    }
-    if (window.ResizeObserver) {
-      // Sizing the rail marker from a single frame can leave it a few pixels
-      // taller than the active row when Satoshi swaps in after measurement.
-      // Watching the tab stack catches that reflow without reintroducing any
-      // page-height measuring or animation.
-      const optionsTabObserver = new ResizeObserver(() => {
-        if (!optionsOverlay.classList.contains("hidden")) positionOptionIndicator(true);
-      });
-      optionsTabObserver.observe(optionsTabs);
-    }
     document.body.appendChild(optionsOverlay);
 
     const lyricsContainer = h("div", { class: "LyricsContainer" });
@@ -1306,7 +731,7 @@
     linesRoot = h("div", { class: "VirtualLyricsContainer" });
     linesRoot.appendChild(h("div", {
       class: "ym-sl-empty",
-      text: "Drop a .ttml or .lrc file here, or use Upload to load synced lyrics.",
+      text: "Drop a .ttml or .lrc file here, or use Import to load synced lyrics.",
     }));
     scrollContainer.appendChild(linesRoot);
     content.appendChild(scrollContainer);
@@ -1347,7 +772,7 @@
       event.preventDefault();
       panelEl.classList.remove("drag");
       const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-      if (file) readFile(file, importMode.value);
+      if (file) readFile(file, importDuration());
     });
 
     lineScrollEl = content;

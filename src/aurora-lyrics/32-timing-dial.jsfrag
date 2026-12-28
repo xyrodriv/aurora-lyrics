@@ -1,0 +1,483 @@
+  /* ---- Options: the Timing tab ----------------------------------------------
+     A wheel that turns under a fixed needle, with the value above it as rolling
+     digits. It edits one of two offsets: this track's, in tenths of a second, or
+     the global one, in steps of 10 ms. The offsets themselves live with the rest
+     of the timing code; this only reads and sets them. */
+  const TIMING_SCOPES = {
+    // setVideoOffsetMs and refreshGlobalTiming enforce the same limits and steps.
+    track: { max: 60000, step: 100, unit: "s", show: (ms) => (ms / 1000).toFixed(1), read: (text) => parseFloat(text) * 1000 },
+    global: { max: 2000, step: 10, unit: "ms", show: String, read: parseFloat },
+  };
+  const TIMING_FONT = '"SpicyLyrics", -apple-system, "Segoe UI", sans-serif';
+  const TIMING_STEP_PX = 10;
+  const TIMING_SPRING = 17;
+
+  function signedTiming(ms, scope) {
+    return (ms > 0 ? "+" : ms < 0 ? "\u2212" : "") + TIMING_SCOPES[scope].show(Math.abs(ms));
+  }
+
+  function buildTimingDial() {
+    const icon = (path) => {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      line.setAttribute("d", path);
+      svg.appendChild(line);
+      return svg;
+    };
+    const cell = () => h("span", null, h("i"));
+    const signCell = h("span");
+    const [thousands, hundreds, tens, point, ones, zero] = Array.from({ length: 6 }, cell);
+    const digitCells = [[thousands, 3], [hundreds, 2], [tens, 1], [ones, 0]];
+    // One strip per digit, moved up and down behind a one-line window.
+    for (const [el] of digitCells) el.firstChild.textContent = Array.from("01234567890").join("\n");
+    point.firstChild.textContent = ".";
+    zero.firstChild.textContent = "0";
+    const reel = h("span", { class: "ym-sl-op-reel", "aria-hidden": "true" },
+      signCell, thousands, hundreds, tens, point, ones, zero);
+    const milli = h("i", { text: "m" });
+    const number = h("input", {
+      type: "text", inputmode: "decimal", autocomplete: "off", spellcheck: "false", "aria-label": "Offset",
+    });
+    const nudgeButton = (steps, label, title, path) => {
+      const button = h("button", { class: "ym-sl-op-nudge", type: "button", "aria-label": label, title }, icon(path));
+      let timer = 0;
+      let held = false;
+      const stop = () => clearInterval(timer);
+      button.addEventListener("pointerdown", (event) => {
+        if (event.button) return;
+        held = false;
+        clearInterval(timer);
+        // Hold to keep going.
+        timer = setTimeout(() => {
+          held = true;
+          timer = setInterval(() => nudge(steps), 70);
+        }, 380);
+      });
+      for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, stop);
+      button.addEventListener("click", () => {
+        if (!held) nudge(steps);
+        held = false;
+      });
+      return button;
+    };
+    const canvas = h("canvas");
+    const ruler = h("div", { class: "ym-sl-op-ruler", role: "slider", tabindex: "0", "aria-label": "Offset. Drag to adjust" },
+      canvas, h("span", { class: "ym-sl-op-needle", "aria-hidden": "true" }));
+    const scopeButtons = [["track", "This song"], ["global", "Every song"]].map(([id, text]) =>
+      h("button", {
+        type: "button", role: "radio", "data-scope": id, text,
+        "aria-checked": String(id === "track"), tabindex: id === "track" ? "0" : "-1",
+      }));
+    const scopeSwitch = h("div", { class: "ym-sl-op-scope", role: "radiogroup", "aria-label": "Apply timing to" }, ...scopeButtons);
+    const also = h("p");
+    const reset = h("button", { class: "ym-sl-op-btn quiet", type: "button", text: "Reset" });
+    const root = h("div", { class: "ym-sl-op-timing" },
+      h("div", { class: "ym-sl-op-value" },
+        nudgeButton(-1, "Show lyrics earlier", "Earlier", "M6 12h12"),
+        h("label", { class: "ym-sl-op-number" }, reel, number, h("span", { class: "ym-sl-op-unit" }, milli, "s")),
+        nudgeButton(1, "Show lyrics later", "Later", "M6 12h12M12 6v12")),
+      ruler,
+      h("div", { class: "ym-sl-op-foot" }, scopeSwitch, also, reset)
+    );
+
+    const ink = canvas.getContext("2d");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let scope = "track";
+    let seen = 0;        // the value last drawn, so a change from elsewhere is noticed
+    let shown = 0;       // where the wheel is, in ms, between steps while it moves
+    let wheelFrame = 0;
+    let drag = null;
+    let rolling = false; // a flick is still turning the wheel
+    let width = 0;
+    let height = 0;
+    let rolled = 0;      // where the digits are, in steps
+    let rollSpeed = 0;
+    let rollFrame = 0;
+    let rollTime = 0;
+    let mix = 0;         // 0 shows seconds, 1 shows milliseconds, between while switching
+    let mixSpeed = 0;
+
+    const current = () => scope === "global"
+      ? currentSettings.globalOffsetMs
+      : (editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs);
+
+    function setValue(value) {
+      const { max, step } = TIMING_SCOPES[scope];
+      const ms = clamp(Math.round(value / step) * step, -max, max) || 0;
+      if (ms === current()) return;
+      if (scope === "track") {
+        setVideoOffsetMs(ms, true);
+        return;
+      }
+      const previous = currentSettings.globalOffsetMs;
+      currentSettings.globalOffsetMs = ms;
+      // The content script saves this once the listener lets go; see saveGlobalTiming there.
+      root.dataset.globalOffsetMs = String(ms);
+      refreshGlobalTiming(previous);
+    }
+
+    // Each tick sits on a cylinder: its distance from the needle becomes an angle, and
+    // ticks further round are narrower, shorter and dimmer.
+    function drawWheel() {
+      if (!width) return;
+      const sharp = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(width * sharp) || canvas.height !== Math.round(height * sharp)) {
+        canvas.width = Math.round(width * sharp);
+        canvas.height = Math.round(height * sharp);
+      }
+      ink.setTransform(sharp, 0, 0, sharp, 0, 0);
+      ink.clearRect(0, 0, width, height);
+
+      const radius = width * .62;
+      const eye = width * 1.5;
+      const edge = 1.42;
+      const place = (angle) => {
+        const depth = eye / (eye + radius * (1 - Math.cos(angle)));
+        return { x: width / 2 + Math.sin(angle) * radius * depth, size: depth, bend: (1 - Math.cos(angle)) * 13, turn: Math.cos(angle) };
+      };
+      const line = (from, to, y) => {
+        for (let i = 0; i <= 40; i++) {
+          const at = place(from + (to - from) * i / 40);
+          ink.lineTo(at.x, 26 + at.bend + (y - 26) * at.size);
+        }
+      };
+
+      // The surface: lit in the middle, falling into shadow at the sides.
+      const light = ink.createLinearGradient(place(-edge).x, 0, place(edge).x, 0);
+      for (const [stop, alpha] of [[0, 0], [.16, .035], [.5, .13], [.84, .035], [1, 0]]) {
+        light.addColorStop(stop, "rgba(255, 255, 255, " + alpha + ")");
+      }
+      ink.fillStyle = light;
+      ink.beginPath();
+      line(-edge, edge, 4);
+      line(edge, -edge, 48);
+      ink.fill();
+
+      const middle = shown / TIMING_SCOPES[scope].step;
+      const reach = edge * radius / TIMING_STEP_PX;
+      const ends = [TIMING_SCOPES.track, TIMING_SCOPES.global].map((kind) => kind.max / kind.step);
+      const end = Math.max(...ends);
+      ink.textAlign = "center";
+      ink.font = "500 12px " + TIMING_FONT;
+      ink.fillStyle = "#fff";
+      for (let i = Math.max(-end, Math.ceil(middle - reach)); i <= Math.min(end, middle + reach); i++) {
+        const steps = Math.abs(i);
+        // The two scales end in different places. Past its own end, a scale fades with the switch.
+        const there = (steps <= ends[0] ? 1 - mix : 0) + (steps <= ends[1] ? mix : 0);
+        if (there < .01) continue;
+        const at = place((i - middle) * TIMING_STEP_PX / radius);
+        const big = i % 10 === 0;
+        const half = (big ? 14 : 7) * at.size;
+        const thick = Math.max(.7, 2 * at.turn);
+        ink.globalAlpha = there * Math.min(1, at.turn * 1.15) * (big ? 1 : .55);
+        ink.fillRect(at.x - thick / 2, 26 + at.bend - half, thick, half * 2);
+        if (!big) continue;
+        const sign = i > 0 ? "+" : i < 0 ? "\u2212" : "";
+        const alpha = clamp(at.turn * 1.6 - .5, 0, .9);
+        ink.save();
+        ink.translate(at.x, 26 + at.bend + 42 * at.size);
+        ink.scale(at.turn * at.size, at.size);
+        if (!i) {
+          ink.globalAlpha = alpha;
+          ink.fillText("0", 0, 0);
+        } else {
+          // Seconds roll out as milliseconds roll in.
+          for (const [text, part, from, last] of [[steps / 10, 1 - mix, -11, ends[0]], [steps * 10, mix, 11, ends[1]]]) {
+            if (part < .01 || steps > last) continue;
+            ink.globalAlpha = alpha * part * part;
+            ink.fillText(sign + text, 0, from * (1 - part));
+          }
+        }
+        ink.restore();
+      }
+      ink.globalAlpha = 1;
+    }
+
+    function sizeCell(el, amount, em) {
+      // Changing a width moves the whole row, so skip it unless a digit is coming or going.
+      const next = (amount * em).toFixed(3);
+      if (el.dataset.width === next) return;
+      el.dataset.width = next;
+      el.style.width = next + "em";
+      el.style.opacity = String(amount * amount);
+    }
+
+    function drawDigits() {
+      const count = Math.abs(rolled);
+      const sign = rolled < 0 ? "\u2212" : "+";
+      if (signCell.textContent !== sign) signCell.textContent = sign;
+      sizeCell(signCell, clamp(count, 0, 1), .62);
+      for (const [el, power] of digitCells) {
+        const unit = 10 ** power;
+        // A digit turns together with the one after it, as that one passes 9.
+        const digit = Math.floor(count / unit) % 10 + (power ? clamp(count % unit - (unit - 1), 0, 1) : count % 1);
+        el.firstChild.style.transform = "translateY(" + (-digit * 1.05) + "em)";
+        // Seconds always show two digits, like 0.0. Ones milliseconds don't need roll up and out,
+        // clipped so the next digit on the strip does not show under them.
+        const needed = clamp(count - (unit - 1), 0, 1);
+        const leaving = power < 2 && mix < 1 ? mix * (1 - needed) : 0;
+        el.style.transform = leaving ? "translateY(" + (-leaving * 1.05) + "em)" : "";
+        el.style.clipPath = leaving ? "inset(0 -1em)" : "";
+        sizeCell(el, Math.max(power < 2 ? 1 - mix : 0, needed), .63);
+      }
+      sizeCell(point, 1 - mix, .25);
+      sizeCell(zero, mix, .63);
+      sizeCell(milli, mix, .9);
+      point.firstChild.style.transform = "translateY(" + (-mix * 1.05) + "em)";
+      zero.firstChild.style.transform = "translateY(" + ((1 - mix) * 1.05) + "em)";
+    }
+
+    function restDigits() {
+      cancelAnimationFrame(rollFrame);
+      rollFrame = rollSpeed = mixSpeed = 0;
+      mix = scope === "global" ? 1 : 0;
+      rolled = current() / TIMING_SCOPES[scope].step;
+      reel.classList.remove("rolling");
+      drawDigits();
+      drawWheel();
+    }
+
+    // The digits glide to the value on a spring with no bounce, so they always come to
+    // rest on a whole number, even while the wheel is held between two steps.
+    function rollDigits() {
+      if (still.matches) return restDigits();
+      if (rollFrame) return;
+      rollTime = performance.now();
+      reel.classList.add("rolling");
+      const go = (now) => {
+        const time = clamp((now - rollTime) / 1000, 0, .05);
+        const goal = current() / TIMING_SCOPES[scope].step;
+        const unit = scope === "global" ? 1 : 0;
+        const mixing = mix !== unit;
+        const spring = (at, speed, to) => {
+          const push = (speed + TIMING_SPRING * (at - to)) * time;
+          const fade = Math.exp(-TIMING_SPRING * time);
+          return [to + (at - to + push) * fade, (speed - TIMING_SPRING * push) * fade];
+        };
+        rollTime = now;
+        [rolled, rollSpeed] = spring(rolled, rollSpeed, goal);
+        [mix, mixSpeed] = spring(mix, mixSpeed, unit);
+        if (Math.abs(rolled - goal) < .003 && Math.abs(rollSpeed) < .05 && Math.abs(mix - unit) < .003) {
+          restDigits();
+          return;
+        }
+        drawDigits();
+        if (mixing) drawWheel();
+        rollFrame = requestAnimationFrame(go);
+      };
+      rollFrame = requestAnimationFrame(go);
+    }
+
+    // While the wheel is dragged, the panel fades to only the wheel and its value, so
+    // the lyrics behind it can be watched. It comes back a moment after the wheel
+    // stops, which keeps it from flickering between two drags.
+    let clearTimer = 0;
+    function seeThrough(on) {
+      clearTimeout(clearTimer);
+      const panel = root.closest(".ym-sl-options-overlay");
+      if (on) panel?.classList.add("ym-sl-op-clear");
+      else clearTimer = setTimeout(() => panel?.classList.remove("ym-sl-op-clear"), 400);
+    }
+
+    // Turn the wheel to the current value.
+    function settle() {
+      cancelAnimationFrame(wheelFrame);
+      rolling = false;
+      let last = performance.now();
+      const go = (now) => {
+        const rest = current() - shown;
+        const time = clamp(now - last, 0, 50);
+        last = now;
+        if (still.matches || Math.abs(rest) < TIMING_SCOPES[scope].step / 20) {
+          shown = current();
+          if (!drag) seeThrough(false);
+        } else {
+          shown += rest * (1 - Math.exp(-time / 50));
+          wheelFrame = requestAnimationFrame(go);
+        }
+        drawWheel();
+      };
+      go(last);
+    }
+
+    function drawText() {
+      const ms = current();
+      const { max, unit } = TIMING_SCOPES[scope];
+      const globalMs = currentSettings.globalOffsetMs;
+      if (document.activeElement !== number) number.value = signedTiming(ms, scope);
+      also.textContent = scope === "track" && globalMs ? signedTiming(globalMs, "global") + " ms on every song" : "";
+      reset.hidden = !ms;
+      ruler.setAttribute("aria-valuemin", String(-max));
+      ruler.setAttribute("aria-valuemax", String(max));
+      ruler.setAttribute("aria-valuenow", String(ms));
+      ruler.setAttribute("aria-valuetext", signedTiming(ms, scope) + " " + unit + (ms ? (ms > 0 ? ", later" : ", earlier") : ""));
+    }
+
+    // Runs after every offset change, from this control or from anywhere else.
+    function sync() {
+      // A value from another tab or a new track is not the listener's edit to save.
+      if (root.dataset.globalOffsetMs !== undefined && Number(root.dataset.globalOffsetMs) !== currentSettings.globalOffsetMs) {
+        delete root.dataset.globalOffsetMs;
+      }
+      drawText();
+      if (current() === seen) return;
+      seen = current();
+      if (root.closest(".ym-sl-options-overlay.hidden:not(.ym-sl-options-docked)")) {
+        rest();
+        return;
+      }
+      rollDigits();
+      if (!drag && !rolling) settle();
+    }
+
+    // Show the current value at once, with nothing moving.
+    function rest() {
+      cancelAnimationFrame(wheelFrame);
+      rolling = false;
+      drag = null;
+      seeThrough(false);
+      seen = shown = current();
+      drawText();
+      restDigits();
+    }
+
+    function nudge(steps) {
+      rolling = false;
+      setValue(current() + steps * TIMING_SCOPES[scope].step);
+      settle();
+    }
+
+    function turnWheel(ms) {
+      const { max } = TIMING_SCOPES[scope];
+      shown = clamp(ms, -max, max);
+      setValue(shown);
+      drag && (drag.value = current());
+      drawWheel();
+    }
+
+    ruler.addEventListener("pointerdown", (event) => {
+      if (event.button || !event.isPrimary) return;
+      cancelAnimationFrame(wheelFrame);
+      rolling = false;
+      // Finish any slide first, so a press of + right before the drag still counts.
+      shown = current();
+      drawWheel();
+      clearTimeout(clearTimer);
+      drag = { id: event.pointerId, from: event.clientX, x: event.clientX, time: event.timeStamp, speed: 0, value: shown };
+      // Last, because it throws when the pointer is already gone.
+      ruler.setPointerCapture(event.pointerId);
+    });
+    ruler.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      // The track changed under the pointer: carry on from its value, not the old one.
+      if (current() !== drag.value) shown = current();
+      if (Math.abs(event.clientX - drag.from) > 3) seeThrough(true);
+      const move = event.clientX - drag.x;
+      drag.speed = drag.speed * .6 + (move / Math.max(1, event.timeStamp - drag.time)) * .4;
+      drag.x = event.clientX;
+      drag.time = event.timeStamp;
+      turnWheel(shown - move * TIMING_SCOPES[scope].step / TIMING_STEP_PX);
+    });
+    const release = (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      // A flick keeps turning, then lands on a step.
+      let speed = event.timeStamp - drag.time > 60 || still.matches ? 0 : drag.speed;
+      let last = performance.now();
+      let value = drag.value;
+      drag = null;
+      rolling = true;
+      const roll = (now) => {
+        const { max, step } = TIMING_SCOPES[scope];
+        const time = clamp(now - last, 0, 40);
+        last = now;
+        speed *= Math.pow(.995, time);
+        if (current() !== value || Math.abs(speed) < .06 || Math.abs(shown) === max) {
+          settle();
+          return;
+        }
+        turnWheel(shown - speed * time * step / TIMING_STEP_PX);
+        value = current();
+        wheelFrame = requestAnimationFrame(roll);
+      };
+      wheelFrame = requestAnimationFrame(roll);
+    };
+    ruler.addEventListener("pointerup", release);
+    ruler.addEventListener("pointercancel", release);
+    ruler.addEventListener("keydown", (event) => {
+      const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[event.key];
+      if (!steps) return;
+      event.preventDefault();
+      event.stopPropagation();
+      nudge(steps);
+    });
+
+    let entered = false;
+    number.addEventListener("focus", () => {
+      entered = true;
+      number.select();
+    });
+    number.addEventListener("click", () => {
+      if (entered) number.select();
+      entered = false;
+    });
+    number.addEventListener("input", () => {
+      const ms = TIMING_SCOPES[scope].read(number.value.replace("\u2212", "-").replace(",", "."));
+      if (Number.isFinite(ms)) setValue(ms);
+    });
+    number.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") number.blur();
+      const steps = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+      if (!steps) return;
+      event.preventDefault();
+      nudge(steps);
+      number.value = signedTiming(current(), scope);
+    });
+    number.addEventListener("blur", drawText);
+    reset.addEventListener("click", () => {
+      rolling = false;
+      setValue(0);
+      ruler.focus({ preventScroll: true });
+    });
+
+    function pickScope(button) {
+      const before = TIMING_SCOPES[scope].step;
+      if (button.dataset.scope === scope) return;
+      scope = button.dataset.scope;
+      scopeSwitch.dataset.scope = scope;
+      for (const other of scopeButtons) {
+        other.setAttribute("aria-checked", String(other === button));
+        other.tabIndex = other === button ? 0 : -1;
+      }
+      // Keep the wheel where it is, then turn it to the other value.
+      shown = shown / before * TIMING_SCOPES[scope].step;
+      seen = current();
+      drawText();
+      settle();
+      rollDigits();
+    }
+    scopeButtons.forEach((button, i) => {
+      button.addEventListener("click", () => pickScope(button));
+      button.addEventListener("keydown", (event) => {
+        if (!event.key.startsWith("Arrow")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next = scopeButtons[1 - i];
+        next.focus();
+        pickScope(next);
+      });
+    });
+
+    new ResizeObserver(() => {
+      width = ruler.clientWidth;
+      height = ruler.clientHeight;
+      drawWheel();
+    }).observe(ruler);
+    // The wheel's numbers are drawn, not laid out, so they need a redraw once the font is in.
+    fontLinkEl?.addEventListener("load", () => {
+      document.fonts.load("500 12px " + TIMING_FONT).then(drawWheel).catch(() => {});
+    });
+    rest();
+    return { el: root, sync, rest };
+  }

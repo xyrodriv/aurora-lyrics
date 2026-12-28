@@ -251,19 +251,31 @@
   const EXT_SETTINGS_KEY = "ytmod_settings";
   const GLOBAL_TIMING_KEY = "aurora_global_offset_ms";
 
-  // The panel previews input locally. Persist only a committed user gesture.
+  // The panel previews its own edits. Save one only after a real gesture on the
+  // timing dial, and only once the value stops: a flick keeps turning after the
+  // pointer is up. The dial publishes a value only when the listener set it.
+  let globalTimingTimer = 0;
   function saveGlobalTiming(event) {
-    if (!event.isTrusted) return;
-    const selector = event.type === "change" ? "input.ym-sl-global-range" : "button.ym-sl-global-reset";
-    const control = event.target.closest?.(".ym-sl-global-timing " + selector);
-    if (!control) return;
-    const ms = event.type === "change" ? control.valueAsNumber : 0;
-    if (Number.isFinite(ms)) {
-      chrome.storage.local.set({ [GLOBAL_TIMING_KEY]: Math.max(-2000, Math.min(2000, Math.round(ms / 10) * 10)) });
-    }
+    const dial = event.isTrusted && event.target.closest?.(".ym-sl-op-timing");
+    if (!dial) return;
+    clearTimeout(globalTimingTimer);
+    if (event.type === "pointerdown" || event.type === "keydown") return;
+    const wait = (last) => {
+      globalTimingTimer = setTimeout(() => {
+        const text = dial.dataset.globalOffsetMs;
+        if (text === undefined) return;
+        if (text !== last) return wait(text);
+        const ms = Number(text);
+        if (Number.isFinite(ms)) {
+          chrome.storage.local.set({ [GLOBAL_TIMING_KEY]: Math.max(-2000, Math.min(2000, Math.round(ms / 10) * 10)) });
+        }
+      }, 200);
+    };
+    wait();
   }
-  document.addEventListener("change", saveGlobalTiming, true);
-  document.addEventListener("click", saveGlobalTiming, true);
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "keydown", "keyup", "change"]) {
+    document.addEventListener(type, saveGlobalTiming, true);
+  }
   // Audio reaction shipped its threshold at 50% and then 30% while it was being
   // tuned; the final default is 65%. Profiles that enabled it before this
   // change have one of those old defaults saved, so move that untouched old

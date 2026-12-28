@@ -238,7 +238,8 @@
   let fileImportedNote = null;
   let exportButton = null;          // exports an imported TTML, nothing else
   let songCacheStatus = null;       // this-song cache line
-  let songCacheClearButton = null;  // "Clear cache for this song"
+  let songCacheClearButton = null;  // clears this song only
+  let timingDial = null;            // the Timing tab, see 32-timing-dial
   // { trackKey, track } queued by that button and released on the next track
   // change, so a clear can never blank the lyrics of the song you are on.
   let pendingSongCacheClear = null;
@@ -283,9 +284,9 @@
      never in this object, and is only used for the Undo request. */
   let communityOffsetStatus = null;
   let communityOffsetName = null;
-  let communityOffsetAccount = null;
-  let communityOffsetAccountAvatar = null;
-  let communityOffsetAccountName = null;
+  let communityOffsetTitle = null;
+  let communityOffsetProfile = null;
+  let communityOffsetGuidelines = null;
   let communityOffsetIdentity = null;
   let communityOffsetIdentityListenerAttached = false;
   let communityOffsetPostButton = null;
@@ -301,11 +302,6 @@
   let communityOffsetNotice = "";
   let communityOffsetNoticeError = false;
   let communityOffsetErrorInfo = null;
-  let communityOffsetError = null;
-  let communityOffsetErrorCode = null;
-  let communityOffsetErrorMessage = null;
-  let communityOffsetErrorTitle = null;
-  let communityOffsetErrorRef = null;
   let communityOffsetErrorCopy = null;
   let communityOffsetErrorRetry = null;
   // The ref whose error card is currently painted. The copy pill's "Copied"
@@ -317,13 +313,13 @@
   let manualLyricsTrackKey = "";
   let manualLyricsIsPermanent = false;
   let fileImportRequestSeq = 0;
-  // Set by the ALRC codec when a file is rejected, so the File tab can show the
+  // Set by the ALRC codec when a file is rejected, so the Lyrics tab can show the
   // parser's line-numbered reason instead of a generic failure.
   let lastLyricsFileError = "";
   let importedLyricsFormat = "";
   let currentLyricsIsTTML = false;
   // Raw TTML is retained only for lyrics the user imported, because those are
-  // the only lyrics the File tab may export. Auto-fetched lyrics never populate
+  // the only lyrics the Lyrics tab may export. Auto-fetched lyrics never populate
   // this value. See canExportTTML / exportTTMLFile.
   let importedTTMLXml = "";
   let currentTTMLSource = "none";

@@ -41,13 +41,13 @@
   const UNISON_API = "https://unison.boidu.dev/lyrics";
   // Aurora Community — community TTML and shared offsets, keyed by the exact
   // YouTube video id. TTML uploads are handled by the Discord bot; offsets can
-  // be posted from the Sync tab and are reported to the same API.
+  // be posted from the Sharing tab and are reported to the same API.
   const AURORA_COMMUNITY_API = "https://api.aurora-lyrics.com";
   // Public maker profile pages. The website sends an absolute profile URL with
   // the signed-in identity; this origin is the fallback for identities stored
   // before that field existed, whose Discord avatar URL still carries the id.
   const AURORA_PROFILE_ORIGIN = "https://aurora-lyrics.com";
-  // What a shared offset has to be. The Sync tab links here twice (the section
+  // What a shared offset has to be. The Sharing tab links here twice (the section
   // head and the confirmation prompt), so the address lives in one place.
   const AURORA_OFFSETS_URL = AURORA_PROFILE_ORIGIN + "/community-offsets";
   // YTM -> Spotify id resolver. Song.link/Odesli was shut down

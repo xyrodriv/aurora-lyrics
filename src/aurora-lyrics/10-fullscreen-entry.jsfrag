@@ -615,6 +615,8 @@
     if (event.defaultPrevented) return false;
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
     if (isFsArrowTypingTarget(event.target)) return false;
+    // The options panel moves its tabs and its timing dial with the arrow keys.
+    if (event.target.closest?.(".ym-sl-options-overlay")) return false;
     if (event.target === fsPlayerVolumeRange || event.target === fsPlayerSeekRange || fsAvSwitch?.contains(event.target)) return false;
     const player = window.YTMod && window.YTMod.player;
     if (!player) return false;

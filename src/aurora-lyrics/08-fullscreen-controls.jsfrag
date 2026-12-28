@@ -1220,7 +1220,7 @@
     );
     // Options button: fullscreen now reuses the SAME tabbed
     // options overlay as the normal panel (it is a <body> child floated at a higher
-    // z-index), so no duplicate FS overlay is needed. The overlay's Sync tab
+    // z-index), so no duplicate FS overlay is needed. The overlay's Timing tab
     // carries the offset; the fullscreen chrome only keeps the range + readout.
     fsOptionsButton = h(
       "button",

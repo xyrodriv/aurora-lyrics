@@ -618,7 +618,7 @@
     }
     ++trackRequestSeq;
     // The pick replaces whatever this track was showing before, including a
-    // permanent upload, so the File tab must stop offering to delete that file.
+    // permanent upload, so the Lyrics tab must stop offering to delete that file.
     manualLyricsIsPermanent = false;
     manualLyricsTrackKey = "";
     currentLyricsFromSavedFile = false;
@@ -631,7 +631,7 @@
       // is answered by the normal source order again.
       if (remember) cacheLyricsPersistent(key, item, { manual: true });
       else removeLyricsPersistent(key);
-      // The File tab reports this track's cache state; update it now instead of
+      // The Lyrics tab reports this track's cache state; update it now instead of
       // waiting for the next track change.
       refreshFileTabState();
     }

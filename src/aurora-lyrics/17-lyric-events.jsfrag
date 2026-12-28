@@ -381,7 +381,7 @@
     // The fullscreen credit lists the writers too.
     if (fsActive) syncFsTitleWriters();
     // The offset panel's sharing controls depend on this provider. It is only
-    // known once the lyrics land, so hide/show Post offset immediately instead
+    // known once the lyrics land, so hide/show Share immediately instead
     // of waiting for the user to move the slider.
     renderCommunityOffsetUI();
 
@@ -457,7 +457,7 @@
   }
 
   // ---- export ---------------------------------------------------------------
-  // The File tab exports ONE thing: the TTML the user imported, written back
+  // The Lyrics tab exports ONE thing: the TTML the user imported, written back
   // from its own XML so styles, metadata and word markup survive. The active
   // track offset is baked into every begin/end, which is also how an imported
   // file gets its sync fixed. Lyrics fetched from a provider are never
