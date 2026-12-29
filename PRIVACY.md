@@ -24,11 +24,11 @@ When a cover is available, your browser requests the video playlist and clips fr
 
 Aurora saves the artist, album, lookup time and result (an artwork URL or an empty result) in YouTube Music's local storage. It reuses matches for up to 30 days and misses for up to 7 days. Older entries can remain until replaced or cleared. Turning the add-on off leaves the cache in place. Clearing site data for `music.youtube.com` removes it along with other settings and data saved by that site.
 
-## Artist logos
+## Artist logos and animated banners
 
-Artist logos are part of the optional Artist Profiles add-on and are on by default once you install it. To stop these lookups, turn off **Artist logos** in its settings.
+Artist logos and animated banners are part of the optional Artist Profiles add-on and are on by default once you install it. To stop these lookups, turn off both **Artist logos** and **Animated banners** in its settings.
 
-While they are on, opening an artist page sends the artist's name to Aurora Community, which looks for a logo on Apple Music's public pages. If Aurora Community cannot search Apple's catalog, your browser sends the artist's name to Apple's iTunes Search API at `itunes.apple.com` and passes the matching artist IDs to Aurora Community. Aurora Community saves the result with the artist's name, and keeps a hash of your IP address for about two days to limit abuse. It does not save which artists you looked up. If a logo is found, your browser downloads it from Apple's image servers, which receive your IP address.
+While either is on, opening an artist page sends the artist's name to Aurora Community, which looks for a logo and a banner video on Apple Music's public pages. If Aurora Community cannot search Apple's catalog, your browser sends the artist's name to Apple's iTunes Search API at `itunes.apple.com` and passes the matching artist IDs to Aurora Community. Aurora Community saves the result with the artist's name, and keeps a hash of your IP address for about two days to limit abuse. It does not save which artists you looked up. If one is found, your browser downloads it from Apple's image or video servers, which receive your IP address.
 
 ## Problem reports
 

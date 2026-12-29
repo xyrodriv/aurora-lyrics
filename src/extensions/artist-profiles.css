@@ -11,6 +11,14 @@
     overflow: hidden !important;
     mask-image: linear-gradient(#000 0 67%, #000e 75%, #0008 85%, #0002 95%, transparent) !important;
   }
+  & .ap-video {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .8s ease;
+    &.ap-live { opacity: 1 }
+  }
   & .gradient-container { padding: 0 !important; background: none !important }
   & .content-container-wrapper {
     padding-top: 0 !important;
@@ -134,10 +142,13 @@
 @keyframes ap-photo-drift { from { transform: translateY(0) } to { transform: translateY(23%) } }
 @keyframes ap-photo-dim { from { opacity: 0 } 65% { opacity: .48 } to { opacity: .64 } }
 @supports (animation-timeline: scroll(root block)) {
+  /* YouTube Music has two layouts: one scrolls the page, the other a box inside
+     it. The script marks the one in use. */
+  [data-ap-scroll] { scroll-timeline: --ap-page block }
   @media (prefers-reduced-motion: no-preference) {
-    .ym-theme-artistParallax [data-aurora-artist] ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer img {
+    .ym-theme-artistParallax [data-aurora-artist] ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer :is(img, .ap-video) {
       animation: ap-photo-drift auto linear both;
-      animation-timeline: scroll(root block);
+      animation-timeline: --ap-page;
       animation-range: 0px var(--ap-height);
     }
     .ym-theme-artistDim [data-aurora-artist] ytmusic-immersive-header-renderer ytmusic-fullbleed-thumbnail-renderer::after {
@@ -146,8 +157,10 @@
       inset: 0;
       pointer-events: none;
       background: #100f14;
+      /* Without a timeline the photo has to stay clear. */
+      opacity: 0;
       animation: ap-photo-dim auto linear both;
-      animation-timeline: scroll(root block);
+      animation-timeline: --ap-page;
       animation-range: 0px var(--ap-height);
     }
   }
