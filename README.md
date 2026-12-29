@@ -59,7 +59,7 @@ Use Node.js 22 or newer. From the repository root, run
 npm run build
 ```
 
-The build downloads the pinned Spicy Lyrics client SDK, verifies its SHA-256 checksum and assembles the extension. You'll need internet access for the SDK. The standard build needs no separate dependency install.
+The build downloads the pinned Spicy Lyrics client SDK and the Satoshi font, verifies their SHA-256 checksums and assembles the extension. You'll need internet access. Neither file is kept in this repository because their licenses don't allow it. The standard build needs no separate dependency install.
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Choose **Load unpacked** and select `build/aurora-lyrics-<version>/`. The ZIP is alongside that folder.

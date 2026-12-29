@@ -1,5 +1,14 @@
 Aurora Lyrics — third-party notices
 
+Satoshi
+Designed by Deni Anggara, published by Indian Type Foundry
+Source: https://www.fontshare.com/fonts/satoshi
+Licence: ITF Free Font License, https://www.fontshare.com/licenses/itf-ffl
+
+The Satoshi font embedded in Aurora Lyrics is unchanged. It is not covered by Aurora Lyrics’ AGPL-3.0 licence and is not kept in its public source repository.
+
+--------------------------------------------------------------------------------
+
 Spicy Lyrics Client SDK
 Source: https://cdn.spicylyrics.org/sdk.global.js
 Project: https://github.com/spicylyrics/client-sdk

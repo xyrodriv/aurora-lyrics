@@ -164,6 +164,10 @@ website/
 # but not for keeping in a public source repository. Fetch it before building.
 vendor/sdk.global.js
 
+# Satoshi may be embedded in the extension, but its licence does not allow the
+# file in a public repository. The build downloads it from Fontshare.
+Satoshi-Variable.woff2
+
 # Local scratch: throwaway SDK probes, copied bundles and preview pages. Never
 # commit it; a modified SDK copy in here must not become public.
 .tmp/

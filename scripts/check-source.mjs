@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args) => execFileSync("git", args, { cwd, maxBuffer: 32 * 1024 * 1024 });
 const paths = git("ls-files", "-z").toString().split("\0").filter(Boolean);
-const prohibited = /(?:^|\/)(?:vendor|website|builds?|backups|mockups|node_modules|\.tmp|\.wrangler|\.freebuff)(?:\/|$)|(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|secrets.*\.json|\.npmrc|sdk\.global\.js)$|\.(?:pem|pfx|key|zip)$/i;
+const prohibited = /(?:^|\/)(?:vendor|website|builds?|backups|mockups|node_modules|\.tmp|\.wrangler|\.freebuff)(?:\/|$)|(?:^|\/)(?:\.env(?:\..*)?|\.dev\.vars.*|secrets.*\.json|\.npmrc|sdk\.global\.js|Satoshi[^/]*\.(?:woff2?|ttf|otf))$|\.(?:pem|pfx|key|zip)$/i;
 const patterns = [
   /[\w.+-]+@(?:gmail|outlook|icloud|yahoo)\.com/i,
   /sl_sk_[A-Za-z0-9_-]{10,}|github_pat_[\w]{15,}|gh[pousr]_[\w]{20,}|AKIA[A-Z0-9]{16}/,

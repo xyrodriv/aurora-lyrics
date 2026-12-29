@@ -14,6 +14,7 @@ import { deflateRawSync } from "node:zlib";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SPICY_SDK_SHA256 } from "./spicy-sdk-config.mjs";
+import { SATOSHI_PATH, satoshiProblem } from "./satoshi-config.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"));
@@ -172,6 +173,8 @@ if (!files.includes("vendor/sdk.global.js")) {
     problems.push(`vendor/sdk.global.js hash ${sdkHash} does not match the pinned ${SPICY_SDK_SHA256}`);
   }
 }
+const fontProblem = await satoshiProblem(path.join(stage, SATOSHI_PATH));
+if (fontProblem) problems.push(fontProblem);
 if (!files.includes("THIRD-PARTY-NOTICES.txt")) {
   problems.push("THIRD-PARTY-NOTICES.txt is missing");
 }

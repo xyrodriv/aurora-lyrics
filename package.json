@@ -4,7 +4,7 @@
   "license": "AGPL-3.0-only",
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "node scripts/fetch-spicy-sdk.mjs && node scripts/build-aurora-lyrics.mjs && node --check src/extensions/aurora-lyrics.js && node scripts/package-extension.mjs",
+    "build": "node scripts/fetch-spicy-sdk.mjs && node scripts/fetch-satoshi.mjs && node scripts/build-aurora-lyrics.mjs && node --check src/extensions/aurora-lyrics.js && node scripts/package-extension.mjs",
     "check": "node scripts/build-aurora-lyrics.mjs --check && node --check src/extensions/aurora-lyrics.js && node scripts/check-source.mjs",
     "test": "npm run check"
   },

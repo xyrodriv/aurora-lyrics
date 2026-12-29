@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SATOSHI_PATH, satoshiProblem } from "./satoshi-config.mjs";
 
 const repo = await realpath(fileURLToPath(new URL("../", import.meta.url)));
 const build = path.join(repo, "build");
@@ -18,6 +19,7 @@ manifest.browser_specific_settings = {
 // Copy the browser runtime from the same source as the Chrome extension.
 const runtime = [
   "LICENSE",
+  "THIRD-PARTY-NOTICES.txt",
   "changelog.json",
   "assets",
   "icons",
@@ -30,6 +32,9 @@ const runtime = [
   "src/spicy-lyrics-renderer/spicy-lyrics-renderer.css",
   "src/spicy-lyrics-renderer/fonts",
 ];
+
+const fontProblem = await satoshiProblem(path.join(repo, SATOSHI_PATH));
+if (fontProblem) throw new Error(fontProblem);
 
 await mkdir(build, { recursive: true });
 if (await realpath(build) !== build) throw new Error("Build directory resolves outside the checkout");
