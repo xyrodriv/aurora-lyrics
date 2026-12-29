@@ -89,10 +89,11 @@ Your browser sends requests to the following services as you use the features de
 | Cloudflare Turnstile | Human-check challenge inside the Spicy SDK frame |
 | `unison.boidu.dev` | Synced lyrics |
 | `lrclib.net` | Synced lyrics |
-| `api.aurora-lyrics.com` | Aurora Community TTML, offsets, artist logo lookups, profiles, uploads, lyric requests, reports and view counts |
+| `api.aurora-lyrics.com` | Aurora Community TTML, offsets, artist logo and banner lookups, profiles, uploads, lyric requests, reports and view counts |
 | `artwork.m8tec.top` | Animated cover search by artist and album |
 | `itunes.apple.com` | Album lookup by artist and song title when the artwork search needs a fallback, and artist lookup by name for artist logos |
 | `*.mzstatic.com` | Artist logo images from Apple, when artist logos are on |
+| `mvod.itunes.apple.com` | Artist banner videos from Apple, when animated banners are on |
 | Artwork media hosts | Playlists and video clips for animated covers |
 | `discord.com` | Optional maker sign-in and delivery of submitted reports by Aurora Community |
 | `cdn.discordapp.com` | Community uploader and maker avatars |
