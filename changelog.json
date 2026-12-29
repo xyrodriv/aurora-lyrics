@@ -3,10 +3,8 @@
     {
       "version": "1.16.0",
       "date": "2026-12-28",
-      "title": "Artist pages come alive",
+      "title": "Aurora sky",
       "features": [
-        "**Animated artist banners**\nArtist pages now play the artist's moving banner from Apple Music when there is one. The background follows its colors.",
-        "**Artist logos**\nSee the artist's own logo instead of their name when Apple Music has one.",
         "**Aurora sky**\nA new background made of soft curtains of light in the colors of your music. Pick it under Background style in the Dynamic add-on, then change its speed, wave height and glow."
       ],
       "improvements": [
