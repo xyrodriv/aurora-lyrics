@@ -239,6 +239,11 @@
     return (resp && (resp.videoDetails || (resp.microformat && resp.microformat.microformatDataRenderer))) || null;
   }
 
+  // While a cover is still empty, img.src gives the address of the page.
+  function imageUrl(img) {
+    return (img && (img.currentSrc || (img.getAttribute("src") && img.src))) || "";
+  }
+
   // Same cover at a usable size: the bar and Media Session hand out 60-120px
   // thumbs, which turn to mush in the panel. Google's image CDN honours any
   // w/h pair in the URL, so widen the one that is already there.
@@ -257,7 +262,7 @@
     const byline = $(".ytmusicTrackInfoByline", mini);
     const links = byline ? $$("a", byline).map(clean).filter(Boolean) : [];
     const img = $("img.ytmusicTrackInfoThumbnail", mini) || $("img", mini);
-    const src = (img && (img.currentSrc || img.src)) || "";
+    const src = imageUrl(img);
     const title = clean(titleEl && (titleEl.getAttribute("title") || titleEl.textContent));
     if (!title) return null;
     return {
@@ -356,8 +361,7 @@
 
       if (oldBar) {
         if (!artworkUrl) {
-          const artwork = $("img", oldBar);
-          artworkUrl = artwork && (artwork.currentSrc || artwork.src) || "";
+          artworkUrl = imageUrl($("img", oldBar));
         }
         const barArtist = cleanArtist(($(".subtitle", oldBar) || $(".byline", oldBar))?.textContent?.trim());
         if (!artist) artist = barArtist;
@@ -567,7 +571,7 @@
                 title: cleanTrackTitle(title, artist),
                 artist,
                 durationMs: rendererDurationMs({ lengthText: { simpleText: (($(".duration", next) || {}).textContent || "").trim() } }),
-                artworkUrl: (img && (img.currentSrc || img.src)) || "",
+                artworkUrl: imageUrl(img),
               };
             }
           }

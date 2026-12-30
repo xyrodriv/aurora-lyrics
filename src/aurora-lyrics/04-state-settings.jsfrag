@@ -538,7 +538,7 @@
     fsKawarpVideoIsArt = false;
     if (artUrl) {
       fsKawarpArtUrl = hiResArt(artUrl);
-      try { fsKawarp.loadImage(fsKawarpArtUrl); } catch (_) {}
+      try { fsKawarp.loadImage(fsKawarpArtUrl).catch(() => {}); } catch (_) {}
     }
     applyStaticVideoBackdrop();
   }

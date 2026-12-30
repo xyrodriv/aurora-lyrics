@@ -115,7 +115,7 @@
     attempts = 0;
     page.dataset[marker] = location.pathname + location.search;
     const img = art.querySelector("img");
-    const src = img?.currentSrc || img?.src;
+    const src = img?.currentSrc || (img?.getAttribute("src") && img.src);
     if (src?.startsWith("https://"))
       page.style.setProperty(imageProperty, "url(" + JSON.stringify(src) + ")");
     else page.style.removeProperty(imageProperty);

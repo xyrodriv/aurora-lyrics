@@ -3356,7 +3356,8 @@
       document.querySelector("ytmusic-player-page #song-image img") ||
       document.querySelector("#song-image img") ||
       document.querySelector("ytmusic-player-page img");
-    const src = (img && (img.currentSrc || img.src)) || "";
+    // While a cover is still empty, img.src gives the address of the page.
+    const src = (img && (img.currentSrc || (img.getAttribute("src") && img.src))) || "";
     if (!src || src === publishedArtUrl) return;
     publishedArtUrl = src;
     document.documentElement.style.setProperty("--ym-art", 'url("' + src + '")');

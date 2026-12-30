@@ -215,6 +215,8 @@
   // Ask the artwork CDN for a big thumbnail instead of the 60px bar one.
   function hiResArt(url) {
     if (!url || typeof url !== "string") return url;
+    // Video thumbnails have a fixed size, and asking for another gives a 404.
+    if (/^https?:\/\/i\d*\.ytimg\.com\//.test(url)) return url;
     if (/=w\d+(-h\d+)?/.test(url)) return url.replace(/=w\d+(-h\d+)?/, "=w1024-h1024");
     return url + "=w1024-h1024";
   }

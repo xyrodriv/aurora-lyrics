@@ -219,7 +219,7 @@
     }
     if (!hi || isVideoThumbnailUrl(hi)) return true;
     fsKawarpArtUrl = hi;
-    try { fsKawarp.loadImage(hi); } catch (_) {}
+    try { fsKawarp.loadImage(hi).catch(() => {}); } catch (_) {}
     return true;
   }
 
@@ -316,7 +316,7 @@
     }
     if (!artUrl || artUrl === fsKawarpArtUrl) return;
     fsKawarpArtUrl = artUrl;
-    try { fsKawarp.loadImage(artUrl); } catch (_) {}
+    try { fsKawarp.loadImage(artUrl).catch(() => {}); } catch (_) {}
   }
 
   /* ---- static-upload music videos -> Kawarp backdrop ---------------------
@@ -1238,9 +1238,9 @@
   // hqdefault (letterboxed, low-res) and the real video is about to fill the
   // pane. Rendering it put that thumbnail in a square card for the ~1s before
   // the video attached (the reconcile resolved i.ytimg.com/vi/<id>/hqdefault.jpg). Album art
-  // lives on yt3/lh3.googleusercontent.com, so the /vi/ path is the tell.
+  // lives on yt3/lh3.googleusercontent.com, so the /vi/ path (or /vi_webp/) is the tell.
   function isVideoThumbnailUrl(url) {
-    return typeof url === "string" && /^https?:\/\/i\.ytimg\.com\/vi\//.test(url);
+    return typeof url === "string" && /^https?:\/\/i\d*\.ytimg\.com\/vi(_webp)?\//.test(url);
   }
 
   function ensureFsArtImg() {

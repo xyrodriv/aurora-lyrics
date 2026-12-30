@@ -1972,7 +1972,7 @@
     fsKawarpVideoIsArt = false;
     if (artUrl) {
       fsKawarpArtUrl = hiResArt(artUrl);
-      try { fsKawarp.loadImage(fsKawarpArtUrl); } catch (_) {}
+      try { fsKawarp.loadImage(fsKawarpArtUrl).catch(() => {}); } catch (_) {}
     }
     applyStaticVideoBackdrop();
   }
@@ -12274,6 +12274,8 @@
   // accepts a trailing =wWIDTH-hHEIGHT hint and resizes server-side.
   function hiResArt(url) {
     if (!url || typeof url !== "string") return url;
+    // Video thumbnails have a fixed size, and asking for another gives a 404.
+    if (/^https?:\/\/i\d*\.ytimg\.com\//.test(url)) return url;
     if (/=w\d+(-h\d+)?/.test(url)) return url.replace(/=w\d+(-h\d+)?/, "=w1024-h1024");
     return url + "=w1024-h1024";
   }
@@ -15527,7 +15529,7 @@
     }
     if (!hi || isVideoThumbnailUrl(hi)) return true;
     fsKawarpArtUrl = hi;
-    try { fsKawarp.loadImage(hi); } catch (_) {}
+    try { fsKawarp.loadImage(hi).catch(() => {}); } catch (_) {}
     return true;
   }
 
@@ -15624,7 +15626,7 @@
     }
     if (!artUrl || artUrl === fsKawarpArtUrl) return;
     fsKawarpArtUrl = artUrl;
-    try { fsKawarp.loadImage(artUrl); } catch (_) {}
+    try { fsKawarp.loadImage(artUrl).catch(() => {}); } catch (_) {}
   }
 
   /* ---- static-upload music videos -> Kawarp backdrop ---------------------
@@ -16546,9 +16548,9 @@
   // hqdefault (letterboxed, low-res) and the real video is about to fill the
   // pane. Rendering it put that thumbnail in a square card for the ~1s before
   // the video attached (the reconcile resolved i.ytimg.com/vi/<id>/hqdefault.jpg). Album art
-  // lives on yt3/lh3.googleusercontent.com, so the /vi/ path is the tell.
+  // lives on yt3/lh3.googleusercontent.com, so the /vi/ path (or /vi_webp/) is the tell.
   function isVideoThumbnailUrl(url) {
-    return typeof url === "string" && /^https?:\/\/i\.ytimg\.com\/vi\//.test(url);
+    return typeof url === "string" && /^https?:\/\/i\d*\.ytimg\.com\/vi(_webp)?\//.test(url);
   }
 
   function ensureFsArtImg() {

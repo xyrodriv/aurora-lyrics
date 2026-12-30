@@ -2652,7 +2652,7 @@ function syncLyricsDock() {
       }
       if (bgVideoEl === node) return;
     }
-    const url = (artImg && (artImg.currentSrc || artImg.src)) || "";
+    const url = (artImg && (artImg.currentSrc || (artImg.getAttribute("src") && artImg.src))) || "";
     if (url && (force || bgSourceKey !== url)) {
       bgSourceKey = url;
       bgVideoEl = null;
