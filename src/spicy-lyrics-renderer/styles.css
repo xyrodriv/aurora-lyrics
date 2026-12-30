@@ -202,17 +202,17 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
 	direction: ltr;
 	unicode-bidi: isolate;
 	margin-top: 0.16em;
-	color: rgba(255, 255, 255, 0.58);
+	/* A line-synced .line clips its fill to all the text inside it. The solid
+	   color and the opacity layer keep the translation out of that fill. */
+	color: #fff;
+	-webkit-text-fill-color: #fff;
+	opacity: 0.75;
 	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 	pointer-events: none;
 }
 
 #SpicyLyricsPage.SpicyRenderer .line .translation:empty {
 	display: none;
-}
-
-#SpicyLyricsPage.SpicyRenderer .line.Active .translation {
-	color: rgba(255, 255, 255, 0.7);
 }
 
 /* The source virtualizer zeroes row margins; this normal-flow list needs

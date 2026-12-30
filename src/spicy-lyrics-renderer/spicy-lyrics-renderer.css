@@ -1981,15 +1981,14 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
   direction: ltr;
   unicode-bidi: isolate;
   margin-top: 0.16em;
-  color: rgba(255, 255, 255, 0.58);
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+  opacity: 0.75;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 #SpicyLyricsPage.SpicyRenderer .line .translation:empty {
   display: none;
-}
-#SpicyLyricsPage.SpicyRenderer .line.Active .translation {
-  color: rgba(255, 255, 255, 0.7);
 }
 body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line {
   margin-block: 0.36em !important;

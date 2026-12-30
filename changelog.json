@@ -16,7 +16,8 @@
       ],
       "fixes": [
         "Fixed artist banners turning almost completely dark for some people.",
-        "Fixed the background sometimes missing a song's cover or flickering between songs."
+        "Fixed the background sometimes missing a song's cover or flickering between songs.",
+        "Fixed translations showing up black in the Spicy lyric style."
       ]
     },
     {
