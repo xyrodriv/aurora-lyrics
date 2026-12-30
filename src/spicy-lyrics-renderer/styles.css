@@ -207,12 +207,23 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
 	color: #fff;
 	-webkit-text-fill-color: #fff;
 	opacity: 0.75;
+	transition: opacity 0.24s ease-out;
 	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 	pointer-events: none;
 }
 
 #SpicyLyricsPage.SpicyRenderer .line .translation:empty {
 	display: none;
+}
+
+/* An upcoming line is less faded than a sung one. Cancel that out here, so
+   translations look the same before and after their line. */
+#SpicyLyricsPage.SpicyRenderer .line.NotSung .translation {
+	opacity: calc(0.75 * 0.32 / 0.85 * var(--Vocal-Sung-opacity) / var(--Vocal-NotSung-opacity));
+}
+
+#SpicyLyricsPage.SpicyRenderer .line.bg-line.NotSung .translation {
+	opacity: calc(0.75 * 0.32 / 0.6 * var(--Vocal-Sung-opacity));
 }
 
 /* The source virtualizer zeroes row margins; this normal-flow list needs

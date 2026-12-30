@@ -1984,11 +1984,18 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
   color: #fff;
   -webkit-text-fill-color: #fff;
   opacity: 0.75;
+  transition: opacity 0.24s ease-out;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 #SpicyLyricsPage.SpicyRenderer .line .translation:empty {
   display: none;
+}
+#SpicyLyricsPage.SpicyRenderer .line.NotSung .translation {
+  opacity: calc(0.75 * 0.32 / 0.85 * var(--Vocal-Sung-opacity) / var(--Vocal-NotSung-opacity));
+}
+#SpicyLyricsPage.SpicyRenderer .line.bg-line.NotSung .translation {
+  opacity: calc(0.75 * 0.32 / 0.6 * var(--Vocal-Sung-opacity));
 }
 body.spicy-renderer-embed #SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .SpicyLyricsScrollContainer .VirtualLyricsContainer > .line {
   margin-block: 0.36em !important;
