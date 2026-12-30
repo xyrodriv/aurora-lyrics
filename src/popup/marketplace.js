@@ -468,7 +468,7 @@ const settingsLayout = {
   },
   "ytmod-next-up": { "Queue preview": ["showArt"] },
   "ytmod-playlists": { Background: ["playlistColors"] },
-  "ytmod-artist-profiles": { Banner: ["artistParallax", "artistDim", "artistColors"] },
+  "ytmod-artist-profiles": { Banner: ["artistVideo", "artistLogos", "artistParallax", "artistDim", "artistColors"] },
   "snippet-npv-panel": { "Panel appearance": ["kawarp"] },
   "snippet-arrow-seek": { "Keyboard seeking": ["step"] },
   "snippet-gapless-playback": { "Silence trimming": ["trimSilence", "trimEndSilence"] },

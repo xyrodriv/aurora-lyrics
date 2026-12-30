@@ -1442,9 +1442,9 @@
     // an MV it quietly replaced the uploaded image with the video. updateKawarp
     // Background() already refused the video, but this second path did not.
     const usingCustom = customBgState === "ready" && !!customBgUrl;
-    const v = (usingCustom || browseBackdrop() || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
+    const v = (usingCustom || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
       ? null
-      : findPlayingVideo();
+      : browseBackdrop() ? findArtistBannerVideo() : findPlayingVideo();
     if (v) {
       if (followingVideo !== v) {
         try {
@@ -1463,7 +1463,9 @@
     if (followingVideo) {
       followingVideo = null;
       try { kawarpInstance.unloadVideo(); } catch (e) {}
-      if (requestedKawarpArtworkUrl) updateKawarpBackground({ artworkUrl: requestedKawarpArtworkUrl });
+      // A still that finished loading behind the video was never shown.
+      kawarpArtworkUrl = "";
+      updateKawarpBackground(getCurrentTrack());
     }
   }
 
@@ -1632,9 +1634,11 @@
       // Artwork add-on has a loop running, that IS what is on screen behind the
       // cover card, so the backdrop should follow it. Falls through to the live
       // video, then to the still cover.
-      const mayFollowVideo = !browseArt && !usingCustom && !currentSettings.kawarpCoverArtOnly &&
+      // An artist page follows its own moving banner and nothing else.
+      const mayFollowVideo = !usingCustom && !currentSettings.kawarpCoverArtOnly &&
         !editorOwnsBackdrop() && videoSamplingAllowed();
-      const playingVideo = mayFollowVideo ? findAnimatedArtworkVideo() || findPlayingVideo() : null;
+      const playingVideo = !mayFollowVideo ? null
+        : browseArt ? findArtistBannerVideo() : findAnimatedArtworkVideo() || findPlayingVideo();
       if (playingVideo) {
         try {
           kawarpInstance.loadVideo(playingVideo, {
@@ -1671,8 +1675,17 @@
   // inside a closed shadow root, but Kawarp samples by element reference, so it
   // does not need to be in the page's DOM tree.
   function findAnimatedArtworkVideo() {
+    return findBridgeVideo("__ymAuroraAnimatedArt");
+  }
+
+  // Artist Profiles shares its moving banner the same way.
+  function findArtistBannerVideo() {
+    return findBridgeVideo("__ymAuroraArtistBanner");
+  }
+
+  function findBridgeVideo(name) {
     try {
-      const bridge = window.__ymAuroraAnimatedArt;
+      const bridge = window[name];
       const video = bridge && typeof bridge.getVideo === "function" ? bridge.getVideo() : null;
       return video && video.isConnected && video.readyState >= 2 ? video : null;
     } catch (_) {
