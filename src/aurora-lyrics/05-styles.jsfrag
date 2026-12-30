@@ -7404,22 +7404,29 @@
     .ym-sl-fs-overlay.ym-sl-fs-has-video.ym-sl-fs-no-lyrics .ym-sl-fs-media::before {
       background: linear-gradient(to top, rgba(0,0,0,.68), rgba(0,0,0,.28) 23%, transparent 46%);
     }
+    /* The dock and the idle title stay on the left, where the stage has them
+       with lyrics, so the middle of the video is free. */
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls {
-      inset: auto auto clamp(16px, 3vh, 40px) calc((100% - var(--ym-sl-fs-stage-dock-width)) / 2);
+      inset: auto auto 32px 38px;
       width: var(--ym-sl-fs-stage-dock-width);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner {
-      left: 0;
-      right: 0;
-      width: max-content;
-      margin-inline: auto;
-      text-align: center;
+    /* Keeps the text readable over a bright video. The height is fixed because
+       the dock changes size when the title leaves it. */
+    .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-player-controls::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      left: -38px;
+      right: -300px;
+      bottom: -32px;
+      height: 440px;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(farthest-side at 0 100%, rgba(0,0,0,.62), rgba(0,0,0,.42) 38%, rgba(0,0,0,.14) 72%, transparent);
+      transition: opacity .6s cubic-bezier(.4, 0, .2, 1);
     }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-inner {
-      align-items: center;
-    }
-    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title.ym-sl-fs-title-corner .ym-sl-fs-title-byline {
-      justify-content: center;
+    .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-player-controls::before {
+      opacity: 1;
     }
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-no-lyrics.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-media > .ym-sl-fs-art-ui {
       justify-content: center;
