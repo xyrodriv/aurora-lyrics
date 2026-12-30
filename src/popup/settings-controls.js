@@ -329,6 +329,17 @@ function mkBuildSettings(ext, fileControl) {
       });
       ctl.append(sw);
       entry.control = sw;
+    } else if (setting.type === "action") {
+      const hint = main.querySelector(".mk-set-hint");
+      hint.setAttribute("role", "status");
+      const supported = !setting.needs || setting.needs in window;
+      const button = mkButton(setting.action, () => {
+        values[setting.key] = Date.now();
+        mksaveValues(ext, values);
+        hint.textContent = setting.done;
+      });
+      if (supported) ctl.append(button);
+      else hint.textContent = setting.missing;
     } else if (setting.type === "select") {
       const select = document.createElement("select");
       select.className = "mk-select";

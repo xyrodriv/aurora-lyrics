@@ -787,7 +787,8 @@
     if (prevSize !== currentSettings.size && !braccatoOwnsTrack()) recentreActiveLine();
     // Translation slots are per line, so turning it on or off has to rebuild the
     // current lines rather than wait for the next song.
-    if (prevAutoTranslate !== currentSettings.autoTranslate && lastRendererContent) {
+    const offerTranslation = autoTranslateOfferAgain(finite(currentSettings.translateSetupAt, 0));
+    if ((offerTranslation || prevAutoTranslate !== currentSettings.autoTranslate) && lastRendererContent) {
       buildRendererLines(lastRendererContent);
     }
     // The renderer choice (the mode itself, or WHICH KIND of track it draws)

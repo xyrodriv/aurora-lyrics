@@ -2193,7 +2193,8 @@
     if (prevSize !== currentSettings.size && !braccatoOwnsTrack()) recentreActiveLine();
     // Translation slots are per line, so turning it on or off has to rebuild the
     // current lines rather than wait for the next song.
-    if (prevAutoTranslate !== currentSettings.autoTranslate && lastRendererContent) {
+    const offerTranslation = autoTranslateOfferAgain(finite(currentSettings.translateSetupAt, 0));
+    if ((offerTranslation || prevAutoTranslate !== currentSettings.autoTranslate) && lastRendererContent) {
       buildRendererLines(lastRendererContent);
     }
     // The renderer choice (the mode itself, or WHICH KIND of track it draws)
@@ -28409,6 +28410,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   const AT_SETUP_STALL_MS = 25000;
   const AT_PROMPT_MS = 12000;
   const AT_DISMISSED_KEY = "ym-sl-translate-dismissed";
+  const AT_OFFERED_KEY = "ym-sl-translate-offered";
 
   let atPlan = new Map();              // key -> { key, text, source, translation, nodes }
   let atOrder = [];                    // plan keys in song order
@@ -29103,7 +29105,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     atChipTimer = setTimeout(() => {
       atChipTimer = 0;
       if (!atChip) return;
-      if (atChip.matches(":hover, :focus-within")) {
+      if (document.hidden || atChip.matches(":hover, :focus-within")) {
         atFadeChipAfter(2000);
         return;
       }
@@ -29153,6 +29155,18 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       if (value) document.documentElement.dataset.ymTranslate = value;
       else delete document.documentElement.dataset.ymTranslate;
     } catch (error) {}
+  }
+
+  // "Try again" in the add-on settings saves the time it was clicked. Each click
+  // counts once, also when YouTube Music was closed at the time.
+  let atOfferedAt = 0;
+  function autoTranslateOfferAgain(clickedAt) {
+    try { atOfferedAt = Math.max(atOfferedAt, Number(window.localStorage.getItem(AT_OFFERED_KEY)) || 0); } catch (error) {}
+    if (!(clickedAt > atOfferedAt)) return false;
+    atOfferedAt = clickedAt;
+    try { window.localStorage.setItem(AT_OFFERED_KEY, String(clickedAt)); } catch (error) {}
+    autoTranslateShutdown();
+    return true;
   }
 
   function autoTranslateShutdown() {

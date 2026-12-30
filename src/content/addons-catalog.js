@@ -160,6 +160,10 @@ const AVAILABLE = [
       // only when a foreign line actually appears, and that is the song where
       // the second line earns its space.
       { key: "autoTranslate", label: "English translation of foreign lyrics", type: "toggle", default: true },
+      // Holds the time of the last click. A newer one makes the page offer the setup again.
+      { key: "translateSetupAt", label: "Translation download", note: "Try this if translations never showed up, or you closed the popup.", type: "action", action: "Try again",
+        done: "Now play a song in another language on YouTube Music and pick Set up.", needs: "Translator", missing: "This browser can't translate lyrics.",
+        visibleWhen: "autoTranslate", min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 },
       { key: "legibilityBackdrop", label: "Dark shade behind lyrics", type: "toggle", default: false },
       // Fade the line that has just ended and recede it slightly, the way Apple
       // Music and Spicy Lyrics do. Off leaves finished lines dim but in place.

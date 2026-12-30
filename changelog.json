@@ -12,7 +12,8 @@
       ],
       "improvements": [
         "**Matching credits**\nThe credits under the lyrics now look the same in every lyric style.",
-        "**Music videos without lyrics**\nIn stage mode, the title and controls now sit on the left, so the middle of the video is clear."
+        "**Music videos without lyrics**\nIn stage mode, the title and controls now sit on the left, so the middle of the video is clear.",
+        "**Try translations again**\nIf translations never finished setting up, press Try again next to Translation download in the add-on's settings."
       ],
       "fixes": [
         "Fixed artist banners turning almost completely dark for some people.",
