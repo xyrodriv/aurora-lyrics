@@ -50,12 +50,10 @@
   // What a shared offset has to be. The Sharing tab links here twice (the section
   // head and the confirmation prompt), so the address lives in one place.
   const AURORA_OFFSETS_URL = AURORA_PROFILE_ORIGIN + "/community-offsets";
-  // YTM -> Spotify id resolver. Song.link/Odesli was shut down
-  // (PUBLIC_API_ACCESS_DEPRECATED, HTTP 401). The Spicy Lyrics API is keyed by
-  // a Spotify track id, which YouTube Music does not expose, so the bundled
-  // client SDK's search finds one from the metadata we do have (title, artist,
-  // album, duration). It is the only mapping layer now: one search per track,
-  // no variant ladder.
+  // YTM -> Spotify id resolver. The Spicy Lyrics API is keyed by a Spotify
+  // track id, which YouTube Music does not expose, so the bundled client SDK's
+  // search finds one from the metadata we do have (title, artist, album,
+  // duration). It is the only mapping layer: one search per track.
   const SPICY_SEARCH_LIMIT = 5;
   // A `likely` result matched title and artist but not the duration. Take it
   // only for small padding, never for another cut.
@@ -80,9 +78,10 @@
   })();
   const SPICY_LYRICS_FONT_CSS = SCRIPT_URL
     ? new URL("fonts/spicy-lyrics.css", SCRIPT_URL).href
-    // Bundled only. An empty stylesheet, never a remote fetch: loading a third
-    // party's CSS live on every YouTube Music page was unpinned and had no
-    // integrity check, so a compromise of that host meant attacker CSS here.
+    // Bundled only: an empty stylesheet, never a remote fetch. Loading a third
+    // party's CSS live would be unpinned with no integrity check, so a
+    // compromise of that host would put attacker CSS on every YouTube Music
+    // page.
     : "data:text/css,";
   // Brand marks for the Spicy human-check dialog. Same resolution rule as the
   // font CSS: the page world cannot call chrome.runtime.getURL(). The Spicy
@@ -331,17 +330,14 @@
       }
       if (word.explicitPartOfWord != null) {
         word.isPartOfWord = /^(1|true|yes)$/i.test(word.explicitPartOfWord);
-        word.partOfWordExplicit = true;
       } else if (next) {
         const between = markup.slice(word.node.closeEnd, next.node.openStart);
         word.isPartOfWord = !/\s/.test(between);
         // INFERRED, not declared. The join only trusts explicit markers: the
         // inference says "no whitespace between the tags", which is also true
-        // for adjacent whole words and was merging entire lines.
-        word.partOfWordExplicit = false;
+        // for adjacent whole words and would merge entire lines.
       } else {
         word.isPartOfWord = false;
-        word.partOfWordExplicit = false;
       }
     }
     for (const word of words) {
@@ -360,7 +356,7 @@
   // Group spans by the line's OWN whitespace: a run of non-space characters is
   // one word, so "Un"+"der" merges and " con" starts a new word. This follows
   // the text instead of the tag adjacency (which is true for every adjacent
-  // span and was merging whole lines). Falls back to explicit markers when the
+  // span and would merge whole lines). Falls back to explicit markers when the
   // line has no usable word boundary (CJK, or a single word).
 
   // Each singer is named once, in the head, and the timed lines point at them
@@ -504,20 +500,16 @@
       if (!start && words.length) start = words[0].start;
       if (!end && words.length) end = words[words.length - 1].end;
 
-      // An x-bg wrapper usually carries NO timing of its own — the times live on
-      // its child spans. Resolving the window wrapper-first and falling back to
-      // the PARENT LINE put the background's window entirely BEFORE it played.
-      // Measured on a real file (glaive "60.000 ISK", L15): the line ran 46.448
-      // to 49.066 while its bg ran 49.176 to 51.876. So the bg line was Active
-      // while every one of its words was still NotSung, and Sung by the time they
-      // were due — the fill never ran and the vocal rendered dead (no fill at
-      // all). Upstream's order is children -> wrapper -> line; ours never
-      // consulted the children.
+      // An x-bg wrapper usually carries no timing of its own: the times live on
+      // its child spans. Resolve children first, then the wrapper, then the
+      // line, which is upstream's order. Falling straight back to the parent
+      // line can put the background's window entirely before it plays: in one
+      // real file the line ran 46.448 to 49.066 while its bg ran 49.176 to
+      // 51.876, so the fill never ran.
       //
-      // NOTE: untimed wrappers are not an exotic input — parseSpicyLyrics BELOW
-      // emits exactly this shape (`<span ttm:role="x-bg">` with the timing only on
-      // the child spans), so our own API round-trip manufactures it. The parser
-      // must therefore never rely on the wrapper's timing.
+      // parseSpicyLyrics below emits exactly this shape (`<span
+      // ttm:role="x-bg">` with the timing only on the child spans), so the
+      // parser must never rely on the wrapper's timing.
       const background = backgroundNodes
         .map((node) => {
           const rawBegin = node.attrs.begin || node.attrs["ttm:begin"];
@@ -553,20 +545,17 @@
         })
         .filter(Boolean);
 
-      // ⭐ Background vocals can start before, or run past, the lead line, and the
-      // lead's window has to COVER them or they get clipped. Every bg fill rule is
-      // gated on `.line.bg-line.Active`, so a bg that outlives its line would sit
-      // at WordNotSung for the whole of the line's window and Sung afterwards —
-      // never filled. Upstream widens the lead here for exactly this reason.
+      // Background vocals can start before, or run past, the lead line, and the
+      // lead's window has to COVER them or they get clipped. Every bg fill rule
+      // is gated on `.line.bg-line.Active`, so a bg that outlives its line
+      // would never be filled. Upstream widens the lead here for the same
+      // reason.
       //
-      // ⚠️ This makes the line's window OVERLAP its neighbour's — measured 494 ms
-      // on a real file. The renderer is fine with that (it states each line from
-      // its own times, so a widened line cannot suppress its neighbour), but the
-      // active-line lookup was NOT: it used to be a binary search, which is only
-      // valid on disjoint windows and would return the previous line, or -1
-      // ("no line playing", which dims the whole panel). findLineIndexAt is now a
-      // linear scan for exactly this reason — do NOT reintroduce a binary search
-      // over these windows.
+      // This makes the line's window OVERLAP its neighbour's (measured 494 ms
+      // on a real file). The renderer states each line from its own times, so
+      // that is fine there, but a binary search is only valid on disjoint
+      // windows. findLineIndexAt is a linear scan for this reason; do NOT turn
+      // it into a binary search.
       for (const bg of background) {
         if (bg.start < start) start = bg.start;
         if (bg.end > end) end = bg.end;
@@ -578,11 +567,10 @@
             .join("")
             .trim()
         : // No inner spans: a line-only body (lrc.red `lrc:timing="Line"`, plain
-          // TTML exports) carries its whole line as bare <p> text. Derive the text
-          // from the body so the line SURVIVES — otherwise empty plainText hits the
-          // `continue` below, the parse returns nothing, and loadTTML reports a
-          // failure. That is why lrc.red fetched line-level TTML and then silently
-          // fell through to the next source.
+          // TTML exports) carries its whole line as bare <p> text. Derive the
+          // text from the body so the line SURVIVES — otherwise empty plainText
+          // hits the `continue` below, the parse returns nothing, and loadTTML
+          // reports a failure.
           decodeEntities(leadBodyWithoutBackground(body, backgroundNodes).replace(/<[^>]*>/g, " "))
             .replace(/\s+/g, " ")
             .trim();
@@ -650,8 +638,8 @@
     }
 
     // Untimed lines (no <p> begin/end and no span timing, including the
-    // all-zero begin="00:00.000" end="00:00.000" form) were pinned to t=0 by
-    // the fallback above, so they all pile at the top of the panel and bury the
+    // all-zero begin="00:00.000" end="00:00.000" form) are pinned to t=0 by the
+    // fallback above, so they would pile at the top of the panel and bury the
     // synced lines underneath. Slide each one into the gap between the nearest
     // timed line before and after it so it sits roughly where it belongs in the
     // song.
@@ -671,10 +659,9 @@
             if (!parsed[i].positioned) untimed.push(i);
           }
           if (!untimed.length) continue;
-          // Trailing unsynced lines have no following timed line, so the old
-          // fixed 4s window packed a whole unsynced verse into four seconds
-          // (and into overlapping 1s windows). Give each line its own 1.5s
-          // slot instead, and never overlap two unsynced lines.
+          // Trailing unsynced lines have no following timed line. Give each its
+          // own 1.5s slot and never overlap two, so a whole unsynced verse is
+          // not packed into a few seconds.
           const trailing = nextTimedIdx >= parsed.length;
           const gap = trailing
             ? Math.max(4, untimed.length * 1.5)
@@ -913,33 +900,31 @@
     }
   }
 
-  // Natural cubic spline — byte-for-byte the interpolation the `cubic-spline`
-  // npm package (v3.0.3, MIT, (c) 2014 Morgan Herlocker) performs, which is what
-  // upstream Spicy Lyrics imports at LyricsAnimator.ts:2. Vendored rather than
-  // bundled so the extension stays a single trusted-types-safe asset with no
-  // runtime dependency loading. Verified against the real package to 0.00e+0
-  // over every upstream range (see .scratch/verify-natural.mjs).
+  // Natural cubic spline, byte-for-byte the interpolation the `cubic-spline`
+  // npm package (v3.0.3, MIT, (c) 2014 Morgan Herlocker) performs, which is
+  // what upstream Spicy Lyrics imports at LyricsAnimator.ts:2. Vendored rather
+  // than bundled so the extension stays a single trusted-types-safe asset with
+  // no runtime dependency loading. Checked against the real package to 0.00e+0
+  // over every upstream range.
   //
-  // This REPLACED a Catmull-Rom / finite-difference Hermite implementation that
-  // looked equivalent — same control points, same shape — but is a genuinely
-  // different curve. A natural cubic spline OVERSHOOTS its own control points on
-  // a sharp kink; Catmull-Rom does not. Measured:
+  // Do not swap in a Catmull-Rom / finite-difference Hermite spline: with the
+  // same control points it is a different curve. A natural cubic spline
+  // OVERSHOOTS its own control points on a sharp kink; Catmull-Rom does not.
+  // Measured peaks:
   //
-  //   range              old Catmull-Rom      new natural         what it changed
-  //   Scale              1.0509 @ t=0.718     1.0536 @ t=0.615    shrink starts 10% sooner
-  //   LetterScale        1.1752 @ t=0.706     1.1940 @ t=0.573    shrink starts 13% sooner
-  //   YOffset           -0.01667 @ t=0.901   -0.03722 @ t=0.600    2.23x deeper rise
-  //   LetterYOffset     -0.01786 @ t=0.901   -0.04000 @ t=0.599    2.24x deeper rise
-  //   Glow               1.1611 @ t=0.356     1.4330 @ t=0.340    1.23x brighter
+  //   range              Catmull-Rom          natural
+  //   Scale              1.0509 @ t=0.718     1.0536 @ t=0.615
+  //   LetterScale        1.1752 @ t=0.706     1.1940 @ t=0.573
+  //   YOffset           -0.01667 @ t=0.901   -0.03722 @ t=0.600
+  //   LetterYOffset     -0.01786 @ t=0.901   -0.04000 @ t=0.599
+  //   Glow               1.1611 @ t=0.356     1.4330 @ t=0.340
   //
-  // The YOffset row rises only slightly: -1/60 is only a
-  // CONTROL POINT, the real curve reaches -0.0372. Equally important, the peak
-  // TIME moves 0.901 -> 0.600, so the old curve held the word flat for 90% of its
-  // life and then twitched at the very end — which is why it read as "just zooms
-  // in". And the Scale row's earlier peak is literally "make it go smaller when
-  // it's close to ending".
+  // The YOffset CONTROL POINT is only -1/60, but the real curve reaches
+  // -0.0372, and its peak at t=0.600 lets the word rise through its life
+  // instead of twitching at the very end.
   //
-  // Solve the tangents ONCE in the constructor: at() is called per word per frame.
+  // Solve the tangents ONCE in the constructor: at() is called per word per
+  // frame.
   class Spline {
     constructor(points) {
       const sorted = points.slice().sort((a, b) => a.Time - b.Time);
@@ -1038,44 +1023,35 @@
   const ScaleSpline = getSpline([
     { Time: 0, Value: 0.95 }, { Time: 0.7, Value: 1.0505 }, { Time: 1, Value: 1 },
   ]);
-  // LetterScale / YOffset / LetterYOffset / DotOpacity each have a SIMPLE-LYRICS
-  // variant upstream, so they are `let` and get re-pointed when the mode changes
-  // (see applySimpleLyricsSplines). Simple mode's whole point is GENTLER CURVES:
-  // the letter scale peaks at 1.07 instead of 1.175, and the line Y offset becomes
-  // a straight drift to -0.033 instead of a dip-and-return: the word rises
-  // smoothly instead of bouncing.
-  // Our 0 resting value is kept in BOTH variants — it is the twice-confirmed fix
-  // for the "word glitches slightly down as it starts" bug documented below, and
-  // it is independent of which curve set is active.
+  // LetterScale / YOffset / LetterYOffset / DotOpacity each have a
+  // SIMPLE-LYRICS variant upstream, so they are `let` and get re-pointed when
+  // the mode changes (see applySimpleLyricsSplines). Simple mode's whole point
+  // is GENTLER CURVES: the letter scale peaks at 1.07 instead of 1.175, and the
+  // line Y offset becomes a straight drift to -0.033 instead of a
+  // dip-and-return: the word rises smoothly instead of bouncing. Our 0 resting
+  // value is kept in BOTH variants: it stops a word dipping as it starts (see
+  // below) and is independent of which curve set is active.
   const LETTER_SCALE_RANGE = [
     { Time: 0, Value: 0.95 }, { Time: 0.7, Value: 1.175 }, { Time: 1, Value: 1 },
   ];
   const SIMPLE_LETTER_SCALE_RANGE = [
     { Time: 0, Value: 0.95 }, { Time: 0.7, Value: 1.045 }, { Time: 1, Value: 1 },
   ];
-  // Resting Y offset is 0, NOT upstream's +1/100. This is a deliberate, twice-
-  // confirmed divergence — do not "restore parity" here a third time.
+  // Resting Y offset is 0, NOT upstream's +1/100. This is a deliberate
+  // divergence; do not "restore parity" here.
   //
-  // WHY the non-zero resting value is a visible BUG and not just a sub-pixel
-  // offset: a word's springs are created LAZILY, the first time it is animated,
-  // with `SetGoal(..., true)` — and `replacePosition: true` SNAPS the spring to
-  // the new value. There is no spring resting at +1/100 beforehand, so the word
-  // is sitting at its natural position (translateY 0) and then JUMPS DOWN by 1%
-  // of the font size (0.48px at 48px) the instant it first animates. That is a
-  // step discontinuity: as soon as a word starts,
-  // it kinda glitches and goes very slightly down."
+  // A word's springs are created LAZILY, the first time it is animated, with
+  // `SetGoal(..., true)`, and `replacePosition: true` SNAPS the spring to the
+  // new value. With a resting value of +1/100 the word would sit at its natural
+  // position (translateY 0) and then JUMP DOWN by 1% of the font size (0.48px
+  // at 48px) the instant it first animates.
   //
-  // With Time:0 = 0 the snap is a no-op, so the word simply begins at rest and
-  // rises. That also makes the end pose consistent: both endpoints are 0, so a
-  // fully sung word settles exactly where an unsung one sits.
+  // With Time:0 = 0 the snap is a no-op, so the word begins at rest and rises,
+  // and a fully sung word settles exactly where an unsung one sits.
   //
-  // COST: none that matters. The dip is actually DEEPER without the offset
-  // (-0.03901 vs upstream's -0.03722) because the natural spline has to travel
-  // from 0 instead of from +0.01. Only the travel measured from the resting pose
-  // is smaller (1.87px vs 2.27px at 48px), and 1.87px is still 2.34x the 0.80px
-  // this whole exercise started from.
-  //
-  // The 0.9 overshoot and the 1.0 settle are byte-identical to upstream; only the
+  // The dip is slightly DEEPER without the offset (-0.03901 vs upstream's
+  // -0.03722) because the natural spline travels from 0 instead of +0.01. The
+  // 0.9 overshoot and the 1.0 settle are byte-identical to upstream; only the
   // Time:0 control point differs.
   const Y_OFFSET_RANGE = [
     { Time: 0, Value: 0 }, { Time: 0.9, Value: -(1 / 60) }, { Time: 1, Value: 0 },
@@ -1135,24 +1111,20 @@
   // animateLetters() for why we deliberately do NOT apply it. The value is not
   // bound to a name here because this build never reads it; 18-animation.jsfrag
   // documents the one-line swap (`GlowSpline.at(0.2)`) for an A/B.
-  // (Was documented as ~1.07 before the spline fix; the corrected
-  // curve moves it to 1.21, which is 18.5px blur / 224% opacity, not less.)
 
-  // Simple lyrics (Apple Music style): upstream STUBS the Scale and Glow springs
-  // out in this mode. createWordSprings and createDotSprings both return no-ops
-  // for them and keep only the positional spring. That is exactly what removes the
-  // per-word ZOOM and the wavy GLOW while leaving the smooth rise intact
-  // (words longer than a second still zoom and glow).
-  // The LETTER springs are deliberately NOT stubbed — upstream leaves those alone
-  // and only gives them the gentler Simple splines.
-  // The stubs RETURN THE RESTING VALUE rather than undefined: our animator feeds
-  // the results straight into --ym-sl-base-scale and --text-shadow-opacity, so a
-  // bare no-return would write NaN into both.
-  // The stub must satisfy the FULL spring contract: storeNeedsAnimation() calls
-  // CanSleep() on every channel, and a stub without it threw a TypeError on every
-  // frame — which aborted animate() right after the scroll step. That was the
-  // whole "it scrolls but nothing animates or highlights once the toggle is on"
-  // symptom. CanSleep returns TRUE: a stub is always settled.
+  // Simple lyrics (Apple Music style): upstream STUBS the Scale and Glow
+  // springs out in this mode. createWordSprings and createDotSprings both
+  // return no-ops for them and keep only the positional spring. That is exactly
+  // what removes the per-word ZOOM and the wavy GLOW while leaving the smooth
+  // rise intact (words longer than a second still zoom and glow). The LETTER
+  // springs are deliberately NOT stubbed — upstream leaves those alone and only
+  // gives them the gentler Simple splines. The stubs RETURN THE RESTING VALUE
+  // rather than undefined: our animator feeds the results straight into
+  // --ym-sl-base-scale and --text-shadow-opacity, so a bare no-return would
+  // write NaN into both. The stub must satisfy the FULL spring contract:
+  // storeNeedsAnimation() calls CanSleep() on every channel, and a stub without
+  // it throws a TypeError on every frame, which aborts animate() right after
+  // the scroll step. CanSleep returns TRUE: a stub is always settled.
   const simpleSpring = (resting) => ({
     Step: () => resting,
     SetGoal: () => {},
@@ -1207,10 +1179,10 @@
   function createDotSprings() {
     if (amllSimpleLookActive()) {
       return {
-        // Scale stays REAL in Simple mode: the dots' entrance zoom (0.75 -> 1) is
-        // how they arrive, and stubbing it made them hard-pop in with no
-        // animation at all: they snap in abruptly. The bounce this mode removes is the WORD karaoke, not the dots'
-        // arrival. YOffset/Glow stay stubbed -- the dots must not drift.
+        // Scale stays REAL in Simple mode: the dots' entrance zoom (0.75 -> 1)
+        // is how they arrive, and stubbing it makes them snap in abruptly. The
+        // bounce this mode removes is the WORD karaoke, not the dots' arrival.
+        // YOffset/Glow stay stubbed -- the dots must not drift.
         Scale: new Spring(DotScaleSpline.at(0), 0.7, 0.6),
         YOffset: simpleSpring(DotYOffsetSpline.at(0)),
         Glow: simpleSpring(DotGlowSpline.at(0)),
@@ -1251,13 +1223,13 @@
   }
 
   // `compareValue` is the number behind a value whose string cannot be parsed —
-  // specifically `translate3d(0, calc(var(--DefaultLyricsSize) * 0.037), 0)`, which
-  // starts with "translate3d(" so parseFloat returns NaN and the write degrades to an
-  // exact string comparison. That string embeds a FULL-PRECISION spring value which
-  // changes every frame, so the transform was rewritten (and a fresh string allocated)
-  // every frame for every awake word and letter, and `epsilon` did nothing at all.
-  // Callers that build such a string pass the underlying number here.
-  // (Upstream Spicy Lyrics fixed the same thing in 6.3.98 the same way.)
+  // specifically `translate3d(0, calc(var(--DefaultLyricsSize) * 0.037), 0)`,
+  // which starts with "translate3d(" so parseFloat returns NaN and the write
+  // degrades to an exact string comparison. That string embeds a FULL-PRECISION
+  // spring value which changes every frame, so without this the transform is
+  // rewritten (and a fresh string allocated) every frame for every awake word
+  // and letter, and `epsilon` does nothing. Callers that build such a string
+  // pass the underlying number here. (Upstream Spicy Lyrics does the same.)
   function setStyleIfChanged(element, property, value, epsilon, compareValue) {
     const previous = element.__ymSpicyStyleCache || (element.__ymSpicyStyleCache = {});
     const old = previous[property];
@@ -1352,10 +1324,10 @@
     return !!(value && typeof value === "object" && value.manual === true && value.data);
   }
 
-  // LRCLIB now guarantees a Lyricsfile on every record. Auto entries saved
-  // before that change only hold an LRC and would keep word-sync invisible for
-  // recently played tracks; drop them so they are fetched again. Manual picks
-  // are the user's only copy, so they are never pruned here.
+  // LRCLIB guarantees a Lyricsfile on every record. Auto entries saved before
+  // it did only hold an LRC and would keep word-sync invisible for recently
+  // played tracks; drop them so they are fetched again. Manual picks are the
+  // user's only copy, so they are never pruned here.
   {
     let pruned = false;
     for (const [key, value] of [...persistentLyricsCache]) {
@@ -1502,7 +1474,7 @@
   let fsFadeAt = 0;
   // When findPlayerVideo() first reported videoWidth 0 while a video was still
   // attached. Debounces "the source is reloading" against "this is an audio
-  // track" (musicVideoType is NOT available on this build — probe confirmed).
+  // track" (musicVideoType is not available on current YouTube Music builds).
   let fsVideoZeroSince = 0;
   // True while the CHROME (credit + transport + scrubber) is dissolved for a
   // cover <-> MV mode change. MV -> MV never sets it, so those skips leave the
@@ -1525,17 +1497,15 @@
   // side layout has no mode class of its own, so this lets the reverse handoff
   // tell a real side composition apart from the very first paint on entry.
   let fsLayoutApplied = false;
-  // Cover-art side: which side the ARTWORK takes in the
-  // cover-art side layout. "right" is the composition the overlay shipped
-  // with (art left, words right); "left" mirrors it. Cover art only — the
-  // hover button that sets it is not built for music videos.
+  // Cover-art side: which side the ARTWORK takes in the cover-art side layout.
+  // "right" is the default (art left, words right); "left" mirrors it. Cover
+  // art only — the hover button that sets it is not built for music videos.
   let fsCoverSide = "right";
   let fsCoverSwitch = null; // { ui, btn } inside fsMediaHost
   let fsArtLikeButton = null; // thumbs-up on the artwork hover surface (cover art only)
   // ---- Lyrics Only fullscreen layout ----------------------
-  // Built once per entry in 08: the three corner buttons. The
-  // mode is still called "hits" in code and in saved settings, after the
-  // layout it replaced.
+  // Built once per entry in 08: the three corner buttons. The mode is called
+  // "hits" in code and in saved settings.
   let fsHits = null;
   let fsCoverFlipTimer = 0; // drops the flip transition helper class
   let fsCoverShadeTimer = 0; // drops the shade's longer dissolve helper class
@@ -1610,18 +1580,13 @@
   let fsBgCtx = null;
   let fsBgRaf = null;
   let fsBgLastDrawAt = 0;
-  // The ambient layer is blurred beyond recognition, so 24fps and a very small
-  // backing store are visually close to 60fps while costing a fraction of the
-  // draw + upload work. asked for 60fps anyway - the canvas is
-  // only ever created for music videos, so this raises the MV backdrop refresh
-  // rate without touching cover-art tracks (they use the static blurred image
-  // or Kawarp, not this loop). The loop is driven by requestVideoFrameCallback,
+  // The ambient layer is blurred beyond recognition, so a very small backing
+  // store is enough and costs a fraction of the draw and upload work. This
+  // canvas is only created for music videos; cover-art tracks use the static
+  // blurred image or Kawarp. The loop is driven by requestVideoFrameCallback,
   // so it draws once per real video frame and cannot outrun the source.
   const FS_BG_RENDER_FPS = 60;
   const FS_BG_FRAME_INTERVAL_MS = 1000 / FS_BG_RENDER_FPS;
-  // NOTE: FS_BAND_GAP was removed with the measured band anchor.
-  // Chrome positions are fixed lengths in 05-styles.jsfrag now, so nothing needs
-  // the old 18px pane-to-title gap as a variable.
   const FS_IDLE_HIDE_MS = 2000; // no input for this long -> hide cursor + controls
   // Where Lyrics Only holds the active line, as a fraction of the screen height.
   // Every renderer uses it. The Spicy frame has its own copy in entry.ts.
@@ -1729,11 +1694,9 @@
   let communityOffsetData = { video: null, song: null };
   let communityOffsetManual = false;
   let communityOffsetLoading = false;
-  let communityOffsetLoadError = false;
   let communityOffsetBusy = false;
   let communityOffsetRequestSeq = 0;
   let communityOffsetNotice = "";
-  let communityOffsetNoticeError = false;
   let communityOffsetErrorInfo = null;
   let communityOffsetErrorCopy = null;
   let communityOffsetErrorRetry = null;
@@ -1827,26 +1790,21 @@
   let trackRequestSeq = 0;
   let activeTrackAbort = null;
   const lrclibCache = new Map();
-  let adaptiveLayoutLastAt = 0;
   // Defaults track the Synced Lyrics settings popup so a fresh install (and the
   // host's "Reset to defaults" button) open at the preferred look: big lyrics,
-  // pushed up, full-strength background vocals, adaptive spacing
-  // on. The popup schema in src/content/content.js mirrors these values; if you
-  // change one, change both.
-  // Animation intensity is fixed at the shipped defaults now that the hidden
-  // developer sliders are gone. Scale and glow run at upstream parity; the
-  // vertical rise keeps its extra 1.25x travel.
+  // pushed up, full-strength background vocals, adaptive spacing on. The popup
+  // schema in src/content/content.js mirrors these values; if you change one,
+  // change both. Animation intensity is fixed, not a setting. Scale and glow
+  // run at upstream parity; the vertical rise keeps its extra 1.25x travel.
   const ANIMATION_INTENSITY = 1.0;
   const SYLLABLE_ANIMATION_INTENSITY = 1.0;
   const VERTICAL_ANIMATION_INTENSITY = 1.25;
-  // Fullscreen's MV backdrop is no longer adjustable: the hidden dev slider in
-  // Aurora Bloom was removed, so this is the shipped value.
+  // Brightness of fullscreen's MV backdrop. Fixed, not a setting.
   const BACKDROP_BRIGHTNESS = 1.15;
   // Background-vocal lines are always painted at full strength.
   const BG_VOCAL_SCALE = 1;
   const DEFAULT_SETTINGS = {
-    // 1.30. Was 1.45 ; that read too big, so it is
-    // back to the original 130% look. The slider ceiling stays at 600%.
+    // 1.30, the 130% look. The slider ceiling stays at 600%.
     size: 1.30,
     offset: -80,
     // On-device English translation of non-English lines (Chrome 138+ desktop).
@@ -1859,33 +1817,29 @@
     // Bigger cover, wider controls and heavier buttons in fullscreen. ON by default.
     fullscreenWide: true,
     // Fade the line that has just ended out and recede it slightly, so the eye
-    // follows the line being sung. ON by default; matches Apple Music and
-    // Spicy Lyrics' fullscreen "Fade Away Previous Lines" option.
+    // follows the line being sung. Matches Apple Music and Spicy Lyrics'
+    // fullscreen "Fade Away Previous Lines" option.
     fadePreviousLines: false,
-    // Scroll behaviour. smoothScrolling ON by default: the eased glide into
-    // the active line. Earlier builds turned it off to match a screenshot,
-    // but that no longer applies. The Apple
-    // engine springs its own scroll and ignores it; the Spicy renderer honours
-    // it, whichever kind of track Spicy is drawing.
+    // Scroll behaviour. smoothScrolling ON by default: the eased glide into the
+    // active line. The Apple engine springs its own scroll and ignores it; the
+    // Spicy renderer honours it, whichever kind of track Spicy is drawing.
     smoothScrolling: true,
     scrollLeadEnabled: false,
     scrollLeadMs: 250,
     globalOffsetMs: 0,
     // Fullscreen without the Fullscreen API: the overlay is a fixed, inset-0
     // surface already, so requesting native fullscreen is the ONLY thing that
-    // takes over the display. OFF by default, which keeps the previous behaviour
-    // (and Chrome's Escape/F11 path) exactly as it was. ON keeps the tab strip
-    // and every other tab usable while the fullscreen view is up.
+    // takes over the display. OFF by default, which keeps Chrome's Escape/F11
+    // path. ON keeps the tab strip and every other tab usable while the
+    // fullscreen view is up.
     fullscreenInPage: false,
-    // Apple-Music-style rendering (schema row lives in content.js). OFF by default
-    // so the existing karaoke look is unchanged until the user opts in. When ON,
-    // the gradient sweep is driven by a CSS animation on a registered custom
-    // property instead of per-frame JS writes — see the Simple lyrics CSS block.
-    // PINNED, not user-facing. "Apple style" stopped being a
-    // master switch when the renderer became per-kind; what is left of it is the
-    // LOOK question (which splines, which body class), and that is derived from
-    // who owns the track. Pinned like `offset` below, so a value stored back when
-    // this was a toggle cannot leave half the renderer switched off.
+    // Apple-Music-style rendering. PINNED, not user-facing: the renderer is
+    // chosen per kind of track, and what is left here is the LOOK question
+    // (which splines, which body class), derived from who owns the track. In
+    // that look the gradient sweep is driven by a CSS animation on a registered
+    // custom property instead of per-frame JS writes; see the Simple lyrics CSS
+    // block. Pinned like `offset` below, so an old stored value cannot leave
+    // half the renderer switched off.
     simpleLyrics: true,
     // Which renderer draws which KIND of track (the Renderer rows in the panel).
     // Each row names its own renderer instead of being an inverse toggle, so a
@@ -1897,9 +1851,8 @@
     // Better Lyrics' per-letter rise/fall. OFF by default; the Renderer tab
     // has the switch.
     braccatoLetterWave: false,
-    // "Glow on sung words": ON. Shipped off first on the theory
-    // that the halos were the cost; A/B/A then measured glow-on FASTER than
-    // glow-off, so the cost is inside the noise and this is purely the look.
+    // "Glow on sung words": ON. Measured A/B/A, the cost of the halos is inside
+    // the noise, so this is purely the look.
     braccatoGlow: true,
     // Apple Music: end long word waves with the word instead of after it.
     amllFitWaves: false,
@@ -1986,9 +1939,9 @@
   let customFontStyleEl = null;
   function applyCustomFont() {
     const css = currentSettings.customFont || "";
-    // The size slider is PREVIEW-ONLY: the lyrics already have
-    // their own Lyrics size setting, and letting the custom face carry a second
-    // size-adjust made the two fight. The face is always registered at 100%.
+    // The size slider is PREVIEW-ONLY: the lyrics already have their own Lyrics
+    // size setting, and letting the custom face carry a second size-adjust
+    // would make the two fight. The face is always registered at 100%.
     const key = css;
     if (key === appliedCustomFontKey) return;
     appliedCustomFontKey = key;
@@ -1998,13 +1951,12 @@
       document.head.appendChild(customFontStyleEl);
     }
     if (css) {
-      // `src` MUST be a url()/local() function — a bare data:/https: token is an
-      // invalid descriptor, so the browser silently drops the whole @font-face
-      // and the lyrics fall back to the system font (the "apply does nothing,
-      // it just goes to the Windows font" bug). Escape quotes so
-      // a crafted URL can never break out of the descriptor. `format()` hints
-      // are optional; the browser sniffs from the URL. Registered at 100% on
-      // purpose: the preview slider must NOT resize the real lyrics, which
+      // `src` MUST be a url()/local() function — a bare data:/https: token is
+      // an invalid descriptor, so the browser silently drops the whole
+      // @font-face and the lyrics fall back to the system font. Escape quotes
+      // so a crafted URL can never break out of the descriptor. `format()`
+      // hints are optional; the browser sniffs from the URL. Registered at 100%
+      // on purpose: the preview slider must NOT resize the real lyrics, which
       // already have their own Lyrics size setting.
       const srcUrl = String(css).replace(/["\\]/g, "\\$&");
       customFontStyleEl.textContent =
@@ -2034,12 +1986,10 @@
     const prevAutoTranslate = currentSettings.autoTranslate;
     const prevSize = currentSettings.size;
     const previousGlobalOffset = currentSettings.globalOffsetMs;
-    // Only merge a plain object. `Object.assign` will happily spread a string or
-    // an array by index, so a corrupted stored value would inject junk keys
+    // Only merge a plain object. `Object.assign` will happily spread a string
+    // or an array by index, so a corrupted stored value would inject junk keys
     // ("0", "1", ...) into the settings object and leave it permanently out of
-    // shape. Spicy Lyrics shipped a release where a bad settings entry made the
-    // extension unusable until storage was cleared by hand; the clamps below
-    // cover bad VALUES, this covers a bad SHAPE.
+    // shape. The clamps below cover bad VALUES, this covers a bad SHAPE.
     const incoming = next && typeof next === "object" && !Array.isArray(next) ? next : {};
     // Migration has to look at the INCOMING payload: currentSettings already
     // carries the new defaults, so a legacy install (no wordRenderer key) would
@@ -2057,10 +2007,10 @@
       return Boolean(value);
     };
     currentSettings.size = clamp(finite(currentSettings.size, DEFAULT_SETTINGS.size), 0.75, 6.0);
-    // "Vertical position" is no longer a user setting: its slider
-    // is gone and the panel simply sits at the default -80px. PINNED rather than
-    // merely defaulted, because a value stored back when the slider existed would
-    // otherwise keep shifting the lyrics with no UI left to move it back.
+    // "Vertical position" is not a user setting: the panel sits at the default
+    // -80px. PINNED rather than merely defaulted, because a value stored by an
+    // older version would otherwise keep shifting the lyrics with no UI to move
+    // it back.
     currentSettings.offset = DEFAULT_SETTINGS.offset;
     currentSettings.autoTranslate = booleanValue(
       currentSettings.autoTranslate,
@@ -2100,8 +2050,8 @@
       0,
       800
     );
-    // Pinned: the Apple look is chosen per track by the renderer rows now, so
-    // this can no longer be turned off from the UI (see DEFAULT_SETTINGS).
+    // Pinned: the Apple look is chosen per track by the renderer rows, so it
+    // cannot be turned off from the UI (see DEFAULT_SETTINGS).
     currentSettings.simpleLyrics = true;
     // New per-kind renderer names, seeded from the old pairs of booleans when
     // this install predates them. The old values are defaults here, not live
@@ -2179,13 +2129,10 @@
     // follows the lyrics into fullscreen for free, like the backdrop class.
     document.body.classList.toggle("ym-sl-fade-previous-lines", !!currentSettings.fadePreviousLines);
     applyPerformanceMode();
-    // NOTE: the page-wide YouTube font swap moved to the panel's own YouTube
-    // page (content.js, YT_FONT_CLASS), so it no longer depends on this add-on
-    // being installed.
     // Simple lyrics is a RENDER MODE, not a per-element tweak, so it is a BODY
-    // class — the same shape as the legibility backdrop above. A body class also
-    // covers the fullscreen overlay, which reparents the panel but leaves body
-    // alone, so the mode follows the lyrics into fullscreen for free.
+    // class — the same shape as the legibility backdrop above. A body class
+    // also covers the fullscreen overlay, which reparents the panel but leaves
+    // body alone, so the mode follows the lyrics into fullscreen for free.
     // Which renderer owns the current content decides the LOOK as well as the
     // engine, and it is the user's per-kind choice (the two Renderer rows:
     // wordRenderer / lineRenderer). Recompute before the body class so a
@@ -2227,7 +2174,6 @@
         });
       }
     } catch (e) {}
-    adaptiveLayoutLastAt = 0;
     // The glow flag is a class on the panel, so it has to land on
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
@@ -2239,12 +2185,11 @@
       lineScrollEl.style.setProperty("--ym-sl-bg-vocal-scale", String(BG_VOCAL_SCALE));
       if (braccatoOwnsTrack()) braccatoRelayout();
     }
-    // A size change reflows EVERY line, so the scroll offset that was correct for
-    // the old line heights no longer points at the active line — the same "camera
-    // drifted off the line" complaint as a track change or a fullscreen toggle,
-    // with a fifth trigger. Re-centre after the write. recentreActiveLine() holds
-    // a window open and re-pins each frame, which is what covers the reflow
-    // actually landing a frame after the custom property is set.
+    // A size change reflows EVERY line, so the scroll offset that was correct
+    // for the old line heights no longer points at the active line. Re-centre
+    // after the write. recentreActiveLine() holds a window open and re-pins
+    // each frame, which is what covers the reflow actually landing a frame
+    // after the custom property is set.
     if (prevSize !== currentSettings.size && !braccatoOwnsTrack()) recentreActiveLine();
     // Translation slots are per line, so turning it on or off has to rebuild the
     // current lines rather than wait for the next song.
@@ -2263,9 +2208,8 @@
     }
   }
 
-  // These intensities are fixed at the shipped defaults now that the hidden
-  // dev sliders are gone. Scale and glow are at upstream parity; the vertical
-  // rise keeps its deliberate 1.25x travel.
+  // These intensities are fixed. Scale and glow are at upstream parity; the
+  // vertical rise keeps its deliberate 1.25x travel.
   function blendAnimation(resting, target) {
     return resting + (target - resting) * ANIMATION_INTENSITY;
   }
@@ -2369,235 +2313,6 @@
       container-name: ym-sl-credit-rail;
       isolation: isolate;
     }
-    /* Page-wide background styling moved to the Dynamic theme. */
-    /* Disabled history (page background now lives in the Dynamic theme).
-    .ym-sl-page-bg-root {
-      isolation: isolate !important;
-      background: transparent !important;
-      --ytmusic-app-background: transparent !important;
-      --ytmusic-player-page-background: transparent !important;
-      --ytmusic-player-bar-background: transparent !important;
-      --ytmusic-nav-bar-background: transparent !important;
-      --ytmusic-general-background-a: transparent !important;
-      --ytmusic-general-background-b: transparent !important;
-      --ytmusic-general-background-c: transparent !important;
-      --ytmusic-general-background-d: transparent !important;
-    }
-    html.ym-sl-page-bg-active,
-    body.ym-sl-page-bg-active {
-      background: transparent !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-page-bg-needs-position {
-      position: relative !important;
-    }
-    .ym-sl-page-bg-host {
-      position: fixed !important;
-      inset: 0 !important;
-      z-index: 0 !important;
-      display: block;
-      overflow: hidden;
-      pointer-events: none;
-      background: #0f0f0f;
-    }
-    .ym-sl-page-bg-host .ym-sl-kawarp-bg {
-      transform: none;
-      -webkit-mask-image: none;
-      mask-image: none;
-      filter: saturate(1.7) brightness(.78);
-    }
-    .ym-sl-page-bg-host .ym-sl-kawarp-bg.ready { opacity: .88; }
-    .ym-sl-page-bg-host .ym-sl-kawarp-shade {
-      background:
-        linear-gradient(
-          180deg,
-          rgba(5,5,8,.28),
-          rgba(5,5,8,.1) 28%,
-          rgba(5,5,8,.1) 72%,
-          rgba(5,5,8,.32)
-        );
-    }
-    .ym-sl-page-divider {
-      position: absolute;
-      top: 84px;
-      bottom: 72px;
-      left: 68%;
-      width: 1px;
-      z-index: 2;
-      background: linear-gradient(
-        180deg,
-        transparent,
-        rgba(255,255,255,.38) 12%,
-        rgba(255,255,255,.38) 88%,
-        transparent
-      );
-      box-shadow: 0 0 8px rgba(255,255,255,.1);
-      opacity: .56;
-    }
-    .ym-sl-page-bg-root ytmusic-app-layout,
-    .ym-sl-page-bg-root ytmusic-nav-bar,
-    .ym-sl-page-bg-root ytmusic-player-page,
-    .ym-sl-page-bg-root ytmusic-watch-page,
-    .ym-sl-page-bg-root ytmusic-player-bar,
-    .ym-sl-page-bg-root ytmusic-guide-renderer,
-    .ym-sl-page-bg-root ytmusic-left-nav-bar,
-    .ym-sl-page-bg-root #layout,
-    .ym-sl-page-bg-root #nav-bar,
-    .ym-sl-page-bg-root #nav-bar-background,
-    .ym-sl-page-bg-root #guide,
-    .ym-sl-page-bg-root #guide-spacer,
-    .ym-sl-page-bg-root #mini-guide,
-    .ym-sl-page-bg-root #mini-guide-background,
-    .ym-sl-page-bg-root #guide-wrapper,
-    .ym-sl-page-bg-root #left-content,
-    .ym-sl-page-bg-root #player-bar {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root #player-bar-background {
-      background: rgba(6,6,10,.22) !important;
-      background-color: rgba(6,6,10,.22) !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      border-top: 1px solid rgba(255,255,255,.1);
-      box-shadow: 0 -10px 30px rgba(0,0,0,.12);
-    }
-    .ym-sl-page-bg-root.ym-sl-topbar-scrolled #nav-bar-background {
-      background: rgba(6,6,10,.22) !important;
-      background-color: rgba(6,6,10,.22) !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      border-bottom: 1px solid rgba(255,255,255,.1);
-      box-shadow: 0 10px 30px rgba(0,0,0,.12);
-    }
-    .ym-sl-page-bg-root ytmusic-nav-bar::before,
-    .ym-sl-page-bg-root ytmusic-nav-bar::after,
-    .ym-sl-page-bg-root ytmusic-guide-renderer::before,
-    .ym-sl-page-bg-root ytmusic-guide-renderer::after,
-    .ym-sl-page-bg-root ytmusic-player-bar::before,
-    .ym-sl-page-bg-root ytmusic-player-bar::after {
-      background: transparent !important;
-    }
-    .ym-sl-page-bg-root ytmusic-player-page .html5-video-container,
-    .ym-sl-page-bg-root ytmusic-player-page video.html5-main-video {
-      border: 1px solid rgba(255,255,255,.18);
-      border-radius: 2px;
-      box-shadow:
-        0 0 0 1px rgba(0,0,0,.28),
-        0 18px 42px rgba(0,0,0,.38);
-    }
-    .ym-sl-page-bg-root.ym-sl-song-mode {
-      --ym-sl-left-rail-width: 245px;
-    }
-    .ym-sl-page-bg-root.ym-sl-song-mode
-      :is(ytmusic-guide-renderer, ytmusic-left-nav-bar, #guide-wrapper, #guide, #left-content) {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(ytmusic-guide-renderer, ytmusic-left-nav-bar, #guide-wrapper, #guide, #left-content) {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(
-        ytmusic-browse-response,
-        ytmusic-homepage,
-        ytmusic-browse-page,
-        ytmusic-section-list-renderer,
-        ytmusic-carousel-shelf-renderer,
-        ytmusic-shelf-renderer,
-        ytmusic-music-shelf-renderer,
-        ytmusic-grid-renderer,
-        #page-manager,
-        #main-panel,
-        #content,
-        #content-page,
-        #browse-page,
-        #home-page,
-        #contents
-      ) {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(ytmusic-fullbleed-thumbnail-renderer, ytmusic-fullbleed-thumbnail-renderer img) {
-      opacity: 0 !important;
-      visibility: hidden !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-browse-response > *,
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-section-list-renderer > #contents,
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-section-list-renderer > #contents > * {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(
-        ytmusic-browse-response,
-        ytmusic-homepage,
-        ytmusic-section-list-renderer,
-        ytmusic-carousel-shelf-renderer,
-        ytmusic-shelf-renderer,
-        ytmusic-music-shelf-renderer
-      )::before,
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(
-        ytmusic-browse-response,
-        ytmusic-homepage,
-        ytmusic-section-list-renderer,
-        ytmusic-carousel-shelf-renderer,
-        ytmusic-shelf-renderer,
-        ytmusic-music-shelf-renderer
-      )::after {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode .ym-sl-kawarp-shade {
-      background: rgba(5,5,8,.16);
-    }
-    .ym-sl-page-bg-root:not(.ym-sl-song-mode) .ym-sl-page-divider {
-      display: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      ytmusic-search-page > ytmusic-tabbed-search-results-renderer > ytmusic-tabs {
-      background: rgba(6,6,10,.18) !important;
-      background-color: rgba(6,6,10,.18) !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: blur(24px) saturate(1.35);
-      backdrop-filter: blur(24px) saturate(1.35);
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      ytmusic-search-page > ytmusic-tabbed-search-results-renderer > ytmusic-tabs > #tabs {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: none !important;
-      backdrop-filter: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-song-mode ytmusic-player-bar {
-      left: var(--ym-sl-left-rail-width) !important;
-      right: 0 !important;
-      width: auto !important;
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-player-bar {
-      left: 0 !important;
-      right: 0 !important;
-      width: auto !important;
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    */
     .ym-sl-native-hidden { display: none !important; }
     /* When Aurora's panel owns the Lyrics tab: hide EVERY native child of
        #tab-renderer — including ones YTM adds LATER, like the "Lyrics not
@@ -2612,68 +2327,9 @@
     }
     .ym-sl-panel.hidden { display: none !important; }
     .ym-sl-panel.drag { outline: 2px dashed rgba(255,255,255,.6); outline-offset: -4px; }
-    /* Disabled history (the pre-Dynamic page Kawarp layer), kept for reference.
-    .ym-sl-kawarp-bg {
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-      display: block;
-      width: 100%;
-      height: 100%;
-      opacity: 0;
-      pointer-events: none;
-      transform: scaleX(1.08);
-      transform-origin: center center;
-      filter: saturate(1.7) brightness(.72);
-      -webkit-mask-image: linear-gradient(
-        90deg,
-        transparent 0%,
-        rgba(0,0,0,.5) 3%,
-        #000 9%,
-        #000 91%,
-        rgba(0,0,0,.5) 97%,
-        transparent 100%
-      );
-      mask-image: linear-gradient(
-        90deg,
-        transparent 0%,
-        rgba(0,0,0,.5) 3%,
-        #000 9%,
-        #000 91%,
-        rgba(0,0,0,.5) 97%,
-        transparent 100%
-      );
-      transition: opacity .65s ease;
-    }
-    .ym-sl-kawarp-bg.ready { opacity: .98; }
-    .ym-sl-kawarp-shade {
-      position: absolute;
-      inset: 0;
-      z-index: 1;
-      background:
-        linear-gradient(
-          90deg,
-          rgba(5,5,8,.26) 0%,
-          rgba(5,5,8,.07) 9%,
-          rgba(5,5,8,.07) 91%,
-          rgba(5,5,8,.26) 100%
-        ),
-        linear-gradient(
-          180deg,
-          rgba(5,5,8,.14),
-          transparent 26%,
-          transparent 72%,
-          rgba(5,5,8,.24)
-        );
-      pointer-events: none;
-    }
-    */
     /* Options: a pill beside content.js's song-layout switcher, in the empty
-       band above both panels. It replaces the hover-revealed
-       row that used to live on the panel's own top edge, where nobody who had
-       not already found it would look. Every metric is the layout button's own
-       (styles.css: .ym-song-layout-btn) so the pair reads as one control group
-       instead of two different systems sitting next to each other. */
+       band above both panels. Every metric is the layout button's own
+       (styles.css: .ym-song-layout-btn) so the pair reads as one control group. */
     .ym-sl-options-pill {
       display: flex;
       align-items: center;
@@ -2701,156 +2357,13 @@
       outline: 2px solid rgba(255, 255, 255, .6);
       outline-offset: 2px;
     }
-    .ym-sl-fs-options-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 14px 16px;
-      cursor: grab;
-      user-select: none;
-      touch-action: none;
-      background: transparent;
-      border-bottom: 1px solid rgba(255,255,255,.08);
-    }
-    .ym-sl-fs-options-header:active { cursor: grabbing; }
-    .ym-sl-fs-options-title {
-      font-size: 15px;
-      font-weight: 600;
-      letter-spacing: -.01em;
-      color: #f4f1ee;
-    }
-    .ym-sl-fs-options-close {
-      appearance: none;
-      background: transparent;
-      border: 0;
-      padding: 0 4px;
-      font: inherit;
-      font-size: 20px;
-      line-height: 1;
-      color: rgba(255,255,255,.7);
-      cursor: pointer;
-    }
-    .ym-sl-fs-options-close:hover { color: #fff; }
-    .ym-sl-fs-options-body {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 16px;
-      padding: 18px;
-    }
-    .ym-sl-community-offset-initial {
-      line-height: 1;
-    }
-    /* Divider + section title separate the lyrics controls (track, offset)
-       from the TTML import controls (mode, upload). */
-    .ym-sl-options-divider {
-      appearance: none;
-      height: 1px;
-      width: calc(100% + 36px);
-      margin: 2px -18px 0;
-      border: 0;
-      background: rgba(255,255,255,.1);
-    }
-    .ym-sl-options-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .ym-sl-options-row-actions {
-      flex-wrap: wrap;
-      row-gap: 8px;
-    }
-    .ym-sl-options-row .ym-sl-import {
-      flex: 0 0 auto;
-    }
-    .ym-sl-options-rail {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      flex: 0 0 126px;
-      width: 126px;
-      padding: 12px 9px;
-      border-right: 1px solid rgba(255,255,255,.08);
-      background: rgba(255,255,255,.035);
-    }
-    /* Custom dropdown: styled button + popup menu instead of a
-       native <select>, matching the frosted panel. */
-    .ym-sl-select { position: relative; }
-    .ym-sl-select-button {
-      appearance: none;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 128px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(255,255,255,.18);
-      background: rgba(255,255,255,.08);
-      color: #fff;
-      font: inherit;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .ym-sl-select-button:hover { background: rgba(255,255,255,.13); }
-    .ym-sl-select.open .ym-sl-select-button { border-color: rgba(255,255,255,.35); }
-    .ym-sl-select-label { flex: 1 1 auto; white-space: nowrap; }
-    .ym-sl-select-caret {
-      flex: 0 0 auto;
-      width: 0;
-      height: 0;
-      margin-left: auto;
-      border-left: 4px solid transparent;
-      border-right: 4px solid transparent;
-      border-top: 5px solid rgba(255,255,255,.6);
-      transition: transform .2s ease, border-top-color .2s ease;
-    }
-    .ym-sl-select.open .ym-sl-select-caret {
-      transform: rotate(180deg);
-      border-top-color: #fff;
-    }
-    .ym-sl-select-menu {
-      position: absolute;
-      top: calc(100% + 6px);
-      left: 0;
-      z-index: 2147483100;
-      min-width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      padding: 6px;
-      border-radius: 12px;
-      border: 1px solid rgba(255,255,255,.14);
-      background: rgba(22,24,30,.92);
-      -webkit-backdrop-filter: blur(18px) saturate(1.6);
-      backdrop-filter: blur(18px) saturate(1.6);
-      box-shadow: 0 22px 55px -22px rgba(0,0,0,.75);
-    }
-    .ym-sl-select-menu.hidden { display: none; }
-    .ym-sl-select-option {
-      padding: 8px 10px;
-      border-radius: 8px;
-      font-size: 13px;
-      color: rgba(255,255,255,.82);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .ym-sl-select-option:hover { background: rgba(255,255,255,.08); color: #fff; }
-    .ym-sl-select-option.selected { background: rgba(255,255,255,.14); color: #fff; font-weight: 600; }
     /* Fullscreen overlay is always block; media + lyrics are absolute so
        layout changes (side / background / lyrics-only) animate via CSS
        transitions instead of snapping. */
-    /* ⭐ STATIC CHROME MODEL.
-       The title / transport chip / scrubber used to be positioned from
-       --ym-sl-fs-band-top and --ym-sl-fs-title-h, both measured in JS off the
-       media pane's live rect and both transitioned over .35s. That made the
-       whole stack chase the media: every aspect-ratio change, every art swap and
-       every video-metadata arrival moved the anchor, so the controls drifted and
-       then settled ("moves a lot, then goes back to normal").
-       The band vars, their @property registrations and the transition on them
-       are GONE. Every chrome position is now a fixed CSS length below, identical
-       on every track. Nothing measures the media to place the controls any more.
-       Animations are being rebuilt from this static base. */
+    /* STATIC CHROME MODEL. The title, transport chip and scrubber sit at fixed
+       CSS lengths, identical on every track. Never position them from the media
+       pane's measured rect: every aspect-ratio change, art swap and metadata
+       arrival would move the controls. */
     .ym-sl-fs-overlay {
       position: fixed;
       inset: 0;
@@ -2888,11 +2401,11 @@
         padding .45s cubic-bezier(.22, .61, .36, 1);
       /* No permanent will-change: the fullscreen overlay can stay open for hours. */
     }
-    /*: on entry the layout is applied while this class is present,
-       so the panes jump straight to their final geometry instead of sliding in
-       from the CSS default (the "side layout" cover-art flash). buildFullscreen
-       Controls drops the class via a double-rAF once the overlay has painted, so
-       layout cycling on the cycle button still animates normally. */
+    /* On entry the layout is applied while this class is present, so the panes
+       jump straight to their final geometry instead of sliding in from the CSS
+       default. buildFullscreenControls drops the class via a double-rAF once
+       the overlay has painted, so layout cycling on the cycle button still
+       animates normally. */
     .ym-sl-fs-overlay.ym-sl-fs-no-anim .ym-sl-fs-media,
     .ym-sl-fs-overlay.ym-sl-fs-no-anim .ym-sl-fs-lyrics {
       transition: none;
@@ -2908,8 +2421,8 @@
       opacity: 0 !important;
     }
     /* Hide the lyrics CONTENT, never the host: the Search sheet is a child of
-       #ym-sl-panel, so fading the host made the sheet open inside an opacity:0,
-       pointer-events:none subtree - invisible and unclickable. */
+       #ym-sl-panel, so fading the host would make the sheet open inside an
+       opacity:0, pointer-events:none subtree - invisible and unclickable. */
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .LyricsContainer,
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .LyricsContent {
       opacity: 0 !important;
@@ -2967,10 +2480,10 @@
     }
     /* The way out, bottom-right: one pill, no loud fill, always above the
        backdrop. It fades in rather than appears: display:none cannot animate,
-       so the pill used to pop into place on the first frame of the slide. It is
-       rendered (and out of the a11y tree) all the time and only changes opacity.
-       Search sits on the left and Request on the right when the track can be
-       requested; both are icon-only with a tooltip. */
+       so the pill would pop into place on the first frame of the slide. It is
+       rendered (and out of the a11y tree) all the time and only changes
+       opacity. Search sits on the left and Request on the right when the track
+       can be requested; both are icon-only with a tooltip. */
     .ym-sl-fs-av {
       --av-size: clamp(36px, 3.2vw, 44px);
       position: absolute;
@@ -3121,9 +2634,9 @@
       visibility: hidden;
       pointer-events: none;
       transform: translateY(6px);
-      /* visibility last: at 0s the pill was yanked out of the a11y tree on
-         frame one and its .3s fade ran invisibly - the old pop, moved. Keep
-         it painted for the fade, then hand it over. */
+      /* visibility last: at 0s the pill would leave the a11y tree on frame one
+         and its .3s fade would run invisibly. Keep it painted for the fade,
+         then hand it over. */
       transition-delay: 0s, 0s, .3s;
     }
     .ym-sl-fs-cta-btn {
@@ -3241,10 +2754,10 @@
       mask-image: none !important;
     }
     /* The sheet is a descendant of .ym-sl-fs-lyrics (z-index 3), so its own
-       z-index 30 was trapped in that stacking context and it painted UNDER the
-       transport layer (z-index 21). Lift the host for as long as the sheet is
-       open - the lyrics content is hidden in this state, so nothing else moves
-       with it. */
+       z-index 30 is trapped in that stacking context and it would paint UNDER
+       the transport layer (z-index 21). Lift the host for as long as the sheet
+       is open - the lyrics content is hidden in this state, so nothing else
+       moves with it. */
     .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-lyrics {
       z-index: 25;
     }
@@ -3277,28 +2790,24 @@
       /* 52.5% hugs the media column: its box is 2% + 50% wide at EVERY video
          aspect ratio (aspect-ratio only drives the height, and max-height
          clamps that instead of the width), so the pane's right edge is a flat
-         52% and 0.5% (~10px at 1920) is the whole safety margin. The lyrics
-         can therefore never sit on top of the video, no matter what the video
-         is shaped like — that is the "push it right if it would overlap"
-         requirement, guaranteed by construction rather than measured.
-         If the media column moves, this number moves with it (51% + 50%).
-         The visible air between the two is the left padding below (asked
-         for the words to sit near the video with a little space). */
+         52% and 0.5% (~10px at 1920) is the whole safety margin. The lyrics can
+         therefore never sit on top of the video, no matter what the video is
+         shaped like: that is guaranteed by construction rather than measured.
+         If the media column moves, this number moves with it (51% + 50%). The
+         visible air between the two is the left padding below. */
       left: 52.5%;
-      /* Runs to the right edge, exactly as the old 57.4% / 42.6% pair did, so
-         the wider pane only buys space for the words instead of leaving a
-         dead strip at the screen edge. */
+      /* Runs to the right edge, so the wider pane only buys space for the words
+         instead of leaving a dead strip at the screen edge. */
       width: 47.5%;
-      /* No vertical inset. The pane used to start 84px inside
-         the screen, so the scrollport ended on a padded edge and a line leaving
-         it read as chopped off rather than as leaving the monitor. With the
-         inset gone the words run edge to edge and the mask does the fading. */
+      /* No vertical inset: with one, a line leaving the scrollport reads as
+         chopped off rather than as leaving the monitor. The words run edge to
+         edge and the mask does the fading. */
       padding: 0 clamp(24px, 4vw, 72px);
       box-sizing: border-box;
     }
     /* Music videos only: the words start just past the video's own edge instead
-       of the standard 4vw inset, which is what put the old 176px void there.
-       Scoped to has-video so cover art keeps its 4vw text inset. */
+       of the standard 4vw inset, which would leave a 176px void there. Scoped
+       to has-video so cover art keeps its 4vw text inset. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics {
       padding-left: clamp(18px, 2vw, 36px);
     }
@@ -3358,20 +2867,18 @@
        backdrop-filter is a render surface that has to be re-rasterized whenever
        anything underneath changes, and in the video background layout what is
        underneath is a live 24fps picture - so this single rule is the most
-       expensive effect left in fullscreen (see DEVELOPERS/RENDERING-CPU-VS-GPU.txt,
-       "backdrop-filter (GPU, but expensive)"). The black gradient is what carries
+       expensive effect left in fullscreen. The black gradient is what carries
        readability; the frost is the part that costs. */
     body.ym-sl-perf-low .ym-sl-fs-lyrics-shade {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
-    /* Low mode had the right idea for every mode. The shade is a full-column
-       backdrop-filter, so it has to re-blur its backdrop whenever that backdrop
-       changes - and in fullscreen the backdrop is the Kawarp canvas, which is
-       an ANIMATED surface (fed by the live video on a music video). Measured
-       on the reference machine, dropping it moved the median frame from 23.3ms
-       to 17.7ms. The black gradient is what carries readability; the frost is
-       the part that costs, so it only survives over a still backdrop. */
+    /* The shade is a full-column backdrop-filter, so it has to re-blur its
+       backdrop whenever that backdrop changes - and in fullscreen the backdrop
+       is the Kawarp canvas, which is an ANIMATED surface (fed by the live video
+       on a music video). Measured, dropping it moved the median frame from
+       23.3ms to 17.7ms. The black gradient is what carries readability; the
+       frost is the part that costs, so it only survives over a still backdrop. */
     .ym-sl-fs-overlay.ym-sl-fs-has-kawarp .ym-sl-fs-lyrics-shade,
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-lyrics-shade {
       -webkit-backdrop-filter: none;
@@ -3392,15 +2899,12 @@
        but their placement follows the selected layout. */
     /* ===== fullscreen playback chrome: floating play chip + bottom scrubber =====
        The container is a full-overlay layer (inset: 0) and the chip and
-       scrubber are positioned absolutely inside it. It MUST be full size, not
-       a zero-height anchor pinned to the bottom: an absolutely-positioned
-       child resolves top against its containing block, so with the old
-       inset: auto 0 0 0 anchor a top of 775px put the chip at y=1855, off
-       the bottom of the screen — out of view.
-       Full size also keeps every existing bottom value resolving to the same
-       pixel, since the container's bottom edge was already the overlay's.
-       pointer-events stays none so the layer never blocks the lyrics; the chip
-       and scrubber re-enable it for themselves. */
+       scrubber are positioned absolutely inside it. It MUST be full size, not a
+       zero-height anchor pinned to the bottom: an absolutely-positioned child
+       resolves top against its containing block, so a top value would put the
+       chip off the bottom of the screen. pointer-events stays none so the layer
+       never blocks the lyrics; the chip and scrubber re-enable it for
+       themselves. */
     .ym-sl-fs-player-controls {
       position: absolute;
       inset: 0;
@@ -3433,19 +2937,12 @@
     }
     /* Floating play chip (prev / play / next + volume), centered just above the
        scrubber.
-       NO SURFACE AT ALL (then x3): the border was
-       removed, then the inset shadows, then the fill was cut from 7% to 2.5%
-       (measured: the 7% fill read as a hard 49 -> 66 step, and
-       0.93*49 + 0.07*255 = 63.6 pinned it exactly on the fill). At 2.5% the
-       step is still ~8/255 against a bright backdrop, which is still visible,
-       because ANY fill over a backdrop IS an edge - there is no alpha that
-       shows a surface without also showing its boundary. So the fill, the
-       backdrop filter and the drop shadow are all gone. The transport buttons
-       keep their own circles, so the group still reads as controls; only the
-       container outline disappears.
-       If a surface is ever wanted back, the two options that do not draw a
-       line are a radial-gradient fill that fades to zero AT the box edge
-       (radial-gradient(closest-side, ...)) or a dark scrim - not a flat tint. */
+       NO SURFACE AT ALL: no fill, backdrop filter, border or shadow. ANY fill
+       over a backdrop IS an edge (even a 2.5% tint is a visible ~8/255 step),
+       so no alpha shows a surface without also showing its boundary.
+       If a surface is ever wanted, the two options that do not draw a line are
+       a radial-gradient fill that fades to zero AT the box edge
+       (radial-gradient(closest-side, ...)) or a dark scrim, not a flat tint. */
     .ym-sl-fs-play-chip {
       position: absolute;
       left: 50%;
@@ -3469,18 +2966,14 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
-    /* The three transport buttons as one group. Spaced 14px to match the chip's
-       own gap, so wrapping them changed nothing visually — it exists so the side
-       layout can centre THIS group on the title. */
+    /* The three transport buttons as one group, spaced 14px to match the chip's
+       own gap. It exists so the side layout can centre THIS group on the title. */
     .ym-sl-fs-transport {
       display: flex;
       align-items: center;
       gap: 14px;
     }
-    .ym-sl-fs-options-button {
-      white-space: nowrap;
-    }
-    /* Volume: a thin bar beside the chip (the mute button was removed) */
+    /* Volume: a thin bar beside the chip */
     .ym-sl-fs-volume-group {
       display: flex;
       align-items: center;
@@ -3534,11 +3027,11 @@
       min-width: 38px;
       color: rgba(255,255,255,.82);
       /* SpicyLyrics, same family the credit and the lyrics themselves use, so the
-         progress readouts are part of the composition rather than browser chrome
-. Written as longhands instead of the font shorthand:
-         the shorthand RESETS font-variant-numeric, which would drop the
-         tabular-nums below and make the clock twitch as the digits change.
-         600 maps to the bundled LyricsSemibold face. */
+                  progress readouts are part of the composition rather than browser
+                  chrome. Written as longhands instead of the font shorthand: the
+                  shorthand RESETS font-variant-numeric, which would drop the
+                  tabular-nums below and make the clock twitch as the digits change. 600
+                  maps to the bundled LyricsSemibold face. */
       font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
         "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
         BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
@@ -3612,9 +3105,8 @@
     .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-moz-range-track { height: 9px; }
     .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-moz-range-progress { height: 9px; }
     .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-webkit-slider-thumb { margin-top: -1.5px; }
-    /* Slider drag state (the "for tmr" note): while a slider is
-       being dragged the cursor hides — an accident found and liked. Scoped
-       to the overlay so the rest of the page keeps its normal cursor. */
+    /* Slider drag state: while a slider is being dragged the cursor hides.
+       Scoped to the overlay so the rest of the page keeps its normal cursor. */
     .ym-sl-fs-overlay.ym-sl-fs-dragging,
     .ym-sl-fs-overlay.ym-sl-fs-dragging * {
       cursor: none !important;
@@ -3726,13 +3218,13 @@
       transition: opacity .2s ease;
       pointer-events: none;
     }
-    /* Grow the volume track in thickness on hover, matching the seek bar (3px -> 9px).
-       The knob shows on hover and for KEYBOARD focus only (:focus-visible) — the
-       plain :focus trigger is gone: pointerdown calls .focus(), which used to fade
-       the knob in right as the drag hid the cursor, reading as a random circle
-       animation. While a slider is being dragged the knob is
-       suppressed outright: the moving fill edge is the indicator, and with the
-       cursor hidden a fading-in circle reads as a glitch. */
+    /* Grow the volume track in thickness on hover, matching the seek bar (3px
+       -> 9px). The knob shows on hover and for KEYBOARD focus only
+       (:focus-visible). pointerdown calls .focus(), so plain :focus would fade
+       the knob in right as the drag hides the cursor. While a slider is being
+       dragged the knob is suppressed outright: the moving fill edge is the
+       indicator, and with the cursor hidden a fading-in circle reads as a
+       glitch. */
     .ym-sl-fs-volume-group:hover .ym-sl-fs-player-volume::before,
     .ym-sl-fs-volume-group:hover .ym-sl-fs-volume-fill { height: 9px; }
     .ym-sl-fs-volume-group:hover .ym-sl-fs-volume-knob,
@@ -3746,12 +3238,9 @@
       height: 14px; border-radius: 999px;
       box-shadow: 0 0 0 2px rgba(255,255,255,.55);
     }
-    /* NO SURFACE: the transport buttons float on the backdrop
-       without a background, border or shadow. The translucent fill was the
-       last layer of chrome - removed so they read as icons, not as buttons
-       with skins. The hit target keeps its circular min-width/min-height.
-       Bumped up a size (34->40, play 50->56) so they sit comfortably as the
-       only thing in the row. */
+    /* NO SURFACE: the transport buttons float on the backdrop without a
+       background, border or shadow, so they read as icons. The hit target keeps
+       its circular min-width/min-height. */
     .ym-sl-fs-player-controls button {
       display: inline-flex;
       align-items: center;
@@ -3805,9 +3294,8 @@
       transform: scale(.92);
     }
     .ym-sl-fs-player-controls button:active { transform: scale(.92); }
-    /* Prev / Next flank the play button and wants them BIGGER than the
-       40px shuffle/repeat pair, but still smaller than play. Play/pause is the
-       primary control so it stays the largest. */
+    /* Prev / Next flank the play button: BIGGER than the 40px shuffle/repeat
+       pair, but still smaller than play, which is the primary control. */
     .ym-sl-fs-player-controls .ym-sl-fs-player-prev,
     .ym-sl-fs-player-controls .ym-sl-fs-player-next {
       width: 48px;
@@ -3837,8 +3325,7 @@
     /* Spicy transport glyphs. Prev / Next use a 35x20 viewBox (a wide double
        triangle) and Play / Pause a narrow one, so each is sized on its own
        instead of inheriting a single font-size. pointer-events:none keeps the
-       button itself the only hit target. Sizes bumped to match the larger
-       hit targets. */
+       button itself the only hit target. */
     .ym-sl-fs-player-controls button svg {
       width: 22px;
       height: 22px;
@@ -3904,8 +3391,8 @@
       transform: translateZ(0);
     }
     /* Shuffle / repeat are redrawn as thick strokes, so they need a little more
-       room than the old solid 22px glyphs to carry the same weight beside the
-       prev/next triangles and the play button. */
+       room than solid 22px glyphs to carry the same weight beside the prev/next
+       triangles and the play button. */
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle svg,
     .ym-sl-fs-player-controls .ym-sl-fs-player-repeat svg {
       width: 26px;
@@ -4052,8 +3539,8 @@
     .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active:hover {
       background: none;
     }
-    /* YTM-style "engaged" dot under the icon. With no fill on the buttons now,
-       the active state was only a faint whitening of the glyph (.88 -> #fff),
+    /* YTM-style "engaged" dot under the icon. With no fill on the buttons, the
+       active state alone is only a faint whitening of the glyph (.88 -> #fff),
        which reads as "no change". This dot is the unambiguous ON signal for
        shuffle and for repeat-all (repeat-one already carries the "1" in its
        glyph, so it needs no extra cue). The dot is always present but
@@ -4198,11 +3685,9 @@
       pointer-events: auto;
       transform: translateY(0);
     }
-    /* Idle state: after a couple of seconds without input, hide the pointer in
-       EVERY layout, and hide the hover controls in EVERY layout too: Side / Lyrics Only used to keep the chrome,
-       but the EXIT + LAYOUT buttons need to clear on idle there as well; they
-       were the only chrome that stayed). The play chip and scrubber still stay
-       put in those layouts (see the end-of-sheet block). Placed AFTER the
+    /* Idle state: after a couple of seconds without input, hide the pointer and
+       the hover controls in EVERY layout. The play chip and scrubber stay put
+       in Side / Lyrics Only (see the end-of-sheet block). Placed AFTER the
        :hover rule above so it wins on equal specificity. Any input clears it. */
     .ym-sl-fs-overlay.ym-sl-fs-idle,
     .ym-sl-fs-overlay.ym-sl-fs-idle * {
@@ -4417,11 +3902,10 @@
       font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
         "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
         BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-      /* NO shadow. The credit sits in the dark band UNDER the
-         media - over the overlay's own backdrop, never over the video itself -
-         so it does not need one, and even the tight 3px version read as a smudge
-         behind the text. It had already been cut down once, from an 18px blurred
-         layer that read as a dark BACKDROP on bright art. */
+      /* NO shadow. The credit sits in the dark band UNDER the media - over the
+         overlay's own backdrop, never over the video itself - so it does not
+         need one, and even a tight 3px shadow reads as a smudge behind the
+         text. */
       text-shadow: none;
       opacity: 1;
       transform: translateX(-50%);
@@ -4448,10 +3932,9 @@
        TITLE'S weight and brightness rather than the track's default 400/.82, so
        the year reads as the end of the title instead of a second, dimmer label.
        The bullet is full white and only a touch larger than the digits - enough
-       to separate them, not enough to become a shape of its own.        Read from the
-       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up. The
-       label is stable now; on tracks with no album year the bullet and year are
-       hidden. */
+       to separate them, not enough to become a shape of its own. Read from the
+       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up. On
+       tracks with no album year the bullet and year are hidden. */
     .ym-sl-fs-title-year-sep {
       margin: 0 .3em;
       font-size: .78em;
@@ -4540,10 +4023,6 @@
       display: inline-block;
       white-space: nowrap;
       will-change: transform;
-    }
-    @keyframes ym-sl-fs-writers-in {
-      from { opacity: 0; }
-      to { opacity: var(--ym-sl-fs-writers-opacity, 1); }
     }
     .ym-sl-fs-title-writers-track.is-scrolling {
       animation: ym-sl-fs-writers-scroll var(--ym-sl-fs-writers-duration, 22s)
@@ -4634,9 +4113,9 @@
       right: auto;
       bottom: auto;
     }
-    /* Anchored by its TOP edge now, so the extra rows have to unfurl downward
-       and the scale has to grow out of the top-left corner rather than the
-       bottom one it was written for. */
+    /* Anchored by its TOP edge, so the extra rows have to unfurl downward and
+       the scale has to grow out of the top-left corner rather than the bottom
+       one. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup-row ~ .ym-sl-fs-nextup-row {
       transform-origin: top left;
     }
@@ -4651,9 +4130,9 @@
     }
     /* The resting row's content is pushed to the panel's RIGHT edge (see
        syncFsNextUpShift), which is correct for a bottom-right corner and wrong
-       for a top-left one: the track ended up floating out in the middle of the
-       screen instead of hugging the edge the panel is anchored to. The shift is
-       an inline variable on the panel, so it is overridden on the CHILDREN that
+       for a top-left one: the track would float out in the middle of the screen
+       instead of hugging the edge the panel is anchored to. The shift is an
+       inline variable on the panel, so it is overridden on the CHILDREN that
        read it - inheritance loses to any declaration on the element itself.
        syncFsNextUpShift keeps publishing its number; this just ignores it. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
@@ -4677,9 +4156,8 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
       --ym-sl-fs-nu-shift: 0px;
     }
-    /* Next-up rows are display-only (click-to-jump abandoned): strip
-       any UA chrome so they keep the box the old rows had. margin is deliberately
-       NOT reset - the row rule below supplies margin-top: 10px. */
+    /* Next-up rows are display-only: strip any UA chrome. margin is
+       deliberately NOT reset - the row rule below supplies margin-top: 10px. */
     .ym-sl-fs-nextup-row {
       -webkit-appearance: none;
       appearance: none;
@@ -4692,10 +4170,8 @@
       width: 100%;
     }
 
-    /* "See all" queue-panel CSS removed with the panel itself
-       (click-to-jump was abandoned). The Next up list above is display-only.
-       No "Next up" heading any more: the thumbs read as the queue on their own,
-       and the label was just chrome in the corner of the screen.
+    /* The Next up list is display-only and has no heading: the thumbs read as
+       the queue on their own.
 
        RESTING vs HOVER. At rest the row's CONTENT is shifted right by the
        panel's spare width, so the track title ends at the panel's right edge -
@@ -4871,16 +4347,14 @@
       flex-direction: column;
       align-items: stretch;
       /* No uniform gap: the transport chip owns the space BELOW it (see its
-         margin-bottom) so it can be optically centred between the seek bar and
-         the volume. The scrubber's time row sits ABOVE the chip and adds height
-         on that side, so a symmetric 12px gap left the transport ~12px low
-. gap:0 + chip margin-bottom:24px keeps the same total
-         stack height while equalising the two distances. */
+                  margin-bottom) so it can be optically centred between the seek bar and
+                  the volume. The scrubber's time row sits ABOVE the chip and adds height
+                  on that side, so a symmetric 12px gap would leave the transport ~12px
+                  low. gap:0 + chip margin-bottom:24px keeps the same total stack height
+                  while equalising the two distances. */
       gap: 0;
-      /* STATIC: pinned to the bottom of the overlay instead of
-         being stacked off the measured band + title height. 18px matches the
-         old gap to the scrubber, so the column composition is unchanged — it
-         just no longer moves when the artwork changes size. */
+      /* Pinned to the bottom of the overlay, so it does not move when the
+         artwork changes size. */
       /* Anchored to the ARTWORK's bottom edge, not the overlay's.
          The art is 54vh tall, centred in a pane that stops 218px above the bottom
          and nudged down 4vh, so its bottom edge is at
@@ -4986,17 +4460,14 @@
       min-width: 0;
     }
     /* Track changes fade/scroll the whole credit; see refreshFsTitle(). */
-    /* Long-title marquee + edge fade. Long artist + title
-       strings used to wrap to two lines. The inner wrapper is forced
-       to one line with white-space:nowrap; the container clips and
-       edge-fades when overflow is detected. The marquee is a ping-pong
-       with two 3s pauses: pause at the LEFT, scroll to show the END at
-       the RIGHT, pause there, scroll back to LEFT, repeat. Shift =
-       -(textWidth - containerWidth) puts the END of the text right at
-       the container's right edge so the right fade can take it out
-       smoothly. Duration stays a flat 12s so the scroll speed scales
-       naturally with how much the title overflows; preferred a
-       constant-pause feel over a constant-speed scroll. */
+    /* Long-title marquee + edge fade. The inner wrapper is forced to one line
+       with white-space:nowrap; the container clips and edge-fades when overflow
+       is detected. The marquee is a ping-pong with two 3s pauses: pause at the
+       LEFT, scroll to show the END at the RIGHT, pause there, scroll back to
+       LEFT, repeat. Shift = -(textWidth - containerWidth) puts the END of the
+       text right at the container's right edge so the right fade can take it
+       out smoothly. Duration stays a flat 12s so the scroll speed scales
+       naturally with how much the title overflows. */
     .ym-sl-fs-title {
       overflow: hidden;
     }
@@ -5030,16 +4501,16 @@
       100%      { transform: translateX(0); }
     }
     /* ===== fullscreen loading spinner =====================================
-       Only appears when a track change runs past FS_SPINNER_DELAY_MS (2s).
-       It stretches over whichever host it was placed in at show time (see
+       Only appears when a track change runs past FS_SPINNER_DELAY_MS (2s). It
+       stretches over whichever host it was placed in at show time (see
        fsSpinnerTargetHost()): the lyrics column when the lyrics are the thing
        loading, or the media pane when the VIDEO is the sole thing still
        buffering. inset: 0 fills that host, so it follows the host's geometry
        (layout mode + video aspect ratio) with no extra math. Icon is Spicy
-       Lyrics' own; the spin is slowed to 1.4s from their 0.8s by request.
-       Fades in and out via the opacity transition below. Deliberately no
-       backdrop: any fill is an edge (see the play chip note), so legibility
-       comes from a drop shadow instead. */
+       Lyrics' own; the spin is slowed to 1.4s from their 0.8s. Fades in and out
+       via the opacity transition below. Deliberately no backdrop: any fill is
+       an edge (see the play chip note), so legibility comes from a drop shadow
+       instead. */
     .ym-sl-fs-spinner {
       position: absolute;
       inset: 0;
@@ -5072,34 +4543,20 @@
     /* ===== bottom stack: title -> transport chip -> scrubber pill =========
        BOTH variants put the title under the media and the chrome under the
        title, and BOTH align horizontally to the media pane instead of the
-       overlay centre. reported the group sitting in the middle of the screen
-       while the cover art was off to the left - the earlier pass
-       only applied the pane alignment to the music-video branch, which is why
-       the no-video case stayed centred.
-       The title keeps its translateX(-50%)
-       centring, so only the left value changes.
-       The title anchors to the pane's MIDPOINT, NOT a hard 29%. 29% was the
-       midpoint of the OLD pane (left: 4% + 50% / 2); the pane has since moved to
-       left: 2%, and the stale anchor left the title ~2% (38px at 1920) to the
-       RIGHT of the video - and of the transport, which IS centred on the pane
-       , putting the title visibly off-centre. Deriving it
-       from the published pane box keeps it centred for any pane width.
+       overlay centre. The title keeps its translateX(-50%) centring, so only
+       the left value changes: it anchors to the pane's MIDPOINT, which keeps it
+       centred over the transport.
        The chip is deliberately NOT listed here: it anchors to the pane's own
-       left/width further down (.ym-sl-fs-play-chip), which already outranked
+       left/width further down (.ym-sl-fs-play-chip), which already outranks
        this rule. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-title {
-      /* 27% = the midpoint of the fixed 2% / 50% media column (2 + 50/2).
-         STATIC — it used to be derived from the measured pane
-         box, so it re-centred itself whenever the pane's reported width moved. */
+      /* 27% = the midpoint of the fixed 2% / 50% media column (2 + 50/2). */
       left: 27%;
       max-width: 50%;
     }
-    /* No-video: hero title, cover art sits directly above it.
-       210px clears the bottom-anchored control column (seek row + transport +
-       volume, height is content-driven) and keeps the art -> title gap at ~64px.
-       Tuned DOWN from 190px + a 14px column in one pass for "slightly more
-       compact": title up 20, column up 10, transport->volume
-       gap 24 -> 16. These three numbers are the whole vertical rhythm. */
+    /* No-video: hero title, cover art sits directly above it. 210px clears the
+       bottom-anchored control column (seek row + transport + volume, height is
+       content-driven) and keeps the art -> title gap at ~64px. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-title {
       bottom: 210px;
       font-size: 42px;
@@ -5118,10 +4575,8 @@
       letter-spacing: 0;
     }
     @media (max-height: 700px) {
-      /* Same stacking ORDER as the full-size rules above (title, then chip, then
-         scrubber), just compressed. The previous values were written for the old
-         measured band, where the chip sat below the title by construction — kept
-         as-is they overlapped once the positions became fixed. */
+      /* Same stacking ORDER as the full-size rules above (title, then chip,
+         then scrubber), just compressed. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-title {
         bottom: 176px;
         font-size: 32px;
@@ -5163,18 +4618,17 @@
       height: 100% !important;
       max-width: none !important;
       max-height: none !important;
-      /* Fill the media pane edge-to-edge so the 16:9 video never leaves the
-         two horizontal black bars reported. The video is
-         cropped instead of letterboxed - matches what Ableton / Spicy do for
-         their fullscreen MV pane, and the host already has rounded corners
-         so the cropped edges look intentional rather than truncated. */
+      /* Fill the media pane edge-to-edge so a 16:9 video never leaves two
+         horizontal black bars. The video is cropped instead of letterboxed, and
+         the host's rounded corners make the cropped edges look intentional
+         rather than truncated. */
       object-fit: cover !important;
       border-radius: 14px;
       background: transparent;
       /* No drop shadow: .ym-sl-fs-media has overflow:hidden and the pane's
-         bottom edge IS the video's bottom edge, so the shadow was cut off dead
-         straight under the media. The blurred ambient backdrop
-         already separates the frame from its surroundings. */
+         bottom edge IS the video's bottom edge, so a shadow would be cut off
+         dead straight under the media. The blurred ambient backdrop already
+         separates the frame from its surroundings. */
       box-shadow: none;
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > video {
@@ -5188,28 +4642,28 @@
     /* Smooth fade when the backdrop swaps between cover-art and the live video
        mid-fullscreen. syncFsVideoMode toggles fsMediaHost opacity around the
        swap so the transition (cover art fading out / new backdrop fading in)
-       replaces the snap reported. */
+       replaces a snap. */
     .ym-sl-fs-media {
       transition: opacity .25s ease;
     }
     /* ===== track-change dissolve ==========================
-       ⭐ Fading ONLY .ym-sl-fs-media was invisible for music videos. The ambient
-       backdrop behind it (Kawarp / the blurred-video canvas) is a blurred copy of
-       the SAME frame, so dropping the sharp layer to opacity 0 just revealed a
-       blurry version of itself — it read as "music videos don't fade at all".
-       The backdrop fades WITH the media now, so the pane genuinely goes dark
-       between tracks and the incoming one fades up into place.
-       This is a class, not an inline opacity, on purpose: the OUT is .22s, while
-       the IN falls back to each element's own transition (media .25s, Kawarp
-       .6s), which is exactly the asymmetry we want and cannot express with a
-       single inline value. */
+       Fading ONLY .ym-sl-fs-media is invisible for music videos: the ambient
+       backdrop behind it (Kawarp / the blurred-video canvas) is a blurred copy
+       of the SAME frame, so dropping the sharp layer to opacity 0 just reveals
+       a blurry version of itself. The backdrop fades WITH the media, so the
+       pane genuinely goes dark between tracks and the incoming one fades up
+       into place. This is a class, not an inline opacity, on purpose: the OUT
+       is .22s, while the IN falls back to each element's own transition (media
+       .25s, Kawarp .6s), which is exactly the asymmetry we want and cannot
+       express with a single inline value. */
     .ym-sl-fs-overlay.ym-sl-fs-dissolving .ym-sl-fs-media {
       opacity: 0;
     }
     /* Every other dissolved layer takes the .22s out. The media must not: this
-       rule is later than the no-lyrics one, and a transition here replaced its
-       five-property slide list with opacity only, so a track change into (or
-       out of) a no-lyrics track jumped the composition instead of sliding it
+       rule is later than the no-lyrics one, and a transition here would replace
+       its five-property slide list with opacity only, so a track change into
+       (or out of) a no-lyrics track would jump the composition instead of
+       sliding it
        - the exact moment this handoff happens. Its opacity still reaches 0;
        the fade duration comes from the state in effect (.25s normally, the
        slide list in no-lyrics). */
@@ -5225,17 +4679,11 @@
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > video {
       filter: none;
     }
-    /* Music videos: give the left column more room so the unblurred hero is
-       visually prominent instead of feeling offset inside a narrow slice.
-       (Dead code now that the overlay is display:block — left here as a
-       no-op anchor in case we ever reintroduce a grid track for side mode.)
-       Grid-template-columns rule removed. */
     /* Cover art: a centered square card sized off the viewport height so it
        never dwarfs the lyrics column. The blurred backdrop fills the space
-       around it, so there are no black bars. Reduced 70vh -> 50vh: the cover
-       read too large beside the lyrics. Music videos are a
-       <video>, and this <img> is only created for cover-art tracks, so MVs are
-       untouched by this rule. */
+       around it, so there are no black bars. Music videos are a <video>, and
+       this <img> is only created for cover-art tracks, so MVs are untouched by
+       this rule. */
     .ym-sl-fs-media > img {
       display: block;
       width: min(100%, 54vh);
@@ -5251,14 +4699,14 @@
       border-radius: 16px;
       background: #000;
       /* No drop shadow, same reason as the video: the pane has overflow:hidden
-         and the cover is bottom-aligned in it, so the shadow was sliced off
+         and the cover is bottom-aligned in it, so a shadow would be sliced off
          immediately below the artwork. */
       box-shadow: none;
     }
     /* In side mode, center the square cover in the media column without
-       stretching it to the full column height. The old height:100% override
-       made the square's contain box span the entire screen, creating huge
-       black bars above and below the artwork. */
+       stretching it to the full column height. height:100% would make the
+       square's contain box span the entire screen, with huge black bars above
+       and below the artwork. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       display: flex;
       align-items: center;
@@ -5273,35 +4721,31 @@
       flex: 0 1 auto;
     }
     /* ===== bottom band: reserve room for the title + playback chrome ======
-       the spec: everything lives UNDER the media, so the media
-       pane stops short of the overlay bottom and the title/controls occupy
-       the band that is left. Scoped to side mode only - Lyrics Only has
-       no media at all. The media host transition does not list bottom, so
-       this inset snaps between layouts rather than animating; that is
-       deliberate (animating a host that carries JS-measured media is what
-       produced the stale-size black bars noted in the project memory). */
+       Everything lives UNDER the media, so the media pane stops short of the
+       overlay bottom and the title/controls occupy the band that is left.
+       Scoped to side mode only - Lyrics Only has no media at all. The media
+       host transition does not list bottom, so this inset snaps between layouts
+       rather than animating; that is deliberate (animating a host that carries
+       JS-measured media can leave stale-size black bars). */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       bottom: 218px;
     }
     /* Music video: size the pane to the video's OWN aspect ratio, and centre it
-       on the viewport's vertical middle.
-       ASPECT: the pane used to be 50% wide but nearly full height (AR ~1.2)
-       while the video is 1.78, so object-fit: cover cropped the sides and
-       contain left letterbox bars - hit both, one round apart. Matching the
-       ratios makes cover a no-op: full frame AND filled pane. The var comes
-       from the real videoWidth/videoHeight in drawBgFrame(); 16/9 is the
-       fallback for the frames before metadata arrives.
-       POSITION: centred on 50% - the pane's height is width/AR, so a 16:9 video
-       in a 50%-wide column is only 540px tall. Bottom-pinning it left a 340px
-       void above, which read as too low; centring on the band midpoint instead
-       put it 100px above the screen's middle, which read as too high. Dead
-       centre is the intended position. Measured clearance: the title's top edge sits at
-       y=904, and a 16:9 pane centred at 540 ends at 810, so there is 94px of
-       air; a 4:3 pane ends at 900 and just clears it.
-       max-height keeps a very tall / vertical video from covering the whole
-       screen and the band; it is a no-op for anything wider than ~1.09.
-       Nothing else writes transform on this host (only opacity does), so the
-       translateY cannot collide with the layout-switch animation. */
+       on the viewport's vertical middle. ASPECT: in a 50% wide, nearly
+       full-height pane (AR ~1.2) a 1.78 video is cropped at the sides by
+       object-fit: cover and letterboxed by contain. Matching the ratios makes
+       cover a no-op: full frame AND filled pane. The var comes from the real
+       videoWidth/videoHeight in drawBgFrame(); 16/9 is the fallback for the
+       frames before metadata arrives. POSITION: centred on 50% - the pane's
+       height is width/AR, so a 16:9 video in a 50%-wide column is only 540px
+       tall. Bottom-pinning it leaves a 340px void above, and centring on the
+       band midpoint puts it 100px above the screen's middle. Measured
+       clearance: the title's top edge sits at y=904, and a 16:9 pane centred at
+       540 ends at 810, so there is 94px of air; a 4:3 pane ends at 900 and just
+       clears it. max-height keeps a very tall / vertical video from covering
+       the whole screen and the band; it is a no-op for anything wider than
+       ~1.09. Nothing else writes transform on this host (only opacity does), so
+       the translateY cannot collide with the layout-switch animation. */
     /* Video side metadata row: hidden until a music video is in side mode. */
     .ym-sl-fs-video-meta { display: none; }
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
@@ -5318,19 +4762,18 @@
       max-height: 100%;
     }
     /* CENTRE the cover inside the shortened pane. The title / controls are at
-       fixed offsets from the overlay bottom, so they no longer
-       follow the art's bottom edge. */
+       fixed offsets from the overlay bottom, not tied to the art's bottom edge. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       align-items: center;
     }
-    /* Both variants: the scrubber spans the MEDIA COLUMN, not the overlay centre,
-       so it sits exactly under the cover art / video. STATIC:
-       the column is a fixed 2% / 50% box, so the bar reads those numbers directly
-       instead of the measured pane rect. box-sizing MUST be border-box: this rule
-       is content-box by default, so the base padding of 0 18px used to ADD 36px
-       and push the bar 36px past the video's right edge. transform must be reset
-       because the no-video pill base centres itself with translateX(-50%), which
-       would drag a column-anchored bar off the column. */
+    /* Both variants: the scrubber spans the MEDIA COLUMN, not the overlay
+       centre, so it sits exactly under the cover art / video. STATIC: the
+       column is a fixed 2% / 50% box, so the bar reads those numbers directly.
+       box-sizing MUST be border-box: this rule is content-box by default, so
+       the base padding of 0 18px would ADD 36px and push the bar 36px past the
+       video's right edge. transform must be reset because the no-video pill
+       base centres itself with translateX(-50%), which would drag a
+       column-anchored bar off the column. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-scrubber {
       left: 2%;
       right: auto;
@@ -5338,10 +4781,9 @@
       box-sizing: border-box;
       transform: none;
       bottom: auto;
-      /* NO side padding: the base rule's 0 18px inset the row from the video's
-         edges by 18px each side, so the seek bar never lined up with the pane
-         (the same length as the video). The row now spans the pane
-         exactly and the time labels sit flush against its edges. */
+      /* NO side padding: the base rule's 0 18px would inset the row from the
+         video's edges by 18px each side. The row spans the pane exactly and the
+         time labels sit flush against its edges. */
       padding: 0;
     }
 
@@ -5349,12 +4791,12 @@
        Credit, transport and scrubber are a single flex column starting 20px below
        the VIDEO's bottom edge, not the viewport's. The pane is 50% wide, centred,
        and aspect-ratio'd, so its bottom edge is
-           50% + 25vw / var(--ym-sl-fs-video-ratio)
-       That is why the ratio is published as a NUMBER: CSS can divide by a number
-       but not by a "1920 / 960" token. Anchoring to the viewport instead is what
-       made the gap under the video change with its shape.
-       LIMIT: max-height clamps very tall videos, so for those the real bottom
-       edge is higher than this formula and the gap grows. */
+           50% + 25vw / var(--ym-sl-fs-video-ratio). That is why the ratio is
+           published as a NUMBER: CSS can divide by a number but not by a "1920
+           / 960" token. Anchoring to the viewport instead would make the gap
+           under the video change with its shape. LIMIT: max-height clamps very
+           tall videos, so for those the real bottom edge is higher than this
+           formula and the gap grows. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
       display: flex;
       flex-direction: column;
@@ -5464,8 +4906,8 @@
       min-height: 40px;
       margin: 0;
     }
-    /* The edge thumbs are not the video rating control any more; the cover-art
-       thumbs-up takes their place. */
+    /* The cover-art thumbs-up rates the track, so the edge thumbs stay hidden
+       on a video. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions .ym-sl-fs-player-like--edge,
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions .ym-sl-fs-player-dislike--edge {
       display: none;
@@ -5647,28 +5089,25 @@
       gap: 0;
       padding: 10px 0;
     }
-    /* TRANSPORT CENTRED ON THE PANE, VOLUME ON THE SCRUBBER ROW.
-       Shuffle and Repeat made the transport five buttons wide — wide enough that
-       centring the chip AS A UNIT left the transport visibly left of the title. So
-       the middle column carries the transport, and the volume left the chip
-       entirely: it now sits on the scrubber row, after the total time. The seek
-       range is the flex child that gives up the room, so bar + volume still span
-       the media pane together — which is exactly what asked for.
-       Every item is pinned to grid-row 1 EXPLICITLY: auto-placement walks items in
-       SOURCE order with a cursor that only moves forward, so an item whose column
-       sits BEHIND the cursor gets pushed onto the next row. */
+    /* TRANSPORT CENTRED ON THE PANE, VOLUME ON THE SCRUBBER ROW. The transport
+       is five buttons wide, so centring the chip AS A UNIT would leave the
+       transport visibly left of the title. The middle column carries the
+       transport, and the volume sits on the scrubber row, after the total time.
+       The seek range is the flex child that gives up the room, so bar + volume
+       still span the media pane together. Every item is pinned to grid-row 1
+       EXPLICITLY: auto-placement walks items in SOURCE order with a cursor that
+       only moves forward, so an item whose column sits BEHIND the cursor gets
+       pushed onto the next row. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-transport {
       grid-row: 1;
       grid-column: 2;
       justify-self: center;
     }
-    /* A plain flex child of .ym-sl-fs-scrubber now, so it needs no grid placement —
-       only the divider separating it from the total time beside it. */
+    /* A plain flex child of .ym-sl-fs-scrubber, so it needs no grid placement. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-volume-group {
       margin-left: 0;
       padding-left: 14px;
-      /* The 1px divider is removed too so the volume sits flush
-         against the scrubber row without a line of chrome between them. */
+      /* No divider, so the volume sits flush against the scrubber row. */
       border-left: 0;
     }
 
@@ -5734,22 +5173,22 @@
       height: 100%;
       object-fit: cover;
       /* Decorative ambient backdrop only. It covers the whole overlay, so it
-         must never intercept clicks meant for the lyrics (the sibling
-         .ym-sl-fs-bg-tint already sets this; the canvas was missing it). */
+         must never intercept clicks meant for the lyrics (its sibling
+         .ym-sl-fs-bg-tint does the same). */
       pointer-events: none;
-      /* Larger overscan than the old 1.06: ctx.filter's blur fades toward the
-         canvas edges, and this scales the faded border outside the viewport. */
+      /* Overscan: ctx.filter's blur fades toward the canvas edges, and this
+         scales the faded border outside the viewport. */
       transform: scale(1.3);
       transform-origin: center center;
       will-change: transform;
       z-index: 0;
     }
-    /* Two stacked fills instead of one. Every composition carries the flat
-       .2 fill; Lyrics Only replaces it with a black ramp whose bottom edge is much
+    /* Two stacked fills instead of one. Every composition carries the flat .2
+       fill; Lyrics Only replaces it with a black ramp whose bottom edge is much
        darker. A background gradient cannot interpolate, so swapping it on the
-       mode class made that ramp pop in and out in a single frame. Keep both
-       fills as layers and cross-fade their opacity instead, which follows the
-       layout fade. */
+       mode class would make that ramp pop in and out in a single frame. Keep
+       both fills as layers and cross-fade their opacity instead, which follows
+       the layout fade. */
     .ym-sl-fs-bg-tint {
       position: absolute;
       inset: 0;
@@ -5780,15 +5219,11 @@
     }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::before { opacity: 0; }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::after { opacity: 1; }
-    /* Cover card. It has NO opacity animation of its own any more. It used to carry a .ym-sl-fs-art-loading modifier that
-       dropped it to 0 while a new src decoded, to stop the sharp OLD bitmap
-       showing next to the new Kawarp backdrop. That modifier was a second
-       opacity animation fighting the track-change dissolve, and reconcile can
-       re-set the src up to 2s after a skip — outside any dissolve window — so
-       the card blinked by itself. The dissolve now covers every track change
-       (the pane is dark while the art swaps), and outside a track change the
-       src only changes between resolution variants of the SAME artwork, so the
-       old bitmap is never the wrong cover. */
+    /* Cover card. It has NO opacity animation of its own: the track-change
+       dissolve covers every track change (the pane is dark while the art
+       swaps), and a second animation would fight it and make the card blink.
+       Outside a track change the src only changes between resolution variants
+       of the SAME artwork, so the old bitmap is never the wrong cover. */
     .ym-sl-fs-art {
       opacity: 1;
     }
@@ -5909,7 +5344,7 @@
     }
     /* Empty / failed state, styled after Spicy Lyrics' .LyricsNotice
        (default.scss): a centred notice with a title-weight message and a pill
-       action, rather than the old small grey line. */
+       action. */
     .ym-sl-empty {
       display: flex;
       flex-direction: column;
@@ -6406,12 +5841,12 @@
       transform: translateY(6px);
     }
     /* Fullscreen: Next up owns the bottom-right corner, and hovering it unfurls
-       four rows over a frost panel that bleeds 16px past the box - which buried
-       this pill, so the jump was unclickable exactly when the queue was open.
-       Park the pill to the LEFT of that column instead: the stack's right inset
-       (22px) + its width + the frost bleed (16px) + a 10px gap. Widths mirror
-       .ym-sl-fs-nextup's own min(340px, 42vw) so the two stay in step at every
-       viewport. Lyrics Only has no Next up, but its volume bar is there. */
+       four rows over a frost panel that bleeds 16px past the box - which would
+       bury this pill exactly when the queue is open. Park the pill to the LEFT
+       of that column instead: the stack's right inset (22px) + its width + the
+       frost bleed (16px) + a 10px gap. Widths mirror .ym-sl-fs-nextup's own
+       min(340px, 42vw) so the two stay in step at every viewport. Lyrics Only
+       has no Next up, but its volume bar is there. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-hits) .ym-sl-jump {
       right: calc(22px + min(340px, 42vw) + 26px);
     }
@@ -6425,24 +5860,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-jump {
       left: calc(22px + min(340px, 42vw) + 26px - 2vw);
       right: auto;
-    }
-    .ym-sl-import-mode {
-      flex: 0 0 auto;
-      min-height: 30px;
-      padding: 0 24px 0 8px;
-      border: 1px solid rgba(255,255,255,.14);
-      border-radius: 7px;
-      background: rgba(255,255,255,.07);
-      color: rgba(255,255,255,.82);
-      font: inherit;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      pointer-events: auto;
-    }
-    .ym-sl-import-mode option {
-      background: #202020;
-      color: #000;
     }
     /* The fullscreen layout picker keeps its light treatment — it floats over
        video, where a dark pill disappears. */
@@ -6502,15 +5919,13 @@
        tab row is clipped by the player/header stack. Keep the existing panel
        mount, but reserve a compact top-safe position for the tab controls. */
     @media (max-height: 700px) {
-      #ym-sl-panel.SpicyRenderer .ym-sl-import,
-      #ym-sl-panel.SpicyRenderer .ym-sl-import-mode {
+      #ym-sl-panel.SpicyRenderer .ym-sl-import {
         min-height: 26px;
         font-size: 10px;
       }
     }
     @media (max-height: 560px) {
-      #ym-sl-panel.SpicyRenderer .ym-sl-import,
-      #ym-sl-panel.SpicyRenderer .ym-sl-import-mode {
+      #ym-sl-panel.SpicyRenderer .ym-sl-import {
         min-height: 22px;
         font-size: 9px;
       }
@@ -6539,17 +5954,14 @@
       /* Background-vocal opacity as a MULTIPLE of a lead line's, so 1 = the
          same dimming a normal line gets (see the .line.bg-line block). Named
          "-scale" and not "-opacity" because it is not used as an opacity value
-         directly: calling it --ym-sl-bg-vocal-opacity and then feeding it
-         straight to the opacity property is what broke background vocals in
-         the first place. applySettings() overwrites this with the user's
-         setting.
-         NO BACKTICKS ANYWHERE IN THIS COMMENT BLOCK — this CSS lives inside a
-         JS template literal, so a stray backtick terminates it early. */
+         directly: feeding it straight to the opacity property breaks background
+         vocals. applySettings() overwrites this with the user's setting. NO
+         BACKTICKS ANYWHERE IN THIS COMMENT BLOCK — this CSS lives inside a JS
+         template literal, so a stray backtick terminates it early. */
       --ym-sl-bg-vocal-scale: 1;
-      /* Container-relative base, RESTORED. A fixed rem base was tried
-         for a week to hold the size constant across monitors, but called it
-         out: the pane gets narrower and the type does not, so the lyrics crowd
-         the panel. The 7cqw term tracks the pane instead.
+      /* Container-relative base. With a fixed rem base the pane gets narrower
+         and the type does not, so the lyrics crowd the panel. The 7cqw term
+         tracks the pane instead.
 
          Which pane: the query container is .ym-sl-panel (container-type: size,
          above), NOT this element -- a container cannot query itself, so cqw in a
@@ -6565,7 +5977,7 @@
          The user's size setting still multiplies via --ym-sl-lyrics-scale.
          NO BACKTICKS ANYWHERE IN THIS COMMENT BLOCK -- this CSS lives inside a
          JS template literal, so a stray backtick terminates it early. */
-      /* px, not rem: the root font-size is now user-scalable from the panel's
+      /* px, not rem: the root font-size is user-scalable from the panel's
          YouTube page, and the lyrics must not grow with YouTube's own UI —
          their size has its own setting. */
       --DefaultLyricsSize: calc(clamp(17px, calc(1cqw * 7), 35px) * var(--ym-sl-lyrics-scale));
@@ -6576,11 +5988,10 @@
       overflow-x: hidden !important;
       overflow-y: auto !important;
       /* Eases the NON-spring scroll path. "Smooth scrolling off" means the user
-         did not ask for our spring; it does not mean the panel should teleport,
-         which is what it used to do while "smooth scrolling off" was folded into
-         "immediate". Every per-frame writer passes an explicit behavior of
-         "instant" so this never fights the spring — see writeScrollTop().
-         NO BACKTICKS IN THIS COMMENT BLOCK — it lives inside a template literal. */
+         did not ask for our spring; it does not mean the panel should teleport.
+         Every per-frame writer passes an explicit behavior of "instant" so this
+         never fights the spring — see writeScrollTop(). NO BACKTICKS IN THIS
+         COMMENT BLOCK — it lives inside a template literal. */
       scroll-behavior: smooth;
       font-size: var(--DefaultLyricsSize) !important;
       font-weight: 700;
@@ -6599,17 +6010,17 @@
          container, without needing an extra wrapper element. */
       transform: translateY(calc(var(--ym-sl-lyrics-offset) + var(--ym-sl-scroll-frac, 0px)));
       transform-origin: center center;
-      /* No top/bottom dissolve. The 64px fades made every line
-         that crossed the panel edge read as DIMMER while the active line played,
-         which looks like a state bug, not a fade. The scrollport clips hard now:
-         lines stay at full brightness right up to the edge and leave at it. The
-         fullscreen rules below still fade, because there the scrollport is the
-         whole screen and the controls need the room. */
+      /* No top/bottom dissolve: a fade makes every line that crosses the panel
+         edge read as DIMMER while the active line plays, which looks like a
+         state bug. The scrollport clips hard: lines stay at full brightness
+         right up to the edge and leave at it. The fullscreen rules below still
+         fade, because there the scrollport is the whole screen and the controls
+         need the room. */
       -webkit-mask-image: none;
       mask-image: none;
       transition: opacity .25s ease;
     }
-    /* Fullscreen: the scrollport is now the whole screen height, so the fade
+    /* Fullscreen: the scrollport is the whole screen height, so the fade
        belongs to the monitor edge, not to a padded box inside it. Keep the top
        ramp short — it only softens a line climbing out of the top edge — and
        let the bottom keep fading down to the very last pixel, where upcoming
@@ -6659,14 +6070,15 @@
     }
     #ym-sl-panel.BraccatoRenderer .ym-sl-braccato { display: block; }
     #ym-sl-panel.BraccatoRenderer .SpicyLyricsScrollContainer { display: none !important; }
-    /* Better Lyrics owns the panel while it runs, and its own container is empty
-       when a lookup comes back with nothing - so a track with no lyrics showed a
-       blank panel instead of the shared notice. The notice ("No lyrics found." +
-       the LRCLIB Search button) lives in the Spicy scroller that Braccato hides,
-       so while a message is up that scroller comes back and the empty Braccato
-       container steps aside. showLyricsMessage() sets the class and the next load
-       clears it (resetLyricsPanelState). The loading skeleton lives in there too
-       and borrows the panel the same way while it is up. */
+    /* Better Lyrics owns the panel while it runs, and its own container is
+       empty when a lookup comes back with nothing, so a track with no lyrics
+       would show a blank panel instead of the shared notice. The notice ("No
+       lyrics found." + the LRCLIB Search button) lives in the Spicy scroller
+       that Braccato hides, so while a message is up that scroller comes back
+       and the empty Braccato container steps aside. showLyricsMessage() sets
+       the class and the next load clears it (resetLyricsPanelState). The
+       loading skeleton lives in there too and borrows the panel the same way
+       while it is up. */
     #ym-sl-panel.BraccatoRenderer:is(.ym-sl-empty-state, .ym-sl-loading) .SpicyLyricsScrollContainer {
       display: flex !important;
     }
@@ -6712,11 +6124,6 @@
     }
     .ym-sl-mv-sync-chip.ym-sl-fading {
       opacity: 0;
-    }
-    /* Source warning (lrc.red) — same pill, nudged down so it can coexist with
-       the music-video sync chip instead of covering it. */
-    .ym-sl-source-chip {
-      top: 40px;
     }
     /* Keep verification within the active lyrics pane. */
     .ym-sl-spicy-modal {
@@ -6984,9 +6391,6 @@
     #ym-sl-panel.ym-sl-word-sync-warning-active .ym-sl-mv-sync-chip:not(.ym-sl-lrclib-word-note) {
       top: 44px;
     }
-    #ym-sl-panel.ym-sl-word-sync-warning-active .ym-sl-source-chip {
-      top: 74px;
-    }
     #ym-sl-panel.ym-sl-word-sync-warning-active .ym-sl-translate-chip {
       top: 44px;
     }
@@ -7236,9 +6640,9 @@
     }
     /* On-device English translation of a foreign line (23-auto-translate).
        Deliberately a smaller, quieter line than the lyric it explains: it is
-       meaning, not pronunciation, so it must never compete with the sung
-       words. Empty until the translation arrives, and display:none while empty
-       so a pending line keeps its exact old height. */
+       meaning, not pronunciation, so it must never compete with the sung words.
+       Empty until the translation arrives, and display:none while empty so a
+       pending line keeps its height. */
     #ym-sl-panel.SpicyRenderer .line .translation {
       flex-basis: 100%;
       width: 100%;
@@ -7322,19 +6726,18 @@
       text-align: right;
       transform-origin: right center;
     }
-    /* Per-kind weight. The bundled face tops out at 700, so
-       extra weight comes from a hairline text-stroke rather than a synthetic
-       bold. The stroke is TRANSPARENT on purpose: a stroke is still part of the
+    /* Per-kind weight. The bundled face tops out at 700, so extra weight comes
+       from a hairline text-stroke rather than a synthetic bold. The stroke is
+       TRANSPARENT on purpose: a stroke is still part of the
        background-clip:text region, so the clipped gradient grows by the stroke
        width and the letters genuinely get heavier, while the stroke itself
        paints nothing. A white stroke (at ANY alpha) is painted OVER the clipped
        gradient, so the glyph edge becomes fill + stroke * (1 - fill): on a dim
        .25-alpha word that is .44, almost double — a white outline around grey
-       letters, the "bright outer layer" reported twice.
-       Lowering the alpha only scaled that rim down; it cannot remove it.
-       #ym-sl-amll-host gets away with a white stroke because its fill is opaque.
-       Word-by-word keeps the old, unstroked weight. Line-synced matches AMLL's
-       0.6px, and plain (static) TTML only a touch heavier than before. */
+       letters. Lowering the alpha only scales that rim down. #ym-sl-amll-host
+       gets away with a white stroke because its fill is opaque. Word-by-word is
+       unstroked. Line-synced matches AMLL's 0.6px, and plain (static) TTML only
+       a touch heavier. */
     #ym-sl-panel.SpicyRenderer .line:not(.line-timed):not(.static) {
       --ym-sl-lyric-stroke: 0;
     }
@@ -7375,16 +6778,15 @@
       white-space: pre;
       min-width: 0.3ch;
     }
-    /* Register --gradient-position so a bad write can never blank the fill.
-       As an UNREGISTERED custom property it accepts ANY token, so a bad value
-       stores without complaint and then makes
-       calc(var(--gradient-position) + 20% + var(--gradient-offset)) invalid -
-       which invalidates the whole background-image declaration and paints the
-       glyph transparent for a frame (the black flicker). Registered as a
-       percentage, an out-of-syntax value resolves to the initial value instead
-       of poisoning the gradient. The JS guards its own writes too (see tick());
-       this is the second line of defence.
-       Upstream was developing exactly this: default_backup.css:383. */
+    /* Register --gradient-position so a bad write can never blank the fill. As
+       an UNREGISTERED custom property it accepts ANY token, so a bad value
+       stores without complaint and then makes calc(var(--gradient-position) +
+       20% + var(--gradient-offset)) invalid - which invalidates the whole
+       background-image declaration and paints the glyph transparent for a frame
+       (the black flicker). Registered as a percentage, an out-of-syntax value
+       resolves to the initial value instead of poisoning the gradient. The JS
+       guards its own writes too (see tick()); this is the second line of
+       defence. */
     @property --gradient-position {
       syntax: "<percentage>";
       inherits: true;
@@ -7395,11 +6797,10 @@
       inherits: true;
       initial-value: 1;
     }
-    /* Registered so the font can actually FADE between the sung and unsung
-       fill strengths. Unregistered custom properties cannot be animated, which
-       is why a line's fill used to vanish in one frame when the line ended.
-       Only the Apple-style word track opts into the transition below, so no
-       other mode changes. */
+    /* Registered so the font can actually FADE between the sung and unsung fill
+       strengths. Unregistered custom properties cannot be animated, so a line's
+       fill would vanish in one frame when the line ends. Only the Apple-style
+       word track opts into the transition below, so no other mode changes. */
     @property --gradient-alpha-end {
       syntax: "<number>";
       inherits: true;
@@ -7427,24 +6828,24 @@
       initial-value: 0px;
     }
     /* Ease the fill strength when a line crosses Sung/NotSung. The karaoke
-       sweep is driven per word, but the STATE flip (bright -> dim) replaced the
-       gradient alpha instantly, so the fill snapped off at the line end instead
-       of receding. Both vars are registered, so a transition is legal here, and
-       neither is ever written per frame (only the state classes set them), so
-       this cannot lag the karaoke sweep itself. */
+       sweep is driven per word, but the STATE flip (bright -> dim) replaces the
+       gradient alpha instantly, so the fill would snap off at the line end
+       instead of receding. Both vars are registered, so a transition is legal
+       here, and neither is ever written per frame (only the state classes set
+       them), so this cannot lag the karaoke sweep itself. */
     #ym-sl-panel.SpicyRenderer .line :is(.word, .letter) {
       transition:
         --gradient-alpha .42s cubic-bezier(.61, 1, .88, 1),
         --gradient-alpha-end .42s cubic-bezier(.61, 1, .88, 1);
     }
-    /* Simple lyrics — Apple Music / AMLL style. The spring factories are stubbed
-       and the splines swapped in JS (applySimpleLyricsSplines). The look is the
-       AMLL preview renderer: a per-word white gradient sweep on the active line,
-       the active line scaled up with a soft white halo, and depth dimming (lines
-       fade AND recede with distance from the active line, injected per-line as
-       --ym-sl-line-alpha / --amll-depth-scale in animate()). Word-synced only —
-       line-timed and static lines fill as whole blocks, so the AMLL line motion
-       would just blur them.: make simple lyrics the apple music style. */
+    /* Simple lyrics — Apple Music / AMLL style. The spring factories are
+       stubbed and the splines swapped in JS (applySimpleLyricsSplines). The
+       look is the AMLL preview renderer: a per-word white gradient sweep on the
+       active line, the active line scaled up with a soft white halo, and depth
+       dimming (lines fade AND recede with distance from the active line,
+       injected per-line as --ym-sl-line-alpha / --amll-depth-scale in
+       animate()). Word-synced only — line-timed and static lines fill as whole
+       blocks, so the AMLL line motion would just blur them. */
     body.ym-sl-simple-lyrics #ym-sl-panel.SpicyRenderer .line:not(.line-timed):not(.static):not(.bg-line) {
       transition:
         transform .5s cubic-bezier(.22, .61, .36, 1),
@@ -7481,7 +6882,7 @@
     /* Only the leaf text elements (.word/.letter) carry the gradient clip.
        Putting background-clip:text on the .letterGroup wrapper clips its child
        letters to the (empty) wrapper box and makes them vanish once the active
-       gradient is removed — the "long words turn dark after being sung" bug. */
+       gradient is removed. */
     /* Lines keep their opacity layer stable; words and letters get a transform
        hint only while their springs move. Dot opacity also changes per frame. */
     #ym-sl-panel.SpicyRenderer .line.ym-sl-animating .word,
@@ -7498,8 +6899,7 @@
       /* Paint every state with the same gradient-clip technique (only the
          gradient's brightness differs per state). This keeps stroke weight
          identical while a line is Active vs Sung/NotSung; swapping to a solid
-         fill on Sung made the glyphs read fuller/bolder (the "thicker after
-         the line ends" bug). */
+         fill on Sung makes the glyphs read fuller/bolder. */
       background-image: linear-gradient(
         var(--gradient-degrees),
         rgba(255,255,255,calc(var(--gradient-alpha) * var(--ym-sl-line-alpha))) var(--gradient-position),
@@ -7542,8 +6942,8 @@
     #ym-sl-panel.SpicyRenderer .line.Active .letter,
     #ym-sl-panel.SpicyRenderer .line.Active .letterGroup {
       /* Carry the unsung halo through the state flip while the word glow grows.
-         Dropping it in one frame made both lead and background text dip before
-         the gradient fade could brighten them. */
+         Dropping it in one frame would make both lead and background text dip
+         before the gradient fade could brighten them. */
       text-shadow:
         0 0 var(--BlurAmount) rgba(255,255,255,calc(var(--ym-sl-entry-shadow-alpha) * var(--Vocal-NotSung-opacity))),
         0 0 var(--text-shadow-blur-radius) rgba(255,255,255,calc(var(--text-shadow-opacity) * var(--ym-sl-line-alpha)));
@@ -7569,9 +6969,7 @@
       --ym-sl-entry-shadow-alpha: 0;
       --gradient-position: 100% !important;
       /* Dim gradient (same clip technique as Active) instead of a solid fill,
-         so a finished line keeps the exact stroke weight it had while playing.
-         (Earlier theory blamed the line-level text-shadow halo; that rests at 0
-         on Sung and was not the cause — the solid-fill swap was.) */
+         so a finished line keeps the exact stroke weight it had while playing. */
       --gradient-alpha: .32;
       --gradient-alpha-end: .32;
       --BlurAmount: 0px !important;
@@ -7588,14 +6986,13 @@
        replacing them.
 
        The fade transition lives on .Sung, not on every line. Keeping opacity
-       and scale transitionable on the active and unsung rows made the browser
+       and scale transitionable on the active and unsung rows makes the browser
        hold compositor work for the whole panel; only a row that is actually
        fading needs it.
 
-       Only opacity and scale animate here. The fade used to carry filter and
-       the two line-alpha properties as well, so every clipped-gradient glyph
-       in the row was repainted for the whole 0.4s - on a row already heading
-       to opacity 0, where none of that paint could be seen. */
+       Only opacity and scale animate here. Adding filter or the two line-alpha
+       properties would repaint every clipped-gradient glyph in the row for the
+       whole 0.4s, on a row already heading to opacity 0. */
     body.ym-sl-fade-previous-lines
       #ym-sl-panel.SpicyRenderer
       .line.Sung:not(.static, .musical-line) {
@@ -7642,9 +7039,9 @@
 
        The reveal is driven by .ym-sl-sung-hover on the scroll container, set by
        a delegated pointerover listener, NOT by :has(.line.Sung:hover) on that
-       container. The :has() form re-validated the entire lyric subtree every
-       time ANY descendant changed style - and the karaoke writes ~11 word
-       styles per frame - so the panel paid a full subtree invalidation per
+       container. The :has() form re-validates the entire lyric subtree every
+       time ANY descendant changes style - and the karaoke writes ~11 word
+       styles per frame - so the panel pays a full subtree invalidation per
        frame. Measured: 11.8ms/frame with :has(), 5.9ms/frame with this class
        (74 -> 132 fps). Do not reintroduce :has() here. */
     body.ym-sl-fade-previous-lines
@@ -7721,18 +7118,12 @@
       --gradient-position: -20%;
       --text-shadow-opacity: 0;
     }
-    /* A rule used to live here that re-declared the gradient-clip for
-       .bg-word.Active and .bg-word.WordSung with !important. It was pure
-       duplication of the base .word/.letter rule - bg words carry BOTH the
-       "word" and "bg-word" classes (see appendWords), so the base rule already
-       paints them - and the duplication WAS the bug: it put background-image
+    /* Do not re-declare the gradient-clip for .bg-word here: bg words carry
+       BOTH the "word" and "bg-word" classes (see appendWords), so the base
+       .word/.letter rule already paints them. A duplicate puts background-image
        into the invalidation set of the Active and WordSung state classes, so
-       every Active-to-Sung flip re-rasterised the clipped gradient and flashed
-       the glyphs black. Removing it leaves the base rule as the single source
-       of the gradient in every state.
-       The :not(.letterGroup) exclusion it needed is no longer required either:
-       the base rule never targets .letterGroup, so a wrapper can only receive a
-       background-image from animateWord()'s inline none, and stays inert. */
+       every Active-to-Sung flip re-rasterises the clipped gradient and flashes
+       the glyphs black. */
     #ym-sl-panel.SpicyRenderer .line.rtl {
       direction: rtl !important;
       transform-origin: right center !important;
@@ -7778,8 +7169,8 @@
       --ym-sl-line-alpha: 1 !important;
       cursor: default;
       margin: 0;
-      /* Match the lyric text edge. The old 0.9em side padding pushed the dots
-         ~41px inward from the words they sit between. */
+      /* Match the lyric text edge: side padding would push the dots inward from
+         the words they sit between. */
       padding: 0 !important;
       display: grid;
       grid-template-rows: 0fr;
@@ -7790,10 +7181,10 @@
       grid-template-rows: 1fr;
       opacity: 1;
     }
-    /* The dots take 420ms to bounce and shrink, and the next lyric starts
-       500ms after this state begins. Hold the row open through the bounce-in,
-       then collapse it with the shrink; previously it collapsed immediately,
-       so the lyrics below rose while the dots were still growing. */
+    /* The dots take 420ms to bounce and shrink, and the next lyric starts 500ms
+       after this state begins. Hold the row open through the bounce-in, then
+       collapse it with the shrink, so the lyrics below do not rise while the
+       dots are still growing. */
     #ym-sl-panel.SpicyRenderer .line.musical-line.bounce-out {
       grid-template-rows: 0fr;
       opacity: 0;
@@ -7851,11 +7242,9 @@
       --font-size: calc(var(--DefaultLyricsSize) * 1.3);
       --opacity-size: .35;
       display: inline-block;
-      /* The old 0.2em vertical padding lived on .dotGroup. There it stayed a
-         minimum row height even at 0fr, leaving an 18px gap after the exit; on
-         the dot itself it is inside the group content, so the 0fr row can still
-         collapse to nothing. .154em of the dot's 1.3x font is the same ~9px
-         band the line-sized 0.2em produced. */
+      /* The vertical padding lives on the dot, not on .dotGroup, where it would
+         be a minimum row height even at 0fr and leave an 18px gap after the
+         exit. .154em of the dot's 1.3x font is a ~9px band. */
       padding-block: .154em;
       min-width: .35ch;
       border-radius: 50%;
@@ -8303,8 +7692,6 @@
   }
 }
 
-    tp-yt-paper-tab.ym-sl-tab { position: relative; cursor: pointer; }
-    tp-yt-paper-tab.ym-sl-tab .tab-content { pointer-events: none; }
     /* YTM disables the native Lyrics tab (pointer-events:none, disabled, tabindex
        -1, and a 0.3-alpha label) when the track has no lyrics on YTM. Aurora
        re-enables it so its own lyrics live in the REAL tab. */
@@ -8321,101 +7708,28 @@
     tp-yt-paper-tab.ym-sl-lyrics-tab[aria-selected="true"] .tab-content {
       color: #fff !important;
     }
-    /* The SYNCED tab is a clone of the selected LYRICS tab, so its label
-       inherited the selected tab's styling. Force the same label colour and
-       opacity as the other (unselected) tabs. */
-    /* Colour-only dimming with opacity pinned to 1: our cloned tab nests a
-       SECOND .tab-content, so an opacity here stacked with itself (0.8 x 0.8 =
-       0.64) and made SYNCED read darker than the native tabs(verified with the browser bridge). The native unselected label is
-       rgba(255,255,255,.7) at opacity .8, i.e. an effective 0.56 white — bake
-       that into the colour and leave opacity alone so it cannot stack. */
-    tp-yt-paper-tab.ym-sl-tab .tab-content {
-      color: rgba(255,255,255,.56) !important;
-      opacity: 1 !important;
-    }
-    /* Selected-state parity. Verified live with the browser
-       bridge: YTM marks the selected tab with the class iron-selected and its
-       label renders rgb(255,255,255) / opacity 1, while unselected labels are
-       rgba(255,255,255,.7) / .8. Clicking SYNCED does NOT move that native
-       selection (our tab is not part of YTM's iron-pages), so the previously
-       selected tab stayed bright and SYNCED stayed dim. While our tab is the
-       active one (.ym-sl-custom-active on the bar) brighten SYNCED and dim the
-       native selected tab, so the highlight follows the visible panel.
-       NO BACKTICKS ANYWHERE IN THIS COMMENT BLOCK — it lives inside the CSS
-       template literal, so one stray backtick terminates the whole stylesheet
-       (and node --check does NOT catch it). */
-    tp-yt-paper-tab.ym-sl-tab.ym-sl-active .tab-content {
-      color: #fff !important;
-      opacity: 1 !important;
-    }
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab) .tab-content {
-      color: rgba(255,255,255,.7) !important;
-      opacity: .8 !important;
-    }
-    /* Crossfade the label colours with the panel swap instead of snapping. */
-    tp-yt-paper-tab.ym-sl-tab .tab-content,
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab) .tab-content {
-      transition: color .18s ease, opacity .18s ease;
-    }
-    /* The bar ships with NO CSS transition of its own (verified live: computed
-       transition-duration 0s, animation-name none — YTM drives it in JS), so a
-       transform WE set would snap while the native tabs glide. Give it one so
-       the SYNCED underline animates the same way. This cannot
-       disturb the native tabs: YTM's own animation takes precedence over a CSS
-       transition. */
+    /* The bar has NO CSS transition of its own (YTM drives it in JS), so a
+       transform written to it would snap. This cannot disturb the native tabs:
+       YTM's own animation takes precedence over a CSS transition. */
     tp-yt-paper-tabs #selectionBar {
       transition: transform .25s ease;
     }
-    /* The tab underline is YTM's OWN #selectionBar — a full-width element whose
-       1px white border-bottom is moved + resized onto the selected tab via
-       transform: translateX(%) scaleX(fraction) (verified live with the browser
-       bridge). We used to hide it and draw a per-tab ::after instead, but that
-       animated as a centre-out scaleX "zoom". We now keep the
-       real bar and drive it from JS (syncSelectionBar), so the underline moves
-       exactly like a native tab switch — same element, same transition. */
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab)::after,
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab) .tab-content::after {
-      opacity: 0 !important;
-      visibility: hidden !important;
-    }
-
     /* Final fullscreen geometry rules. These intentionally come after the
        short-viewport media queries above: the mode selectors carry higher
        specificity, so layout switches win over the media queries instead of
        snapping. */
-    /* The redesigned fullscreen controls are layout-agnostic: the chrome lives
-       top-right (see .ym-sl-fs-controls at the top of this block) and the play
-       chip + scrubber sit inside the full-size .ym-sl-fs-player-controls layer
-       (see .ym-sl-fs-player-controls above). In the side layouts every position
-       is a FIXED length — nothing is measured off the media any more.
-       The legacy per-layout repositioning that used to live here pushed the
-       chrome to bottom-center and shrank the player-controls anchor to content
-       width, which squeezed the play chip into the bottom-left corner on the
-       side and video-background layouts. It is removed; only the lyrics scroll
-       clearance that genuinely still applies is kept. */
-
-    /* ===== static side stack (historical note) ============
-       Every control position is a fixed length. This block used to re-anchor the
-       title, chip and scrubber to --ym-sl-fs-band-top (measured from the media's
-       live rect and transitioned over .35s), which is what made the controls
-       drift on every aspect-ratio change, art swap and metadata arrival.
-       The base rules above already carry the static bottom values
-       (title 170/150, chip 74/72), so nothing is overridden here — the measured
-       system is simply gone. Animations are rebuilt from this base. */
+    /* The fullscreen controls are layout-agnostic: the chrome lives top-right
+       (see .ym-sl-fs-controls at the top of this block) and the play chip +
+       scrubber sit inside the full-size .ym-sl-fs-player-controls layer (see
+       above). In the side layouts every position is a FIXED length. */
 
     /* ===== side: transport chip + scrubber never hide ========
-        wants the transport chip and the scrubber permanently visible in the
-       video-left / lyrics-right (side) layout instead of fading in on hover
-       and the same applies to Lyrics Only. The EXIT +
-       LAYOUT controls DO hide on idle in every layout now (see the
-       .ym-sl-fs-idle controls rule above). The MOUSE still hides on idle in
-       EVERY layout (see the .ym-sl-fs-idle cursor rule above). Placed last in
-       the block so it also wins over the .ym-sl-fs-idle rules, which carry the
-       same specificity for the scrubber. */
+       The transport chip and the scrubber stay visible in the video-left /
+       lyrics-right (side) layout and in Lyrics Only instead of fading in on
+       hover. The EXIT + LAYOUT controls and the MOUSE still hide on idle in
+       every layout (see the .ym-sl-fs-idle rules above). Placed last in the
+       block so it also wins over the .ym-sl-fs-idle rules, which carry the same
+       specificity for the scrubber. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-play-chip,
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-scrubber {
       opacity: 1;
@@ -8466,9 +7780,8 @@
         width: 100%;
         bottom: clamp(190px, calc(22vh + 18px), 320px);
         /* MUST be explicit: the later .ym-sl-fs-lyrics rule sets height:100%,
-           and a non-auto height wins over top+bottom, so the inset was being
-           ignored and the pane stayed full-screen (verified live: bottom did
-           not shorten the box). */
+           and a non-auto height wins over top+bottom, so the inset would be
+           ignored and the pane would stay full-screen. */
         height: auto;
         padding: clamp(44px, 7vh, 96px) clamp(40px, 7vw, 120px);
         /* Top and bottom dissolve instead of ending on a cut line. The bottom
@@ -8537,14 +7850,11 @@
         width: auto;
         height: auto;
       }
-      /* The rating lives in the title row on every other composition. In
-         portrait it used to be parked at the controls' centre - the one spot
-         with no title row to join - and the base state kept it hidden, so the
-         vertical monitor had no thumbs-up at all. Both portrait compositions
-         put the title on their controls' top line (the lyrics band beside the
-         corner card, the no-lyrics dock under its centred cover), so this one
-         rule serves both: the like returns to that row's right edge, exactly
-         where the side layout puts it, and the title keeps the room. */
+      /* The rating lives in the title row. Both portrait compositions put the
+         title on their controls' top line (the lyrics band beside the corner
+         card, the no-lyrics dock under its centred cover), so this one rule
+         serves both: the like sits at that row's right edge, exactly where the
+         side layout puts it, and the title keeps the room. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-art-like {
         position: absolute;
         top: 0;
@@ -8647,7 +7957,7 @@
         mask-image: none;
       }
       /* The notes at the top of the panel stay below that fade. */
-      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) :is(.ym-sl-mv-sync-chip, .ym-sl-source-chip, .ym-sl-translate-chip) {
+      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) :is(.ym-sl-mv-sync-chip, .ym-sl-translate-chip) {
         margin-top: clamp(24px, 4vh, 56px);
       }
       /* The horizontal readability shade is for a COLUMN of words beside a
@@ -8706,18 +8016,6 @@
       }
     }
 
-    /* ===== media-mode swap: NO CROSSFADE ==================
-       The .ym-sl-fs-swapping class and its two rules (title filter fade +
-       player-controls opacity fade) are REMOVED. syncFsVideoMode() no longer
-       hides the pane either, so a cover <-> music-video switch is a hard cut:
-       the outgoing image stays up until the incoming one can paint (the cover
-       card is held until the video is ready), then both swap in one frame.
-       Nothing to fade, nothing to time. */
-
-    /* NOTE: the page-wide YouTube font swap now lives in content/styles.css
-       (html.ym-yt-font) and is driven by the panel's own YouTube page, so it no
-       longer depends on this add-on running at all. */
-
     /* ===== PiP control surface ==========================================
        While the lyrics float in a Document Picture-in-Picture window, the
        panel's lyric surface would just be a second, hidden copy. Instead the
@@ -8751,7 +8049,7 @@
       font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
         "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
         BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-      /* Big on purpose: the panel is now a status surface, not a lyric sheet. */
+      /* Big on purpose: the panel is a status surface here, not a lyric sheet. */
       font-size: clamp(25px, 5.2cqw, 36px);
       font-weight: 700;
       line-height: 1.06;
@@ -8824,12 +8122,12 @@
       }
       /* Idle is exempt on purpose: the class lands after 2s without input, and
          a pointer resting on the art still reports :hover - without this the
-         button would stay up over a hidden cursor forever.
-         Stage is exempt too: its artwork is the composition (full-height, with
-         the dock over it), so the hover scrim darkened the whole picture. The
-         stage's own transparent rule could not win - this selector carries one
-         more compound (:not-idle) - so the exclusion belongs here. Every other
-         cover-art layout keeps the dim. */
+         button would stay up over a hidden cursor forever. Stage is exempt too:
+         its artwork is the composition (full-height, with the dock over it), so
+         the hover scrim would darken the whole picture. The stage's own
+         transparent rule cannot win - this selector carries one more compound
+         (:not-idle) - so the exclusion belongs here. Every other cover-art
+         layout keeps the dim. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-idle) .ym-sl-fs-media > .ym-sl-fs-art-ui:hover {
         background-color: rgba(0, 0, 0, .42);
       }
@@ -8839,8 +8137,8 @@
          base transition takes over and fades the button out over .18s instead
          of cutting it. */
       .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-stage) .ym-sl-fs-media > .ym-sl-fs-art-ui {
-        /* The click pins the cover's own dim, as before. The words fade through
-           the crossing (below), so this no longer has to carry white text. */
+        /* The click pins the cover's own dim. The words fade through the
+           crossing (below), so this does not have to carry white text. */
         background-color: rgba(0, 0, 0, .42);
       }
     }
@@ -9009,16 +8307,14 @@
          art, so the mirror flips its box AND its gradient. Those two are NOT
          part of the layout flip: it gets its own class, applied by JS once the
          panel has faded out (see setFsShadeSide in 07). Flipping them with the
-         layout swung the gradient's dark end from the screen edge to 44% - the
-         middle of the frame - on the first frame, while the panel was still
-         fully visible, and that read as the shadow darting to the centre. */
-      /* Keyed on the SHADE's own side class, NOT on ym-sl-fs-cover-left.
-         The two used to be required together, so swapping back from the left
-         composition dropped this rule on the FIRST frame - the shade jumped to
-         the other half of the screen and faded out there instead of fading out
-         where it stood. setFsShadeSide() already holds the side class until
-         240ms, i.e. until the shade is invisible, so keying on it alone makes
-         the return trip behave exactly like the outbound one. */
+         layout would swing the gradient's dark end from the screen edge to 44%
+         - the middle of the frame - on the first frame, while the panel is
+         still fully visible. */
+      /* Keyed on the SHADE's own side class, NOT on ym-sl-fs-cover-left:
+         requiring both would drop this rule on the FIRST frame of a swap back,
+         and the shade would jump to the other half of the screen instead of
+         fading out where it stood. setFsShadeSide() holds the side class until
+         240ms, i.e. until the shade is invisible. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
         left: 0;
         right: 44%;
@@ -9071,9 +8367,9 @@
     .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-lyrics-shade {
       transition: none;
     }
-    /* A side swap is not a layout move: the shade must go, not travel. The
-       left transition armed above for the layout switches is taken back here,
-       or the flip at 240ms dragged a half-faded black band across the picture
+    /* A side swap is not a layout move: the shade must go, not travel. The left
+       transition armed above for the layout switches is taken back here, or the
+       flip at 240ms would drag a half-faded black band across the picture
        instead of the band simply being gone. */
     .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
       transition: opacity .22s ease;
@@ -9093,20 +8389,20 @@
       88%, 100% { opacity: 1; }
     }
     /* The readability shade is LIGHT, not an object: it does not slide, drop,
-       stretch or pop. It fades out where it is, waits for the columns to
-       finish crossing, and only then fades back in on its new side - the move
-       itself is the only motion in the frame, which is what keeps the swap
-       readable. Any travel at all would drag a dark frosted band across the
-       artwork at the midpoint, where the two columns overlap completely.
-       The fade-out is FAST and front-loaded - gone in about 96ms - because the
-       columns start moving on the first frame and their curve is front-loaded
-       too: a slow fade left a half-visible band sitting around the middle of
-       the screen while the words had already left it. It does NOT change sides
-       here either: JS applies the shade's side class at 240ms, once the panel
-       is invisible (see setFsShadeSide). The fade-in waits until 68% - the
-       0.6s layout move has landed by then - and runs over ~210ms, which is why
-       this lives on its own longer class instead of the flip's: the flip is
-       over long before the shadow comes back. */
+       stretch or pop. It fades out where it is, waits for the columns to finish
+       crossing, and only then fades back in on its new side - the move itself
+       is the only motion in the frame, which is what keeps the swap readable.
+       Any travel at all would drag a dark frosted band across the artwork at
+       the midpoint, where the two columns overlap completely. The fade-out is
+       FAST and front-loaded - gone in about 96ms - because the columns start
+       moving on the first frame and their curve is front-loaded too: a slow
+       fade would leave a half-visible band around the middle of the screen
+       after the words have left it. It does NOT change sides here either: JS
+       applies the shade's side class at 240ms, once the panel is invisible (see
+       setFsShadeSide). The fade-in waits until 68% - the 0.6s layout move has
+       landed by then - and runs over ~210ms, which is why this lives on its own
+       longer class instead of the flip's: the flip is over long before the
+       shadow comes back. */
     .ym-sl-fs-overlay.ym-sl-fs-shade-swap:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
       animation: ym-sl-fs-shade-dissolve .95s linear both;
     }
@@ -9320,9 +8616,8 @@
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-volume {
         height: max(10px, calc(var(--ym-am-cover) * .034));
       }
-      /* The transport used to sit flush under the time row, which left a hole
-         above the volume. Give the chip a matching lead-in and take it from
-         the volume gap, so the icons land midway between both rails. */
+      /* Give the chip a matching lead-in and take it from the volume gap, so
+         the icons land midway between both rails. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-play-chip {
         margin-top: calc(var(--ym-am-cover) * .019);
       }
@@ -9963,7 +9258,7 @@
     /* Spicy renders the lyrics in an iframe. In fullscreen give that frame a
        stable, full-viewport-tall render surface and centre that surface in the
        lyric pane. The pane's top/height can then animate without resizing the
-       renderer, which was re-laying out every lyric line on every frame. The
+       renderer, which would re-lay out every lyric line on every frame. The
        pane clips the overhang. */
     .ym-sl-fs-overlay .ym-sl-spicy-live-frame {
       height: 100vh !important;
@@ -10347,9 +9642,9 @@
         rgba(0,0,0,var(--ym-sl-fs-feather-top-b)) 9%,
         rgba(0,0,0,var(--ym-sl-fs-feather-top-c)) 18%);
     }
-    /* The readability veil used to appear only with the stage class, so it
-       dimmed on frame one. It exists in both states now and only changes
-       opacity. The picture's own hover scrim fades out separately. */
+    /* The readability veil exists in both states and only changes opacity, so
+       it does not dim on frame one. The picture's own hover scrim fades out
+       separately. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
       content: "";
       position: absolute;
@@ -10389,11 +9684,10 @@
       --ym-sl-fs-feather-top-b: .28;
       --ym-sl-fs-veil-opacity: 1;
     }
-    /* Cover on the right: mirror the feather.
-       The pane is moved with left (52vw wide at 48vw = the right edge), NOT
-       with right:0 / left:auto. 'auto' has nothing to interpolate from, so the
-       side switch snapped the artwork across the screen instead of gliding it
-       - the stage's own feather then had to jump with it. */
+    /* Cover on the right: mirror the feather. The pane is moved with left (52vw
+       wide at 48vw = the right edge), NOT with right:0 / left:auto. 'auto' has
+       nothing to interpolate from, so the side switch would snap the artwork
+       across the screen instead of gliding it. */
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media {
       left: 48vw;
       right: auto;
@@ -10473,10 +9767,9 @@
       padding: 10px 0 0 10px;
       box-sizing: border-box;
     }
-    /* Next up sits in the bottom-right corner in stage as well. It used to be
-       parked under the top-right chrome, which put it in the middle of the
-       lyrics column on a wide pane; the bottom corner is empty in every stage
-       composition (the dock owns bottom-left, mirrored chrome the left edge). */
+    /* Next up sits in the bottom-right corner in stage as well: the bottom
+       corner is empty in every stage composition (the dock owns bottom-left,
+       mirrored chrome the left edge). */
     .ym-sl-fs-overlay.ym-sl-fs-stage .ym-sl-fs-nextup {
       left: auto;
       right: 22px;
@@ -10704,7 +9997,7 @@
       box-sizing: border-box;
       padding: 14px;
       /* The pane's <video> is appended AFTER this cluster and carries its own
-         stacking, so without an explicit level the buttons were painted under
+         stacking, so without an explicit level the buttons are painted under
          the picture — present in the DOM, invisible on screen. */
       z-index: 4;
     }
@@ -10896,7 +10189,7 @@
   // Always give it an attached anchor, even when YTM hides or rebuilds Lyrics.
   let spicyChallengeNote = null;
 
-  // The panel carries the state in a class. Testing it with :has() made every
+  // The panel carries the state in a class. Testing it with :has() makes every
   // element YouTube adds or removes restyle the page.
   function showSpicyChallenge(show) {
     spicyChallengeNote?.classList.toggle("hidden", !show);
@@ -11037,15 +10330,13 @@
 
      Observing `ytmusic-app` with `subtree: true` means the callback fires on
      EVERY mutation anywhere in the app, and during playback YTM mutates
-     constantly (progress bar, elapsed time, recommendations, queue). The old
-     callback ran `findTabBar()` — up to four document-wide querySelectors — on
-     every one of those, so its cost scaled with both YTM's mutation rate and its
-     growing DOM. That is a genuine contributor to "FPS falls the longer the
-     session runs", and unlike the animation-loop fix it is not bounded per song.
+     constantly (progress bar, elapsed time, recommendations, queue). Running
+     `findTabBar()` (up to four document-wide querySelectors) on every one of
+     those would scale with both YTM's mutation rate and its growing DOM.
 
-     Narrowing the observed root is NOT safe here: the re-render that removes the
-     tab is exactly the one we must not miss. So the coverage stays identical and
-     the callback is made cheap instead:
+     Narrowing the observed root is NOT safe here: the re-render that removes
+     the tab is exactly the one we must not miss. So the callback is made cheap
+     instead:
        1. Fast path — if our tab is still a direct child of the bar we mounted it
           into, nothing changed. One property read instead of four querySelectors.
           This is the overwhelmingly common case, so the steady-state cost is
@@ -11059,7 +10350,7 @@
       return false;
     }
     // Otherwise re-mount (initial mount, or YTM re-rendered the bar away). The
-    // Lyrics tab is YTM's OWN now, so there is no marker class to look for.
+    // Lyrics tab is YTM's OWN, so there is no marker class to look for.
     return true;
   }
   function runTabWatcher() {
@@ -11405,13 +10696,8 @@
       () => { copyCommunityOffsetDiagnostics(communityOffsetErrorCopy); }, " quiet");
 
     // Options is a pill beside the song-layout switcher, in the empty band
-    // above both panels. It used to be a hover-revealed row
-    // across the panel's own top edge, which only appeared for people who
-    // already knew to sweep the pointer there — went looking and
-    // found nothing. Here it is always on screen, on the left of a control
-    // that is also about the song view, and it cannot collide with the tab
-    // labels or push them aside. content.js builds the container; see
-    // mountOptionsPill().
+    // above both panels: always on screen, and it cannot collide with the tab
+    // labels. content.js builds the container; see mountOptionsPill().
     optionsButton = h("button", {
       class: "ym-sl-options-pill",
       type: "button",
@@ -12226,24 +11512,17 @@
   function findPlayerVideo() {
     // NEVER fall back to a document-wide `document.querySelector("video")`.
     // While fullscreen is open, YTM's video has been reparented into
-    // fsMediaHost — so both container selectors below stop matching, and that
-    // fallback picked up the FIRST <video> in the document instead. On the
-    // Chrome that is another extension's 720x960 element, which reports
-    // videoWidth > 0, so findPlayerVideo() claimed "a video is live" forever
-    // (the trace caught vids[0] as a chrome-extension: source
-    // alongside our own pane node at 0x0).
-    // Consequence of the false positive: syncFsVideoMode() never got past its
-    // `liveVideo && hasAttached` early return, so the MV -> cover-art detach
-    // never ran — no cover card, no Kawarp, and the band never re-anchored.
+    // fsMediaHost, so both container selectors below stop matching and that
+    // fallback would pick up another extension's <video>. With its videoWidth >
+    // 0, syncFsVideoMode() would never detach the MV for a cover-art track.
     // ORDER MATTERS: our own reparented node first (it is the only candidate
     // once it is outside ytmusic-player), then YTM's containers for the case
     // where we do not own a video yet (the cover -> MV attach path).
     // ONLY YTM's real player element counts. Other extensions inject their own
     // <video> inside ytmusic-player: Better Lyrics renders an animated cover in
-    // #song-image, and the old loose selector picked that first because it had
-    // 2160x2160 frames while YTM's own element stayed 0x0 on an audio track.
-    // That put the square cover into the music-video layout and pushed the
-    // controls past the bottom of the screen.
+    // #song-image with 2160x2160 frames, while YTM's own element stays 0x0 on
+    // an audio track. Picking it would put the square cover into the
+    // music-video layout.
     const saved = fsSavedVideo && fsSavedVideo.node;
     const video =
       (saved && saved.matches("video.html5-main-video") ? saved : null) ||
@@ -12293,8 +11572,8 @@
 
   function setFullscreenLyricsShadeTarget(target) {
     // Do not smooth this in JavaScript: the CSS opacity transition already
-    // provides the fade, and this layer now carries a backdrop blur whose
-    // strength must fade in lockstep with the black gradient.
+    // provides the fade, and this layer carries a backdrop blur whose strength
+    // must fade in lockstep with the black gradient.
     const next = Math.max(0, Math.min(1, target));
     if (next === fsLyricsShadeTarget) return;
     fsLyricsShadeTarget = next;
@@ -12340,14 +11619,13 @@
     // canvas, so do not keep copying decoded frames into a canvas nobody sees.
     if (fsLayoutMode === "hits") return;
     // Kawarp OWNS the backdrop while it is up, and the stylesheet hides this
-    // canvas behind it (.ym-sl-fs-has-kawarp .ym-sl-fs-bg-canvas: display none).
-    // Drawing into it anyway was the most expensive thing in portrait music
-    // video: assigning ctx.filter takes the 2D canvas off the GPU path, and
-    // drawImage(<video>) copies each decoded frame back out of GPU memory.
-    // Measured in a 1080x1920 window, same overlay, same lyrics, same canvas:
-    // 14.8 fps playing vs 121 fps paused, with 0.3ms of our own JS per frame.
-    // Every music video starts Kawarp from the live video, so this is the
-    // normal branch, not a fallback.
+    // canvas behind it (.ym-sl-fs-has-kawarp .ym-sl-fs-bg-canvas: display
+    // none). Drawing into it anyway is very expensive: assigning ctx.filter
+    // takes the 2D canvas off the GPU path, and drawImage(<video>) copies each
+    // decoded frame back out of GPU memory. Measured in a 1080x1920 window,
+    // same overlay, same lyrics, same canvas: 14.8 fps playing vs 121 fps
+    // paused, with 0.3ms of our own JS per frame. Every music video starts
+    // Kawarp from the live video, so this is the normal branch, not a fallback.
     if (fsKawarpActive) return;
     const now = performance.now();
     if (now - fsBgLastDrawAt < FS_BG_FRAME_INTERVAL_MS) return;
@@ -12363,20 +11641,18 @@
       const ar = v.videoWidth + " / " + v.videoHeight;
       if (fsOverlay.style.getPropertyValue("--ym-sl-fs-video-ar") !== ar) {
         fsOverlay.style.setProperty("--ym-sl-fs-video-ar", ar);
-        // ⭐ A plain NUMBER alongside the ratio. CSS can divide
-        // by a number but NOT by a "1920 / 960" token, so without this the chrome
-        // could not be anchored to the video's bottom edge — it had to be
-        // bottom-anchored to the viewport, which is why the gap under the video
-        // changed with its aspect ratio. The pane is 50% wide and centred, so its
-        // bottom edge is `50% + 25vw / ratio`.
+        // A plain NUMBER alongside the ratio. CSS can divide by a number but
+        // NOT by a "1920 / 960" token, so without this the chrome could not be
+        // anchored to the video's bottom edge. The pane is 50% wide and
+        // centred, so its bottom edge is `50% + 25vw / ratio`.
         if (v.videoWidth > 0 && v.videoHeight > 0) {
           fsOverlay.style.setProperty(
             "--ym-sl-fs-video-ratio",
             String(v.videoWidth / v.videoHeight)
           );
         }
-        // No re-measure here any more: the chrome positions are
-        // fixed lengths, so a new aspect ratio only resizes the pane itself.
+        // The chrome positions are fixed lengths, so a new aspect ratio only
+        // resizes the pane itself.
       }
     }
     const targetW = Math.max(2, Math.round(fsBgCanvas.clientWidth / 6));
@@ -12387,14 +11663,11 @@
     }
     try {
       // Bake the blur into the canvas instead of applying it with CSS. A
-      // stylesheet filter on a <canvas> was being silently dropped in the live
-      // build; ctx.filter is a canvas API and cannot be overridden by CSS, so
-      // the result is deterministic. Blurring a ~320x180 backing store costs
-      // almost nothing, and the upscale to fullscreen multiplies the radius:
-      // 10px here renders as roughly 70px of blur on a 1080p overlay (turned
-      // down from 18px / ~130px at the request — still clearly blurred but
-      // less heavy). Brightness is fixed at the shipped value; the hidden dev
-      // slider that used to feed it is gone.
+      // stylesheet filter on a <canvas> can be silently dropped; ctx.filter is
+      // a canvas API and cannot be overridden by CSS, so the result is
+      // deterministic. Blurring a ~320x180 backing store costs almost nothing,
+      // and the upscale to fullscreen multiplies the radius: 10px here renders
+      // as roughly 70px of blur on a 1080p overlay. Brightness is fixed.
       fsBgCtx.filter = "blur(10px) saturate(1.4) brightness(" + BACKDROP_BRIGHTNESS + ")";
       fsBgCtx.drawImage(v, 0, 0, targetW, targetH);
       fsBgCtx.filter = "none";
@@ -12555,7 +11828,7 @@
     syncFsChromeStructure();
     moveFsNextUpFrom(nextUpStart);
     if (fsLayoutSelect) {
-      // Now a button rather than a <select>, so the mode rides on the dataset
+      // A button rather than a <select>, so the mode rides on the dataset
       // instead of .value, and the tooltip is refreshed so the announced
       // "current - next" pair stays accurate after every switch.
       if (fsLayoutSelect.dataset.layoutMode !== fsLayoutMode) {
@@ -12572,11 +11845,10 @@
       } catch (_) {}
     }
     recomputeActiveOffsetMode(true);
-    // Switching layout resizes and moves the lyrics column with a CSS transition,
-    // so the old scrollTop no longer centres the active line — and nothing
-    // corrected it until the next line change happened to retarget the spring.
-    // Hence "the camera doesn't stay on the active line". The window keeps
-    // re-placing it for the length of the transition.
+    // Switching layout resizes and moves the lyrics column with a CSS
+    // transition, so the old scrollTop does not centre the active line until
+    // the next line change retargets the spring. The window keeps re-placing it
+    // for the length of the transition.
     if (braccatoOwnsTrack()) {
       braccatoRecoverScroll();
     } else {
@@ -12621,17 +11893,15 @@
 
   // Built once per fullscreen entry and parked inside the media host, so it
   // moves with the artwork for free — the hover box mirrors the cover's box
-  // (see the art-ui rules in 05-styles).
-  // The artwork's like affordance. It used to be Spicy's
-  // heart; it is a thumbs-up now, drawn in the same stroke language as the rest
-  // of the fullscreen icons - one silhouette path in a 24-unit box with round
-  // caps and joins - instead of a stack of 1000-unit ellipses.
+  // (see the art-ui rules in 05-styles). The artwork's like affordance is a
+  // thumbs-up, drawn in the same stroke language as the rest of the fullscreen
+  // icons - one silhouette path in a 24-unit box with round caps and joins.
   //
   // Two layers share the geometry: the stroke is the rest state, the fill group
-  // is the engaged state. That keeps the existing `.is-liked` opacity animation
-  // and the spring scale on the button completely untouched, while the glyph
-  // itself is new. Built with DOM calls, never innerHTML: YouTube Music enforces
-  // Trusted Types, so assigning markup aborts the whole fullscreen entry.
+  // is the engaged state. The `.is-liked` opacity animation and the button's
+  // spring scale work on top of both. Built with DOM calls, never innerHTML:
+  // YouTube Music enforces Trusted Types, so assigning markup aborts the whole
+  // fullscreen entry.
   const FS_ART_THUMB_PATH =
     "M5.8 20A1.8 1.8 0 0 1 4 18.2v-5.4A1.8 1.8 0 0 1 5.8 11h2.9l2.8-4.7a1.95 1.95 0 0 1 3.6 1.2l-.55 3.7h4.1a2 2 0 0 1 1.97 2.4l-1.02 4.3A2.55 2.55 0 0 1 16.97 20H5.8Z";
 
@@ -12642,11 +11912,10 @@
     svg.setAttribute("fill", "none");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
-    // The path only occupies about 16 of the 24 units, so it rendered smaller
-    // than the heart it replaced — that glyph filled its box edge to edge.
-    // Scaling the groups about the centre brings it up to the same presence
-    // without touching the geometry; the stroke is divided by the same factor
-    // so its optical weight stays put.
+    // The path only occupies about 16 of the 24 units, so it would render
+    // small. Scaling the groups about the centre makes it fill its box without
+    // touching the geometry; the stroke is divided by the same factor so its
+    // optical weight stays put.
     const ART_THUMB_SCALE = 1.35;
     const ART_THUMB_TRANSFORM =
       "translate(12 12) scale(" + ART_THUMB_SCALE + ") translate(-12 -12)";
@@ -12657,7 +11926,7 @@
     path.setAttribute("d", FS_ART_THUMB_PATH);
     path.setAttribute("stroke", "currentColor");
     // 0.6 / 1.35: the group scale multiplies the stroke, so this keeps the
-    // painted width the same as before the glyph was enlarged.
+    // painted width constant.
     path.setAttribute("stroke-width", "0.444");
     path.setAttribute("stroke-linecap", "round");
     path.setAttribute("stroke-linejoin", "round");
@@ -12744,7 +12013,7 @@
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
     // are still computed. Adding this with the stage class in the same recalc
-    // left the first frame already at the end radius and full-strength mask.
+    // leaves the first frame already at the end radius and full-strength mask.
     if (animate) {
       fsOverlay.classList.add("ym-sl-fs-stage-anim");
       void fsOverlay.offsetWidth;
@@ -12828,10 +12097,9 @@
       saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
     }
     // NOT "important": an important inline declaration outranks a WAAPI
-    // animation, so the pane snapped straight to the end box and the tween was
-    // invisible (measured: every sampled frame already at 38,216 960x540).
-    // Inline beats the stylesheet anyway - none of these geometry rules use
-    // !important - and the animation outranks inline.
+    // animation, so the pane would snap straight to the end box and the tween
+    // would be invisible. Inline beats the stylesheet anyway - none of these
+    // geometry rules use !important - and the animation outranks inline.
     el.style.setProperty("right", "auto");
     el.style.setProperty("bottom", "auto");
     el.style.setProperty("max-height", "none");
@@ -12875,13 +12143,13 @@
     return restore;
   }
 
-  /* The dock is ONE box. Tweening the chip, scrubber and title separately left
-     the volume row and the titles' boxes at the new geometry on frame one, so
-     the rows arrived from different places and the slider "went down" on its
-     own. Animating the column itself keeps every row in its real flow: the box
-     slides from under the artwork to the stage corner while its width grows,
-     and the volume stretches with the rest of the row. This is a real layout
-     tween, not a transform ghost of the old frame. */
+  /* The dock is ONE box. Tweening the chip, scrubber and title separately
+     leaves the volume row and the titles' boxes at the new geometry on frame
+     one, so the rows arrive from different places. Animating the column itself
+     keeps every row in its real flow: the box slides from under the artwork to
+     the stage corner while its width grows, and the volume stretches with the
+     rest of the row. This is a real layout tween, not a transform ghost of the
+     old frame. */
   const FS_STAGE_CONTROL_PROPS = ["left", "top", "width", "right", "bottom", "max-width", "translate"];
 
   const FS_STAGE_ART_UI_PROPS = [
@@ -13220,11 +12488,8 @@
   // it with the layout would move the gradient's dark end to the panel's other
   // edge on the first frame - at 44% of the screen, i.e. the middle - while the
   // panel is still opaque, which reads as the shadow jumping to the centre
-  // before it disappears. 120ms was meant to be "just past the 96ms fade-out",
-  // but measured live the fade still sits at 0.66 opacity at 120ms and only
-  // reaches 0 around 150ms - so the flip was teleporting a two-thirds visible
-  // band to the other half of the screen. 240ms clears the real fade with room
-  // for the frame budget.
+  // before it disappears. Measured live, the fade only reaches 0 around 150ms;
+  // 240ms clears the real fade with room for the frame budget.
   const FS_SHADE_SIDE_DELAY_MS = 240;
   function setFsShadeSide(side) {
     if (fsLyricsShade) fsLyricsShade.classList.toggle("ym-sl-fs-shade-left", side === "left");
@@ -13416,14 +12681,12 @@
   }
 
   // While the user is driving the seek bar the 500ms sync must not fight them.
-  // This used to key off `document.activeElement !== fsPlayerSeekRange`, but a
-  // range KEEPS focus after a click, so the guard never lifted: the thumb froze
-  // wherever it was clicked while --slider-fill (written outside the guard)
-  // kept advancing underneath it. Exactly the report - "the dot
-  // just stays there and doesnt follow the fill".
+  // Do not key this off `document.activeElement`: a range KEEPS focus after a
+  // click, so the thumb would freeze where it was clicked while --slider-fill
+  // keeps advancing underneath it.
   //
   // The timestamp alone is not enough: holding the pointer still for longer
-  // than the grace window let the tick take the fill back while the drag was
+  // than the grace window lets the tick take the fill back while the drag is
   // still down. Track the held drag explicitly, and keep the timestamp for the
   // seek commute after release.
   const FS_SEEK_USER_GRACE_MS = 1200;
@@ -13641,11 +12904,9 @@
     // interval, so the paths are otherwise left alone for the whole session.
     const playState = paused === true ? "play" : (paused === false ? "pause" : "");
     if (playState) setFullscreenPlayIcons(playState);
-    // NOTE: the edge Like / Dislike buttons are no longer
-    // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
-    // so there is nothing to chase; re-pinning was itself a source of the
-    // "controls move a lot" behaviour. They are positioned once on entry and once
-    // per mode change (syncFsChromeStructure).
+    // The edge Like / Dislike buttons are not re-pinned on this tick: they are
+    // positioned once on entry and once per mode change
+    // (syncFsChromeStructure).
   }
 
   /* ---- shuffle / repeat mirroring -----------------------------------------
@@ -13761,16 +13022,14 @@
   }
 
   /* ---- fullscreen icon-pill chrome ----------------------------------------
-     Spicy Lyrics' own icon set, ported over from
-     src/components/Styling/Icons.ts so the no-video fullscreen row visually
-     matches Ableton-parity chrome and the transport buttons match the upstream
-     pill. Each icon is an array of {tag, attrs} parts so the builder can mix
-     rects and paths without any innerHTML / DOMParser (Trusted-Types-safe).
-     content.js svgIcon() lives in the isolated world and is NOT reachable
-     from this page-world add-on, so the builder is duplicated here to keep
-     the add-on self-contained. fill / stroke attrs are honoured per-part so
-     outline icons (NoFill) and solid icons (PrevTrack/Play/Pause) both work.
-     NO BACKTICKS IN THIS COMMENT BLOCK - it sits inside a template literal. */
+     Spicy Lyrics' own icon set, ported from its
+     src/components/Styling/Icons.ts. Each icon is an array of {tag, attrs}
+     parts so the builder can mix rects and paths without any innerHTML /
+     DOMParser (Trusted-Types-safe). content.js svgIcon() lives in the isolated
+     world and is NOT reachable from this page-world add-on, so the builder is
+     duplicated here to keep the add-on self-contained. fill / stroke attrs are
+     honoured per-part so outline icons (NoFill) and solid icons
+     (PrevTrack/Play/Pause) both work. */
   const FS_ICON_EXIT = [
     { tag: "path", attrs: { d: "M18 6 6 18", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } },
     { tag: "path", attrs: { d: "m6 6 12 12", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } },
@@ -13941,7 +13200,7 @@
   }
   // Two crossed rails with rounded open heads. The curves keep the crossing
   // legible at 20px, where a pair of straight diagonals read as an X; the open
-  // chevrons match Apple's transport instead of the old solid triangles.
+  // chevrons match Apple's transport.
   const FS_ICON_SHUFFLE = fsThickIcon([
     { tag: "path", attrs: { d: "M3 17h2.4c2.1 0 3.4-1.2 4.6-3l3.1-4c1.2-1.8 2.5-3 4.6-3H20" } },
     { tag: "path", attrs: { d: "M3 7h2.4c2.1 0 3.4 1.2 4.6 3l3.1 4c1.2 1.8 2.6 3 4.6 3H20" } },
@@ -14058,19 +13317,18 @@
   }
 
   /* ---- like / dislike buttons in fullscreen --------------------------------
-      Drop the YTM-native mirroring entirely. The old
-     build cloned YTM's icon and mirrored its like-status every 500ms, which
-     flickered and showed a permanently-filled thumb (YTM's aria-pressed is
-     unreliable). These buttons are now 100% OURS: our own glyph, our own state,
-     our own persistence. We STILL fire YTM's real rating (updateLikeStatus) as a
-     best-effort sync so the like persists to the YouTube account, but our visual
-     state is the sole source of truth and never reads YTM's renderer for display.
+     Do not mirror YTM's icon or like-status: its aria-pressed is unreliable, so
+     the thumb flickers or stays permanently filled. These buttons are 100%
+     OURS: our own glyph, our own state, our own persistence. We STILL fire
+     YTM's real rating (updateLikeStatus) as a best-effort sync so the like
+     persists to the YouTube account, but our visual state is the sole source of
+     truth and never reads YTM's renderer for display.
 
-     State lives in window.localStorage keyed by the current videoId (the `v` URL
-     param — available in the page world, unlike chrome.storage). On video change
-     the buttons re-seed from that saved map; a one-time seed from YTM's
-     like-status lets a like made on the native bar show up once. No per-tick YTM
-     reads, so no flicker. */
+     State lives in window.localStorage keyed by the current videoId (the `v`
+     URL param — available in the page world, unlike chrome.storage). On video
+     change the buttons re-seed from that saved map; a one-time seed from YTM's
+     like-status lets a like made on the native bar show up once. No per-tick
+     YTM reads, so no flicker. */
 
   const FS_RATINGS_KEY = "ytmod_spicy_lyrics_fs_ratings";
   let fsRatings = loadFsRatings();          // { [videoId]: "like" | "dislike" }
@@ -14114,9 +13372,8 @@
   // The buttons live in .ym-sl-fs-player-controls (inset:0 over the overlay,
   // z-index 21) rather than inside .ym-sl-fs-media. Two reasons:
   //   1. .ym-sl-fs-media is z-index 2 and .ym-sl-fs-lyrics is z-index 3, so a
-  //      button parented to the media is painted UNDER the lyrics pane and the
-  // dislike disappeared behind the lyrics in side layout (the report).
-  //      The controls layer is above everything.
+  //      button parented to the media is painted UNDER the lyrics pane in side
+  //      layout. The controls layer is above everything.
   //   2. The controls layer is a full-overlay layer, so we can compute BOTH the
   //      media's horizontal edges and the transport chip's vertical centre in
   //      the same coordinate space.
@@ -14164,11 +13421,10 @@
     // chip is faded out (opacity does not affect layout). Fall back to the
     // chip's own CSS bottom offset (46px) if it is not in the DOM yet.
     //
-    // ⭐ LAYOUT offsets, not getBoundingClientRect. The chip
-    // animates with a TRANSFORM during fullscreen entry and on track change, and
-    // a rect includes that transform — so measuring mid-animation pinned the
-    // buttons to a half-slid position ("sometimes random, sometimes lower") until
-    // something re-ran this several seconds later. offsetTop is transform-free.
+    // LAYOUT offsets, not getBoundingClientRect. The chip animates with a
+    // TRANSFORM during fullscreen entry and on track change, and a rect
+    // includes that transform — so measuring mid-animation would pin the
+    // buttons to a half-slid position. offsetTop is transform-free.
     const chip = layer.querySelector(".ym-sl-fs-play-chip");
     let top;
     if (chip) {
@@ -14270,9 +13526,9 @@
       } catch (_) { /* visual state is authoritative; ignore YTM sync failure */ }
       return;
     }
-    // New mini-player bar: the like-status renderer is gone, so the two real
-    // buttons are the only rating API left. Clicking one is the whole sync —
-    // our own state never reads back from YTM, so the buttons cannot fight it.
+    // The mini-player bar has no like-status renderer, so the two real buttons
+    // are the only rating API. Clicking one is the whole sync — our own state
+    // never reads back from YTM, so the buttons cannot fight it.
     const mini = document.querySelector("ytmusic-miniplayer");
     if (!mini) return;
     const like = mini.querySelector("button[aria-pressed][aria-label^='like' i]");
@@ -14326,9 +13582,6 @@
       applyFsRatingToButtons(videoId);
     }
   }
-  // (Like/Dislike handlers are defined above: clickFsRating() and
-  // refreshFsRatingState(). The old YTM-mirroring functions were removed
-  // — our buttons no longer read YTM's renderer for display.)
 
   /* ---- transient HUD for the arrow keys -----------------
      The keys are otherwise silent: a seek only moves the thumb and a volume
@@ -14685,10 +13938,10 @@
       },
       fsSvgIcon(FS_ICON_LAYOUT),
     );
-    // Options button: fullscreen now reuses the SAME tabbed
-    // options overlay as the normal panel (it is a <body> child floated at a higher
-    // z-index), so no duplicate FS overlay is needed. The overlay's Timing tab
-    // carries the offset; the fullscreen chrome only keeps the range + readout.
+    // Options button: fullscreen reuses the SAME tabbed options overlay as the
+    // normal panel (it is a <body> child floated at a higher z-index), so no
+    // duplicate FS overlay is needed. The overlay's Timing tab carries the
+    // offset; the fullscreen chrome only keeps the range + readout.
     fsOptionsButton = h(
       "button",
       {
@@ -14801,13 +14054,12 @@
       { tag: "path", attrs: { d: "M19.4 18.4a9 9 0 0 0 0-12.8", "stroke-width": "2.2", "stroke-linecap": "round" } },
     ]);
     volumeHighIcon.setAttribute("class", "ym-sl-fs-volume-icon");
-    // Only the slider remains interactive (the mute button was removed); the
-    // wrapper keeps the border-left divider and spacing beside the chip.
+    // Only the slider is interactive; the wrapper keeps the border-left divider
+    // and spacing beside the chip.
     const volumeGroup = h("div", { class: "ym-sl-fs-volume-group" }, volumeLowIcon, fsPlayerVolumeRange, volumeHighIcon);
     // Transport wrapped in its own group so the side layout can centre the
-    // TRANSPORT on the title. The wrapper is a plain 14px flex row, so every other
-    // layout is unchanged: the chip's own gap used to space these buttons, and now
-    // this gap does.
+    // TRANSPORT on the title. The wrapper is a plain 14px flex row, the same
+    // spacing as the chip's own gap.
     const transportGroup = h("div", { class: "ym-sl-fs-transport" }, shuffleButton, previousButton, playButton, nextButton, repeatButton);
     const playChip = h("div", { class: "ym-sl-fs-play-chip" }, transportGroup);
     fsTimeCurrent = h("span", { class: "ym-sl-fs-time", "data-time": "current", text: "0:00" });
@@ -14827,19 +14079,18 @@
     buildFsHits();
     // Like / Dislike live in the CONTROLS LAYER (z-index 21), NOT in the media.
     // The media is z-index 2 and the lyrics pane is z-index 3, so a button
-    // parented to the media was painted UNDER the lyrics and the dislike
-    // vanished behind them in side layout. The controls layer
-    // is above both; positionFsEdgeButtons() then pins them to the media's
-    // horizontal edges and the transport row's vertical centre.
+    // parented to the media is painted UNDER the lyrics in side layout. The
+    // controls layer is above both; positionFsEdgeButtons() then pins them to
+    // the media's horizontal edges and the transport row's vertical centre.
     fsPlayerControls.querySelectorAll(".ym-sl-fs-player-like--edge, .ym-sl-fs-player-dislike--edge")
       .forEach((n) => n.remove());
     fsPlayerControls.appendChild(likeButton);
     fsPlayerControls.appendChild(dislikeButton);
-    // Bootstrap transient: the media/lyrics panes settle from a
-    // stale side layout + stale art over ~1s while native fullscreen opens. Fade
-    // them in over the existing .35s opacity transition instead of snapping them
-    // on, so that flash is hidden behind the fade. The rating buttons live in the
-    // controls layer now, so this fade does not affect their positioning.
+    // Bootstrap transient: the media/lyrics panes settle from a stale side
+    // layout + stale art over ~1s while native fullscreen opens. Fade them in
+    // over the existing .35s opacity transition instead of snapping them on, so
+    // that flash is hidden behind the fade. The rating buttons live in the
+    // controls layer, so this fade does not affect their positioning.
     if (fsMediaHost) {
       // Route the entry through the same dissolve as a track change, but with the
       // "out" already considered finished so the fade-in starts immediately.
@@ -14862,15 +14113,13 @@
     // by the overlay being torn down.
     fsSeekDragging = false;
     fsSeekUserAt = 0;
-    // The ResizeObserver that re-pinned the edge buttons whenever the media
-    // resized is REMOVED. It fired repeatedly while the pane
-    // animated its width, which slid the buttons along with it — one of the
-    // clearest "controls move a lot" symptoms. Positions are static now.
+    // Do not re-pin the edge buttons from a ResizeObserver on the media: it
+    // fires repeatedly while the pane animates its width, which slides the
+    // buttons along with it.
     fsPlayerStateTimer = window.setInterval(refreshFullscreenPlayerState, 500);
     // Wrapped, not passed by reference: a listener receives the MouseEvent as
     // its first argument, and exitFullscreenMode() reads a truthy `immediate`
-    // as "skip the close animation". This is why the overlay used to vanish
-    // without its fade.
+    // as "skip the close animation".
     exit.addEventListener("click", () => exitFullscreenMode());
     previousButton.addEventListener("click", () => {
       clickPlayerButton("previous");
@@ -14910,10 +14159,10 @@
       // Shared with the overlay's arrow keys, so both paths clamp and paint alike.
       setFullscreenVolumePercent(v);
     }
-    // ---- drag affordances (the "for tmr" note) ----------------
-    // While a slider is dragged: hide the cursor (an accident liked), and
-    // on the seek bar show a time bubble above the thumb. The counter lets the
-    // two sliders nest without one drag's pointerup un-hiding the other's.
+    // ---- drag affordances ----------------
+    // While a slider is dragged: hide the cursor, and on the seek bar show a
+    // time bubble above the thumb. The counter lets the two sliders nest
+    // without one drag's pointerup un-hiding the other's.
     let fsDragCount = 0;
     function setDragCursor(on) {
       fsDragCount = Math.max(0, fsDragCount + (on ? 1 : -1));
@@ -15086,9 +14335,9 @@
      chrome auto-hides, the ring fades out and shrinks. Purely an affordance
      that the cursor is about to vanish. Any input hides it
      and restarts the countdown. */
-  // Movement must pause this long before the ring appears. Raised 260 -> 700
-  //: at 260ms it fired constantly during ordinary mouse use,
-  // which read as noise. 700ms only triggers on a genuine stop.
+  // Movement must pause this long before the ring appears. A shorter delay
+  // (260ms) fires constantly during ordinary mouse use; 700ms only triggers on
+  // a genuine stop.
   const FS_IDLE_RING_DELAY_MS = 700;
   const FS_IDLE_RING_FILL_MS = Math.max(400, FS_IDLE_HIDE_MS - FS_IDLE_RING_DELAY_MS);
   const FS_IDLE_RING_R = 15; // SVG radius inside a 36x36 viewBox
@@ -15258,11 +14507,11 @@
     // No pointer in the window: stop treating the last control it crossed as
     // hovered, otherwise the idle hide would defer forever after leaving there.
     fsHavePointer = false;
-    // A drag that ends on another monitor never delivers its mouseup here, which
-    // left fsPointerDown stuck true and made hideFsChrome reschedule itself
-    // forever instead of hiding the chrome. The pointer has left the window, so
-    // no button it is holding can matter to us any more — drop the flag and let
-    // the idle countdown run.
+    // A drag that ends on another monitor never delivers its mouseup here,
+    // which would leave fsPointerDown stuck true and make hideFsChrome
+    // reschedule itself forever instead of hiding the chrome. The pointer has
+    // left the window, so no button it is holding can matter to us any more —
+    // drop the flag and let the idle countdown run.
     if (fsPointerDown) {
       fsPointerDown = false;
       handleFsActivity();
@@ -15309,7 +14558,7 @@
   // gated on that add-on being active (its page-world handshake is present) and
   // it suspends the page Kawarp while open, so only one ever animates at a time.
   // The fullscreen instance follows the page analyser on its own faster clock;
-  // the 500 ms player-chrome tick was far too slow for an audio response.
+  // the 500 ms player-chrome tick is far too slow for an audio response.
   let fsKawarpAudioTimer = 0;
   let fsKawarpAppliedAudioSpeed = 0;
 
@@ -15428,9 +14677,8 @@
     const dyn = window.__ymAuroraDynamic;
     // No page instance means no audio signal: Kawarp's add-on is disabled or
     // uninstalled, or it has not mounted yet. Fall through with the base speed
-    // instead of returning, which used to leave this instance pinned at the
-    // last audio-driven speed - the reaction appeared to stay on after the
-    // switch (or the theme) went away.
+    // instead of returning, which would leave this instance pinned at the last
+    // audio-driven speed.
     let speed = 1;
     if (dyn && typeof dyn.getAudioSpeed === "function") {
       try { speed = dyn.getAudioSpeed(); } catch (_) { speed = 1; }
@@ -15552,8 +14800,8 @@
     const dyn = window.__ymAuroraDynamic;
     if (!dyn || typeof dyn.suspend !== "function") return false;
     // Defensive: never stack a second canvas. Every canvas is inserted as
-    // fsOverlay.firstChild, so a restart that left the old one in place put the
-    // stale canvas LATER in document order - where it painted over the new art.
+    // fsOverlay.firstChild, so a stale one left in place would sit LATER in
+    // document order and paint over the new art.
     if (fsKawarpCanvas || fsKawarp) stopFullscreenKawarp();
     fsKawarpStyle = (bloomSettings() || {}).backgroundStyle === "sky" ? "sky" : "kawarp";
     // A live video is a whole frame of motion; still artwork is not.
@@ -15575,8 +14823,8 @@
       fsKawarp = new Kawarp(fsKawarpCanvas, { ...FS_KAWARP_OPTIONS, ...fullscreenKawarpOptions() });
       if (videoEl) {
         // Music videos: feed the LIVE <video> so the backdrop reacts to the
-        // picture instead of a heavily blurred + dimmed copy of it. Kawarp samples a small colour map, so this is far
-        // cheaper than the old full-viewport canvas blur.
+        // picture. Kawarp samples a small colour map, so this is far cheaper
+        // than a full-viewport canvas blur.
         loadFullscreenKawarpVideo(videoEl, false);
       } else if (artUrl) {
         await fsKawarp.loadImage(artUrl);
@@ -15665,9 +14913,8 @@
   function applyStaticVideoBackdrop() {
     if (!fsActive || !fsOverlay || !fsSavedVideo) return;
     const raw = getRawVideoTitle();
-    // Music videos now ALWAYS use Kawarp fed by the live video: it replaces the
-    // old full-viewport blurred/dimmed canvas copy, which was both heavier and
-    // visually muddier.
+    // Music videos ALWAYS use Kawarp fed by the live video: it is lighter and
+    // less muddy than the full-viewport blurred/dimmed canvas copy.
     const liveVideo = fsSavedVideo.node
       ? fsSavedVideo.node.querySelector("video") || fsSavedVideo.node
       : null;
@@ -15693,9 +14940,8 @@
         // Already running: swap the IMAGE only. Restarting would build a second
         // canvas, and startFullscreenKawarp does not remove the old one - each
         // new canvas is inserted as firstChild, so the OLD one ends up LATER in
-        // document order and paints straight over the new art (both are
-        // z-index 0). That is why the Kawarp backdrop stopped changing on a
-        // track change.
+        // document order and paints straight over the new art (both are z-index
+        // 0).
         if (artUrl) syncFullscreenKawarpArt(hiResArt(artUrl));
       } else {
         startFullscreenKawarp(artUrl ? hiResArt(artUrl) : "");
@@ -15725,22 +14971,20 @@
   // A guard timer prevents re-entry while a swap is already in flight.
   //
   // ===== INTENT vs READINESS ==============================
-  // This used to key off findPlayerVideo(), which requires videoWidth > 0 — a
-  // READINESS test. On an MV -> audio skip YTM's recycled <video> keeps its old
-  // dimensions for a beat, so the detach could not fire until the new (audio)
-  // media reset them; on a cover -> MV skip it could not fire until the new
-  // video decoded. Both directions therefore waited, and the 2s tick was the
-  // only thing that re-checked. The player response's musicVideoType answers the
-  // INTENT question the moment the new track's response lands, so the mode is
-  // decided immediately and readiness is only used for the attach path.
+  // Do not decide the mode from findPlayerVideo() alone: it requires videoWidth
+  // > 0, which is a READINESS test. On an MV -> audio skip YTM's recycled
+  // <video> keeps its old dimensions for a beat, and on a cover -> MV skip the
+  // new video has not decoded yet, so both directions would wait. The player
+  // response's musicVideoType answers the INTENT question the moment the new
+  // track's response lands, so the mode is decided immediately and readiness is
+  // only used for the attach path.
 
   // Last decisive answer. During a skip the player response can be briefly
-  // unavailable AND the recycled <video> reports videoWidth 0 at the same time —
-  // that pair used to read as "this track is audio", so the video was detached
-  // mid-reload. That is what made the CONTROLS restack into the cover-art
-  // arrangement between two music videos and then snap back.
-  // Holding the previous answer until a new one arrives makes the mode decision
-  // stable across a reload. Reset on fullscreen exit.
+  // unavailable AND the recycled <video> reports videoWidth 0 at the same time.
+  // Reading that pair as "this track is audio" would detach the video
+  // mid-reload and restack the controls between two music videos. Holding the
+  // previous answer until a new one arrives makes the mode decision stable
+  // across a reload. Reset on fullscreen exit.
   let fsLastKnownHasVideo = null;
 
   function trackHasVideoByType() {
@@ -15794,22 +15038,22 @@
     }
     // Attaching still needs a real, decoded element; detaching does not.
     if (wantVideo && !liveVideo) {
-      // ⭐ INTENT FIRST. Flip the LAYOUT to video geometry the
-      // moment the track is KNOWN to have a video — not when its element is
-      // decodable. Without this the pane stayed in cover geometry (tall, ~960x862)
-      // for the whole load window, so the new video first appeared in a tall
-      // cover-art-shaped box and then snapped to its real aspect ratio: exactly
-      // the "cover art format, then regular video" symptom. Readiness is handled separately (the video stays at opacity 0
-      // until frames advance), so this cannot show a stale frame.
+      // INTENT FIRST. Flip the LAYOUT to video geometry the moment the track is
+      // KNOWN to have a video — not when its element is decodable. Without this
+      // the new video first appears in a tall cover-art-shaped box and then
+      // snaps to its real aspect ratio. Readiness is handled separately (the
+      // video stays at opacity 0 until frames advance), so this cannot show a
+      // stale frame.
       if (fsOverlay && !fsOverlay.classList.contains("ym-sl-fs-has-video")) {
         // This is the cover-art composition changing to video geometry.
         fsChromeFadeOut();
         setFsVideoLayout(true);
         syncFsChromeStructure();
       }
-      // The new MV's <video> is not decodable yet. Poll for it instead of leaving
-      // the attach to the 2s refresh tick — THAT tick was the visible delay on a
-      // cover -> MV skip. Bounded, and it stops the moment the intent changes.
+      // The new MV's <video> is not decodable yet. Poll for it instead of
+      // leaving the attach to the 2s refresh tick, which would be a visible
+      // delay on a cover -> MV skip. Bounded, and it stops the moment the
+      // intent changes.
       retryVideoModeUntilReady();
       return;
     }
@@ -15832,8 +15076,8 @@
       // Re-read state inside the timer (the interval could have ticked again).
       const lv = findPlayerVideo();
       const ha = !!fsSavedVideo;
-      // ⚠️ `trackHasVideoByType()` is effectively always null on this YTM build —
-      // a probe confirmed `getPlayerResponse()` returns nothing, so there is no
+      // `trackHasVideoByType()` is effectively always null on current YTM
+      // builds: `getPlayerResponse()` returns nothing, so there is no
       // videoDetails and no musicVideoType. `want` therefore means "the <video>
       // has dimensions", which is why the debounce below exists.
       const byTypeNow = trackHasVideoByType();
@@ -15888,21 +15132,20 @@
         lv.style.setProperty("object-fit", "cover", "important");
         lv.style.setProperty("background", "transparent", "important");
         try { lv.play().catch(() => {}); } catch (_) {}
-        // The static card STAYS: removing it here left the pane
-        // empty for the whole video-ready wait. It is now the outgoing image the
-        // cut happens FROM — awaitFsVideoReady()'s finish() removes it at the same
+        // The static card STAYS: removing it here would leave the pane empty
+        // for the whole video-ready wait. It is the outgoing image the cut
+        // happens FROM — awaitFsVideoReady()'s finish() removes it at the same
         // moment the video is revealed, so the swap is one hard cut.
-        // fsHoldCoverCard stops the 2s reconcile from tearing the card down while
-        // that wait is still running (it would re-open the gap we just closed).
+        // fsHoldCoverCard stops the 2s reconcile from tearing the card down
+        // while that wait is still running.
         fsHoldCoverCard = true;
         stopFullscreenKawarp();
         // Hide the whole PANE, not just the video. The pane still carries the
         // cover-art geometry and animates to the video's aspect ratio, so
-        // revealing it here showed a SQUARE card with the old art's shape
-        //. awaitFsVideoReady() reveals the pane and the video
-        // together, once frames are actually advancing.
-        // Hidden until frames advance (the ready gate below), but with NO
-        // transition: the reveal is a cut, not a fade.
+        // revealing it here would show a SQUARE card with the old art's shape.
+        // awaitFsVideoReady() reveals the pane and the video together, once
+        // frames are actually advancing. Hidden until frames advance (the ready
+        // gate below), but with NO transition: the reveal is a cut, not a fade.
         lv.style.setProperty("opacity", "0", "important");
         awaitFsVideoReady(lv);
         return;
@@ -15934,13 +15177,13 @@
         // Stop the draw loop FIRST, while fsSavedVideo is still set:
         // stopBgDrawLoop() picks its cancel method from that video
         // (cancelVideoFrameCallback vs cancelAnimationFrame), and
-        // cancelAnimationFrame CANNOT cancel a requestVideoFrameCallback
-        // handle — clearing fsSavedVideo first left the video-frame loop
-        // running forever on a detached video (the 1 fps symptom).
+        // cancelAnimationFrame CANNOT cancel a requestVideoFrameCallback handle
+        // — clearing fsSavedVideo first would leave the video-frame loop
+        // running forever on a detached video.
         stopBgDrawLoop();
-        // Restore the video to the slot it came from so YTM keeps ownership
-        // and can reuse it for the next music video. Orphaning it here is
-        // what broke MV loading after a skip (-confirmed).
+        // Restore the video to the slot it came from so YTM keeps ownership and
+        // can reuse it for the next music video. Orphaning it here would break
+        // MV loading after a skip.
         if (saved && saved.node && saved.parent) {
           if (saved.next && saved.next.parentNode === saved.parent) {
             saved.parent.insertBefore(saved.node, saved.next);
@@ -15977,16 +15220,14 @@
         // parsed track can still be the old one.
         const artUrl = (t && t.artworkUrl) || getDomArtworkUrl();
         if (artUrl) {
-          // Reuse the card the reconcile tick may already have made — creating a
-          // second one here left the pane showing the cover twice, side by side
+          // Reuse the card the reconcile tick may already have made: creating a
+          // second one here would show the cover twice, side by side.
           const img = ensureFsArtImg();
           // instant = no decode fade: this is a mode swap, so the card must
           // appear in the same frame the video leaves.
           if (img) setFsArtSrc(img, hiResArt(artUrl));
         }
         startFullscreenKawarp(artUrl ? hiResArt(artUrl) : "");
-        // No band re-publish: the chrome sits at fixed offsets,
-        // so a pane geometry change no longer has to move it.
       }
       // Fade back in. The MV attach path returns above and reveals once frames
       // present. The COVER path waits for the new image to decode — its onload
@@ -15999,11 +15240,9 @@
   }
 
   // ===== event-driven track detection =====================
-  // ⭐ The track watcher that calls refreshTrack() -> syncFsVideoMode() lives in
-  // housekeeping(), which runs on a 500ms INTERVAL. That interval was the last
-  // real source of the cover -> MV delay: the skip had to wait up to half a
-  // second before the mode was even evaluated, by which time the new video was
-  // already attached and the pane had been sitting in the previous layout.
+  // The track watcher that calls refreshTrack() -> syncFsVideoMode() lives in
+  // housekeeping(), which runs on a 500ms INTERVAL. On its own that would leave
+  // a skip waiting up to half a second before the mode is even evaluated.
   //
   // YTM's recycled <video> tells us sooner:
   //   emptied / loadstart  -> the source was torn down (skip has begun)
@@ -16057,11 +15296,9 @@
     // the repeat-one check below has an identity to compare against.
     fsFadeAt = 0;
     fsFadeTrackId = getCurrentFsVideoId() || "";
-    // ⚠️ The videoId poll that used to live here is GONE. The probe proved
-    // `getPlayerResponse()` returns null on this build (vdKeys=NONE), so the id
-    // was always "" and the poll could never detect a change — it was 8Hz of
-    // nothing. The media events (emptied / loadstart) are the real signal and
-    // they DO fire at skip time, including on an MV -> cover skip.
+    // Do not poll the player response's videoId instead: `getPlayerResponse()`
+    // returns null on current YTM builds. The media events (emptied /
+    // loadstart) DO fire at skip time, including on an MV -> cover skip.
   }
 
   function stopFsMediaWatchers() {
@@ -16075,9 +15312,9 @@
   // Short poll for a pending MV attach. syncFsVideoMode() can only attach once
   // findPlayerVideo() reports real dimensions, and that happens when the NEW
   // stream's metadata lands — anywhere from ~80ms to over a second after the
-  // skip. Leaving that to the 2s refresh tick is what made cover -> MV feel
-  // slow. 60ms cadence, 5s ceiling, and it stops the instant
-  // the intent stops being "video".
+  // skip. Leaving that to the 2s refresh tick would make cover -> MV feel slow.
+  // 60ms cadence, 5s ceiling, and it stops the instant the intent stops being
+  // "video".
   let fsVideoWaitTimer = 0;
   function retryVideoModeUntilReady() {
     if (fsVideoWaitTimer) return;
@@ -16095,24 +15332,22 @@
   }
 
   // ---- music-video ready gate -------------------------------------------
-  // A skip attaches YTM's ONE recycled <video>, which still reports readyState /
-  // videoWidth / !paused from the PREVIOUS track — so those alone revealed a
-  // stale or poster frame (the "thumbnail" kept seeing). The gate
-  // therefore ALSO requires the playback clock to move, the only reliable proof
-  // that the NEW content is rendering.
+  // A skip attaches YTM's ONE recycled <video>, which still reports readyState
+  // / videoWidth / !paused from the PREVIOUS track — so those alone would
+  // reveal a stale or poster frame. The gate therefore ALSO requires the
+  // playback clock to move, the only reliable proof that the NEW content is
+  // rendering.
   //
   // The caller leaves the media PANE hidden while it waits — the pane still has
-  // the cover-art geometry, so showing it exposed a square card. This reveals the
-  // pane AND the video together, and shows a DEDICATED spinner (not the shared
-  // lyrics one, so the two lifecycles can never hide each other) once the wait
-  // passes FS_SPINNER_DELAY_MS. FS_VIDEO_READY_MAX_MS is the hard cap so it can
-  // never get stuck.
+  // the cover-art geometry, so showing it would expose a square card. This
+  // reveals the pane AND the video together, and shows a DEDICATED spinner (not
+  // the shared lyrics one, so the two lifecycles can never hide each other)
+  // once the wait passes FS_SPINNER_DELAY_MS. FS_VIDEO_READY_MAX_MS is the hard
+  // cap so it can never get stuck.
   //
-  // 350 -> 60 -> 140. Originally the media fade duration; then a couple of frames
-  // for the DOM to settle. Now it must also outlast the CHROME fade (.14s) so the
-  // control column is invisible when it restructures. The media
-  // dissolve is 220ms, so the swap still happens inside the dark window and costs
-  // nothing perceptible.
+  // 140ms: this must outlast the CHROME fade (.14s) so the control column is
+  // invisible when it restructures. The media dissolve is 220ms, so the swap
+  // still happens inside the dark window and costs nothing perceptible.
   const FS_MEDIA_SWAP_MS = 140;
   // How long a zero videoWidth must persist before it is read as "audio track".
   // A source change zeroes it for a beat; an audio track keeps it at 0.
@@ -16132,10 +15367,6 @@
   const FS_VIDEO_READY_POLL_MS = 60;
   let fsVideoReadySeq = 0;
   let fsVideoSpinnerEl = null;
-
-  // FS_MEDIA_SETTLE_MS / fsMediaSwapAt / fsPaneRevealSeq are GONE: they existed to hold the pane hidden until its geometry had
-  // animated, and the geometry is static now. The media is revealed by the
-  // track-change dissolve instead.
 
   // ===== track-change media dissolve ====================
   // "When the song ends fade the video out, then when the next song starts fade
@@ -16166,24 +15397,20 @@
   // ===== chrome dissolve, MODE CHANGES ONLY ==============
   // Between the cover and MV layouts the whole control column restructures: the
   // credit moves from under the artwork to under the video, the transport swaps
-  // between a centred row and a spread row, and the volume changes rows. None of
-  // that is interpolatable, so it fades out, the swap happens while it is
-  // invisible, and it fades back in with the media.
-  // MV -> MV does NOT go through here — nothing restructures, so the chrome must
-  // stay perfectly still while only the media dissolves.
-  // The chrome dissolve is ONLY for a committed cover <-> MV mode change. Callers
-  // invoke this from the attach / detach branches of syncFsVideoMode() once the
-  // mode has DECISIVELY flipped — never during the reload window where
-  // findPlayerVideo() transiently reports videoWidth 0. Calling it up front used
-  // to make an MV -> MV skip fade the controls out (the element reuses itself on a
-  // track change, so only its source changes) and, through a race in the
-  // detach/re-attach, sometimes strand them invisible until fullscreen was
-  // reopened.
-  // The heal timer is the backstop: a real swap restores the chrome through
-  // fsFadeInMedia() -> fsChromeFadeIn(). If that path is ever missed, the timer
-  // force-restores it after the longest legitimate swap (a cover -> MV wait is
-  // capped by FS_VIDEO_READY_MAX_MS), so the controls can never stay hidden for
-  // the rest of the session.
+  // between a centred row and a spread row, and the volume changes rows. None
+  // of that is interpolatable, so it fades out, the swap happens while it is
+  // invisible, and it fades back in with the media. MV -> MV does NOT go
+  // through here — nothing restructures, so the chrome must stay perfectly
+  // still while only the media dissolves. The chrome dissolve is ONLY for a
+  // committed cover <-> MV mode change. Callers invoke this from the attach /
+  // detach branches of syncFsVideoMode() once the mode has DECISIVELY flipped —
+  // never during the reload window where findPlayerVideo() transiently reports
+  // videoWidth 0. Calling it up front would fade the controls out on an MV ->
+  // MV skip and could strand them invisible. The heal timer is the backstop: a
+  // real swap restores the chrome through fsFadeInMedia() -> fsChromeFadeIn().
+  // If that path is ever missed, the timer force-restores it after the longest
+  // legitimate swap (a cover -> MV wait is capped by FS_VIDEO_READY_MAX_MS), so
+  // the controls can never stay hidden for the rest of the session.
   function fsChromeFadeOut() {
     if (!fsOverlay || fsChromeFading) return;
     fsChromeFading = true;
@@ -16227,7 +15454,7 @@
     fsMediaFadeOutAt = performance.now();
     if (fsMediaFadeTimer) { clearTimeout(fsMediaFadeTimer); fsMediaFadeTimer = 0; }
     // The class fades the media AND its ambient backdrop together — see the
-    // .ym-sl-fs-dissolving rules in 05-styles. Fading the media alone was
+    // .ym-sl-fs-dissolving rules in 05-styles. Fading the media alone is
     // invisible on music videos, because the backdrop is a blurred copy of the
     // same frame.
     fsOverlay.classList.add("ym-sl-fs-dissolving");
@@ -16244,9 +15471,9 @@
   function fsFadeInMedia() {
     // The chrome fade lives on this path because a mode swap reveals the media
     // and the control column together. A swap that lands AFTER the media has
-    // settled calls this with nothing to fade in, and returning early skipped
-    // the chrome half of the deal: the controls stayed dissolved until
-    // fsChromeFadeOut's 9s heal timer restored them.
+    // settled calls this with nothing to fade in, and returning early would
+    // leave the controls dissolved until fsChromeFadeOut's 9s heal timer
+    // restores them.
     if (!fsOverlay) return;
     if (!fsMediaFadingOut) {
       fsChromeFadeIn();
@@ -16279,10 +15506,9 @@
   // ---- one fade-out per track change ------------------------------------
   // Two independent signals report a skip and they do NOT agree on timing:
   //  - a media event (emptied / loadstart) fires when YTM reloads the <video>.
-  //    On a COVER -> * skip that is immediate. On an MV -> COVER skip the element
-  //    is not reloaded until WE restore it, so the first event lands AFTER the new
-  //    cover is already on screen — which is exactly the "cover shows first, then
-  // disappears, then fades in" reported.
+  //    On a COVER -> * skip that is immediate. On an MV -> COVER skip the
+  //    element is not reloaded until WE restore it, so the first event lands
+  //    AFTER the new cover is already on screen.
   //  - the player response's videoId changes on every skip, immediately.
   // Both funnel through here, and only ONE fade-out is allowed per track change.
   const FS_MEDIA_FADE_DEDUPE_MS = 1200;
@@ -16320,15 +15546,14 @@
   }
 
   function revealFsMediaPaneNow() {
-    // Every "the pane may come back" path funnels through the dissolve now; if
-    // no fade-out is pending this is a no-op.
+    // Every "the pane may come back" path funnels through the dissolve; if no
+    // fade-out is pending this is a no-op.
     fsFadeInMedia();
   }
 
-  // Kept as the call-site name, but no longer gated on FS_MEDIA_SETTLE_MS: that
-  // gate existed to let the pane's geometry transition finish before revealing,
-  // and the geometry is static now. Holding the fade-in for it added up to 800ms
-  // of black between the outgoing and incoming media.
+  // The pane's geometry is static, so the fade-in does not wait for it: holding
+  // it back would add up to 800ms of black between the outgoing and incoming
+  // media.
   function revealFsMediaPane() {
     revealFsMediaPaneNow();
   }
@@ -16404,13 +15629,14 @@
     function check() {
       if (done || seq !== fsVideoReadySeq) return;
       const t = video.currentTime;
-      // A recycled element reports NaN until the NEW stream has metadata. Letting
-      // that reach lastTime poisoned every later comparison, so the gate could
-      // only be satisfied by the 8s give-up timer.
+      // A recycled element reports NaN until the NEW stream has metadata.
+      // Letting that reach lastTime would poison every later comparison, and
+      // the gate could only be satisfied by the 8s give-up timer.
       if (!Number.isFinite(t)) return;
       // A NEW SOURCE resets the clock. MV -> MV keeps the same element, so
-      // currentTime jumps back to ~0 — without this the gate kept comparing
-      // against the OLD track's position and could never be satisfied.
+      // currentTime jumps back to ~0 — without this the gate would keep
+      // comparing against the OLD track's position and could never be
+      // satisfied.
       if (t < lastTime - 1) { lastTime = t; progressed = false; return; }
       if (t > lastTime + 0.02) progressed = true;
       lastTime = t;
@@ -16422,12 +15648,12 @@
       if (video.paused && video.readyState >= 2 && video.videoWidth > 0 &&
           performance.now() - startedAt > 400) finish();
     }
-    // ⭐ Frame-accurate detection. timeupdate is throttled to
-    // ~4Hz and the poll is one timer tick, so both can sit on an already-ready
-    // video for a whole interval — that interval is the "the video is hidden"
-    // delay on cover -> MV. requestVideoFrameCallback fires on the next PRESENTED
-    // frame (~16ms at 60fps), which is exactly the moment the new content is on
-    // screen. Falls back silently where the API is missing (the poll still runs).
+    // Frame-accurate detection. timeupdate is throttled to ~4Hz and the poll is
+    // one timer tick, so both can sit on an already-ready video for a whole
+    // interval. requestVideoFrameCallback fires on the next PRESENTED frame
+    // (~16ms at 60fps), which is exactly the moment the new content is on
+    // screen. Falls back silently where the API is missing (the poll still
+    // runs).
     function watchFrames() {
       if (done || seq !== fsVideoReadySeq) return;
       if (typeof video.requestVideoFrameCallback !== "function") return;
@@ -16471,8 +15697,8 @@
 
   // Artwork fallback straight off the player bar's own thumbnail. It is always
   // in step with what YTM is playing, whereas getCurrentTrack() can lag a skip
-  // by a beat - and a lagging read is exactly what left the fullscreen pane
-  // empty after a skip.
+  // by a beat - and a lagging read would leave the fullscreen pane empty after
+  // a skip.
   function getDomArtworkUrl() {
     const img = document.querySelector("ytmusic-miniplayer img.ytmusicTrackInfoThumbnail") ||
       document.querySelector("ytmusic-miniplayer img") ||
@@ -16483,26 +15709,13 @@
     return img.getAttribute("src") || img.currentSrc || "";
   }
 
-  // Set fsArtImg.src with a cover-card crossfade. The sharp card
-  // and the Kawarp canvas both load the new art independently, and the
-  // browser keeps painting the OLD decoded bitmap during the decode window
-  // — so for a beat the pane showed the old sharp card alongside the new
-  // Kawarp output. Marking the card as loading drops it
-  // to opacity 0; removing the mark on the img's load event lets it fade
-  // back in, by which point Kawarp also has the new art and the two
-  // reveal together. fsArtImgSeq invalidates stale onloads when src changes
-  // mid-decode; the timeout is the belt that prevents a hung decode from
-  // stranding the card at opacity:0.
-  // ⭐ NO PER-CARD FADE AT ALL. This used to toggle
-  // `.ym-sl-fs-art-loading` (card opacity 0 -> 1 over .28s) to hide the old
-  // bitmap while the new one decoded. That was a SECOND opacity animation
-  // competing with the host dissolve, and reconcile can re-set the src
-  // (bar thumbnail -> real artwork) up to 2s after a skip — outside any
-  // "recently faded" window — so the card blinked on its own. That blink is the
-  // "cover art flashes for some ms" kept seeing.
-  // The dissolve owns every reveal now. The browser keeps painting the previous
-  // bitmap until the new one decodes, and outside a track change that bitmap is
-  // the SAME artwork (a resolution variant), so nothing wrong is ever shown.
+  // Set fsArtImg.src. NO PER-CARD FADE: the host dissolve owns every reveal,
+  // and a second opacity animation here would make the card blink on its own,
+  // because reconcile can re-set the src (bar thumbnail -> real artwork) up to
+  // 2s after a skip. The browser keeps painting the previous bitmap until the
+  // new one decodes, and outside a track change that bitmap is the SAME artwork
+  // (a resolution variant), so nothing wrong is ever shown.
+  // fsArtImgSeq invalidates stale onloads when src changes mid-decode.
   function setFsArtSrc(img, src) {
     if (!img || !src) return;
     if (img.getAttribute("src") === src) return;
@@ -16512,10 +15725,10 @@
     img.onload = reveal;
     img.onerror = reveal;
     // STAGE crossfade: an <img> clears its bitmap the instant `src` changes, so
-    // the pane went blank for a frame and the Kawarp showed through the seam.
-    // Hold the outgoing picture as a ghost above the new one and fade it out
-    // once it has had time to paint. Only in stage mode; the card layouts are
-    // already covered by the host dissolve.
+    // the pane would go blank for a frame and the Kawarp would show through the
+    // seam. Hold the outgoing picture as a ghost above the new one and fade it
+    // out once it has had time to paint. Only in stage mode; the card layouts
+    // are already covered by the host dissolve.
     if (
       fsOverlay &&
       fsOverlay.classList.contains("ym-sl-fs-stage") &&
@@ -16540,15 +15753,14 @@
   }
 
   // The pane must hold at most ONE sharp cover card. Two code paths can create
-  // it — the 2s reconcile tick and the MV -> cover swap in syncFsVideoMode — and
-  // when both ran for the same skip the second overwrote fsArtImg while the
-  // first stayed in the DOM, so the pane showed the cover TWICE, side by side
-  //. This is now the single create-or-reuse entry point.
-  // A YouTube video thumbnail is NOT cover art — it is the music video's own
-  // hqdefault (letterboxed, low-res) and the real video is about to fill the
-  // pane. Rendering it put that thumbnail in a square card for the ~1s before
-  // the video attached (the reconcile resolved i.ytimg.com/vi/<id>/hqdefault.jpg). Album art
-  // lives on yt3/lh3.googleusercontent.com, so the /vi/ path (or /vi_webp/) is the tell.
+  // it — the 2s reconcile tick and the MV -> cover swap in syncFsVideoMode —
+  // and if both create one for the same skip the pane shows the cover TWICE,
+  // side by side. This is the single create-or-reuse entry point. A YouTube
+  // video thumbnail is NOT cover art — it is the music video's own hqdefault
+  // (letterboxed, low-res) and the real video is about to fill the pane.
+  // Rendering it would put that thumbnail in a square card for the ~1s before
+  // the video attaches. Album art lives on yt3/lh3.googleusercontent.com, so
+  // the /vi/ path (or /vi_webp/) is the tell.
   function isVideoThumbnailUrl(url) {
     return typeof url === "string" && /^https?:\/\/i\d*\.ytimg\.com\/vi(_webp)?\//.test(url);
   }
@@ -16568,29 +15780,25 @@
   }
 
   // Reconcile the fullscreen media pane's content against the current track.
-  // CREATE-OR-UPDATE, deliberately: the old code only ever updated an existing
-  // <img>, and fsArtImg was created in exactly two places (entry, and the
-  // MV -> cover detach). So a cover -> cover skip never touched it, and an
-  // MV -> cover skip that landed before the new artwork URL existed left the
+  // CREATE-OR-UPDATE, deliberately: an MV -> cover skip can land before the new
+  // artwork URL exists, and only updating an existing <img> would leave the
   // pane empty for good. Called from the 2s refresh tick.
   function reconcileFsMediaArt() {
     if (!fsActive || !fsMediaHost) return;
     // Ask the SAME question syncFsVideoMode asks, instead of trusting the
-    // fsSavedVideo flag: YTM recycles the <video> element between tracks, so the
-    // flag can say "a video owns the pane" while the element is already dead.
-    // That mismatch is what left the pane on a stale video instead of loading
-    // the new cover art after an MV -> song skip.
-    // Bail when a video is attached AT ALL. findPlayerVideo() additionally
-    // requires dimensions, so during a skip it reports null while the video is
-    // still sitting in the pane — and creating the card then put a cover image
-    // (clamped to the MV pane's short height, hence cropped and small) beside
-    // the video until the detach (the trace caught reconcile: cover with pane 960x365 + art 756x365 while has-video was set).
-    // ⭐ Decide from the SAME intent signal syncFsVideoMode uses.
-    // `findPlayerVideo()` alone is transient during a reload — the recycled
-    // element reports videoWidth 0 for a beat — so this branch used to flip on
-    // and off mid-skip, removing and re-creating the cover card (the art that
-    // "shows, disappears, shows again"). A still-attached video keeps ownership
-    // until the detach actually runs.
+    // fsSavedVideo flag: YTM recycles the <video> element between tracks, so
+    // the flag can say "a video owns the pane" while the element is already
+    // dead. Trusting it would leave the pane on a stale video after an MV ->
+    // song skip. Bail when a video is attached AT ALL. findPlayerVideo()
+    // additionally requires dimensions, so during a skip it reports null while
+    // the video is still sitting in the pane — and creating the card then put a
+    // cover image (clamped to the MV pane's short height, hence cropped and
+    // small) beside the video until the detach. Decide from the SAME intent
+    // signal syncFsVideoMode uses. `findPlayerVideo()` alone is transient
+    // during a reload — the recycled element reports videoWidth 0 for a beat —
+    // so this branch would flip on and off mid-skip, removing and re-creating
+    // the cover card. A still-attached video keeps ownership until the detach
+    // actually runs.
     const byType = trackHasVideoByType();
     const videoOwnsPane = byType === null
       ? !!(findPlayerVideo() || fsSavedVideo)
@@ -16612,9 +15820,8 @@
     if (!hi) return;
     if (isVideoThumbnailUrl(hi)) {
       // The MV's own thumbnail, not cover art: drop any card. The pane is NOT
-      // hidden — hiding it faded to black and then faded the
-      // video back in. It now keeps its blurred backdrop until the video attaches
-      // and the reveal is a cut.
+      // hidden: it keeps its blurred backdrop until the video attaches and the
+      // reveal is a cut.
       if (fsArtImg) {
         if (fsArtImg.parentElement) fsArtImg.parentElement.removeChild(fsArtImg);
         fsArtImg = null;
@@ -16626,10 +15833,9 @@
     // Cover -> cover skips update the backdrop on the same beat as the card,
     // instead of leaving the previous still up for up to the 2s tick.
     if (fsKawarpActive) syncFullscreenKawarpArt(hi);
-    // Keep the backdrop in step with the track IMMEDIATELY. Only the 2s tick used
-    // to update it, so a skip left the previous track's blurred art up for up to
-    // two seconds — and with the card now hidden during the lookup that lag would
-    // be on screen.
+    // Keep the backdrop in step with the track IMMEDIATELY. Leaving it to the
+    // 2s tick would keep the previous track's blurred art on screen for up to
+    // two seconds after a skip.
     if (fsBgImg && hi && fsBgImg.getAttribute("src") !== hi) fsBgImg.setAttribute("src", hi);
     // The guard above is a ONE-WAY hide (cover-art mode has no other route back
     // to visible: syncFsVideoMode early-returns once the swap settles, and
@@ -16691,11 +15897,11 @@
         { duration: FS_ANIM_MS + 40, easing: "cubic-bezier(.22, .61, .36, 1)" }
       );
     }
-    //: the media/lyrics panes are transitioned on left/width, so
-    // applying the entry layout to them animates them sliding in from the CSS
-    // default (side) — a visible "side layout" flash on cover-art entry. Hold
-    // transitions off until the first paint, then drop the class (the double-rAF
-    // in buildFullscreenControls does the actual removal so the opacity fade is
+    // The media/lyrics panes are transitioned on left/width, so applying the
+    // entry layout to them animates them sliding in from the CSS default (side)
+    // — a visible "side layout" flash on cover-art entry. Hold transitions off
+    // until the first paint, then drop the class (the double-rAF in
+    // buildFullscreenControls does the actual removal so the opacity fade is
     // live too). Layout cycling on the cycle button keeps animating normally.
     fsOverlay.classList.add("ym-sl-fs-no-anim");
     // The artwork's layout switch. Built here so it exists
@@ -16716,13 +15922,12 @@
       " \"SF Pro Display\", \"SF Pro Text\", \"SF Pro\", -apple-system," +
       " BlinkMacSystemFont, \"Helvetica Neue\", \"Segoe UI\", Arial, sans-serif";
     // The renderer loads SpicyLyrics inside its own mount point, which can
-    // leave light-DOM elements (like this title) without the family. Re-pin
-    // the stylesheet at document level so the @font-face is visible here too.
-    // Bundled stylesheet only: the old live fonts.spikerko.org link was
-    // unpinned and carried no integrity check, so a compromise of that host
-    // meant attacker-controlled CSS on every YouTube Music page. If the
-    // bundled link cannot load, the inline fontFamily above still applies
-    // (falling through to the next family in the stack).
+    // leave light-DOM elements (like this title) without the family. Re-pin the
+    // stylesheet at document level so the @font-face is visible here too.
+    // Bundled stylesheet only, never a live remote link: that would be unpinned
+    // with no integrity check. If the bundled link cannot load, the inline
+    // fontFamily above still applies (falling through to the next family in the
+    // stack).
     try {
       if (SPICY_LYRICS_FONT_CSS && !document.querySelector("link[data-aurora-spicy-font]")) {
         const fontLink = document.createElement("link");
@@ -16761,15 +15966,11 @@
     mountFsAvSwitch();
     refreshEmptyRequest();
 
-    // (The "See all" full-queue panel was removed: click-to-jump was
-    // abandoned, so there is nothing left to open. The Next up list above is
-    // now display-only.)
     refreshFsTitle();
     // Kick the media reconcile NOW instead of waiting up to 2s for the refresh
     // tick. Entry builds the static cover card immediately, but the animated
-    // cover's lookup was only ever started by the tick — so entering fullscreen
-    // on a track whose art was already CACHED still showed the YTM cover first for
-    // up to two seconds before the animated one appeared.
+    // cover's lookup would otherwise wait for the tick, even when that art is
+    // already CACHED.
     reconcileFsMediaArt();
     // Long-title marquee: re-measure whenever the title's box changes width
     // (viewport resize, pane resize, font swap). updateFsTitleMarquee() itself
@@ -16834,18 +16035,16 @@
       setFsVideoLayout(true);
       publishFsVideoAspect(video);
 
-      // Ambient backdrop: Kawarp fed by the LIVE video. This replaces the old
-      // low-res blurred/dimmed copy of the video, which cost a full-viewport
-      // canvas blur every frame and looked muddier. The 2D
-      // canvas is created but left blank; it only starts drawing if Kawarp is
-      // unavailable (no WebGL / Dynamic add-on off).
+      // Ambient backdrop: Kawarp fed by the LIVE video. The 2D canvas is
+      // created but left blank; it only starts drawing if Kawarp is unavailable
+      // (no WebGL / Dynamic add-on off).
       fsBgCanvas = h("canvas", { class: "ym-sl-fs-bg-canvas" });
       fsBgCtx = fsBgCanvas.getContext("2d", { alpha: false });
       fsOverlay.insertBefore(fsBgCanvas, fsMediaHost);
       fsBgLastDrawAt = 0;
-      // findPlayerVideo() returns the <video> itself, not a container — querying
-      // a video inside a video returns null, which silently started Kawarp with
-      // no source at all.
+      // findPlayerVideo() returns the <video> itself, not a container —
+      // querying a video inside a video returns null, which would silently
+      // start Kawarp with no source at all.
       const liveVideoEl = video.tagName === "VIDEO" ? video : video.querySelector("video");
       startFullscreenKawarp("", liveVideoEl).then((ok) => {
         if (ok || !fsActive) return;
@@ -16869,11 +16068,10 @@
       video.style.setProperty("height", "100%", "important");
       video.style.setProperty("max-width", "none", "important");
       video.style.setProperty("max-height", "none", "important");
-      // Fill the media pane edge-to-edge so the 16:9 video never leaves the
-      // two horizontal black bars reported on. The video is
-      // cropped instead of letterboxed - matches what Ableton / Spicy do for
-      // their fullscreen MV pane, and the host already has rounded corners
-      // so the cropped edges look intentional rather than truncated.
+      // Fill the media pane edge-to-edge so a 16:9 video never leaves two
+      // horizontal black bars. The video is cropped instead of letterboxed, and
+      // the host's rounded corners make the cropped edges look intentional
+      // rather than truncated.
       video.style.setProperty("object-fit", "cover", "important");
       video.style.setProperty("background", "transparent", "important");
       // Reparenting a media element can pause it in some engines; nudge it back.
@@ -16892,16 +16090,11 @@
       const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
       if (artUrl) {
         // CREATE-OR-REUSE, never create unconditionally. reconcileFsMediaArt()
-        // already ran above (it is kicked right after the art video is adopted)
-        // and it calls ensureFsArtImg(), so by the time we get here the card
-        // usually EXISTS already. Assigning a fresh <img> over it orphaned the
-        // first one in the pane: both are IMG.ym-sl-fs-art with the same src, the
-        // flex row squeezes them to half width each, and the orphan is only
-        // cleaned up by the next 2s tick — two covers side by side on entry.
-        // Live-captured on the real page:
-        //   'IMG.ym-sl-fs-art 583x583 block/1 | IMG.ym-sl-fs-art 583x583 block/1'
-        // then one card, ~2s later. ensureFsArtImg() also removes any stray card,
-        // so this is the same single-create point reconcile uses.
+        // already ran above and calls ensureFsArtImg(), so the card usually
+        // EXISTS by now. Assigning a fresh <img> over it would orphan the first
+        // one and show two covers side by side until the next 2s tick.
+        // ensureFsArtImg() also removes any stray card, so this is the same
+        // single-create point reconcile uses.
         const card = ensureFsArtImg();
         if (card) {
           setFsArtSrc(card, hiResArt(artUrl));
@@ -16920,8 +16113,8 @@
     buildFullscreenControls();
     if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
     // Detaching a scrollable element resets its scrollTop to 0, so without this
-    // fullscreen always opened on the TOP of the song no matter where the
-    // playhead was. The recentre window also rides out the overlay's entrance
+    // fullscreen would always open on the TOP of the song no matter where the
+    // playhead is. The recentre window also rides out the overlay's entrance
     // layout, which is still moving for a few frames after this point.
     if (braccatoOwnsTrack()) {
       braccatoRecoverScroll();
@@ -16940,12 +16133,8 @@
       // switches from cover art to the live video (or back). Without this,
       // fullscreen opened on a no-MV track is stuck on cover art forever.
       syncFsVideoMode();
-      // No band re-derive here any more. This tick used to be
-      // the only thing that noticed a viewport resize and moved the chrome; the
-      // chrome is anchored to the overlay's own bottom now, so it follows a
-      // resize by itself.
-      // Catch a track change between a live video and a still upload
-      // (Official Audio / Lyric Video) while staying in MV mode. Idempotent.
+      // Catch a track change between a live video and a still upload (Official
+      // Audio / Lyric Video) while staying in MV mode. Idempotent.
       applyStaticVideoBackdrop();
       const t = getCurrentTrack();
       const u = t && t.artworkUrl;
@@ -16984,9 +16173,8 @@
 
   function exitFullscreenMode(immediate) {
     if (!fsActive) return;
-    // Strictly boolean. The Exit button used to bind this straight to the click
-    // handler, so `immediate` was a MouseEvent — truthy — and every click tore
-    // the overlay down without the fade. A caller that means "now" passes true.
+    // Strictly boolean: a MouseEvent passed in by a click handler is truthy and
+    // would skip the fade. A caller that means "now" passes true.
     immediate = immediate === true;
     if (fsExitAnimation) {
       if (!immediate) return;             // a close is already in flight
@@ -17043,8 +16231,6 @@
     if (fsChromeFadeHealTimer) { clearTimeout(fsChromeFadeHealTimer); fsChromeFadeHealTimer = 0; }
     // Same for the minimum-hold deferred restore (FS_CHROME_FADE_MIN_MS).
     if (fsChromeFadeHoldTimer) { clearTimeout(fsChromeFadeHoldTimer); fsChromeFadeHoldTimer = 0; }
-    // The .ym-sl-fs-swapping chrome fade that used to need clearing here is gone
-    // — the mode swap no longer fades the controls at all.
     fsActive = false;
     fsNativeRequested = false;
     stopFsIdleTracking();
@@ -17130,8 +16316,6 @@
     ++fsArtImgSeq;
     stopFsLayoutFade();
     fsLayoutApplied = false;
-    const fsOptionsOverlay = document.querySelector(".ym-sl-fs-options-overlay");
-    if (fsOptionsOverlay) fsOptionsOverlay.remove();
     if (fsSavedHtmlOverflow !== null) {
       document.documentElement.style.overflow = fsSavedHtmlOverflow;
       fsSavedHtmlOverflow = null;
@@ -17213,14 +16397,13 @@
     fsSavedPanel = null;
   }
 
-  // Escape: let the BROWSER drive it. The old handler called preventDefault()
-  // and then exitFullscreenMode() itself, which suppressed Chrome's own
-  // "Escape leaves fullscreen" path and did not reliably land either - so Esc
-  // appeared to do nothing. With no preventDefault the browser
-  // exits fullscreen and the fullscreenchange handler below unwinds our
-  // overlay, which is the same path F11 and the browser chrome already use.
-  // The explicit exit is kept ONLY for the case where native fullscreen never
-  // engaged (requestFullscreen can be refused), where no fullscreenchange fires.
+  // Escape: let the BROWSER drive it. Calling preventDefault() here would
+  // suppress Chrome's own "Escape leaves fullscreen" path. With no
+  // preventDefault the browser exits fullscreen and the fullscreenchange
+  // handler below unwinds our overlay, which is the same path F11 and the
+  // browser chrome already use. The explicit exit is kept ONLY for the case
+  // where native fullscreen never engaged (requestFullscreen can be refused),
+  // where no fullscreenchange fires.
   //
   // Arrow keys: every fullscreen player — YouTube's own included —
   // seeks with Left/Right and changes the volume with Up/Down, and YTM's page has
@@ -17314,21 +16497,20 @@
   }
 
   /* ---- redirect YTM's own video fullscreen button ------------------------
-     YTM's video chrome has its own "Enter full screen" button. Clicking it used
-     to switch YTM into its page-level fullscreen view (not the Fullscreen API -
-     YTM just hides its own UI), which fought our overlay. Redirect that click
+     YTM's video chrome has its own "Enter full screen" button. Clicking it
+     switches YTM into its page-level fullscreen view (not the Fullscreen API -
+     YTM just hides its own UI), which fights our overlay. Redirect that click
      into enterFullscreenMode() so the affordance feels native and there is only
-     ever one fullscreen.
-     Registered once, in the capture phase on WINDOW so it runs before anything
-     YTM bound on the button or on document. `tap` is intercepted as well as
-     `click` because YTM's button is a Polymer yt-icon-button, which can be
-     driven by Polymer's gesture event rather than a plain click.
-     Matched on aria-label rather than a class: the button's only stable hook is
-     aria-label="Enter full screen" (its class is the generic
-     "style-scope yt-icon-button"), so the test is a loose regex over that label.
-     It deliberately does NOT match "Exit full screen" - that label only exists
-     while YTM is in its own fullscreen, which this prevents, and hijacking it
-     would leave no way out.
+     ever one fullscreen. Registered once, in the capture phase on WINDOW so it
+     runs before anything YTM bound on the button or on document. `tap` is
+     intercepted as well as `click` because YTM's button is a Polymer
+     yt-icon-button, which can be driven by Polymer's gesture event rather than
+     a plain click. Matched on aria-label rather than a class: the button's only
+     stable hook is aria-label="Enter full screen" (its class is the generic
+     "style-scope yt-icon-button"), so the test is a loose regex over that
+     label. It deliberately does NOT match "Exit full screen" - that label only
+     exists while YTM is in its own fullscreen, which this prevents, and
+     hijacking it would leave no way out.
 
      Double-clicking the artwork/video is YTM's other fullscreen affordance
      (its `ytmusic-player` handler calls playerUiService.toggleFullscreen()).
@@ -17474,13 +16656,13 @@
     }, 400);
   }
 
-  // YTM disables the native Lyrics tab (disabled + aria-disabled + tabindex -1 +
-  // inline pointer-events:none) whenever the track has no lyrics on YTM. Aurora
-  // enables it so its own lyrics can live in the REAL tab.
-  // PATTERN (from the Better Lyrics extension): observe ONLY the tab, react ONLY to
-  // the `disabled` attribute, and NEVER touch `class` from the observer. Observing
-  // the whole bar and mutating on every mutation is an infinite feedback loop that
-  // freezes the page (that is what broke take 1).
+  // YTM disables the native Lyrics tab (disabled + aria-disabled + tabindex -1
+  // + inline pointer-events:none) whenever the track has no lyrics on YTM.
+  // Aurora enables it so its own lyrics can live in the REAL tab. PATTERN (from
+  // the Better Lyrics extension): observe ONLY the tab, react ONLY to the
+  // `disabled` attribute, and NEVER touch `class` from the observer. Observing
+  // the whole bar and mutating on every mutation is an infinite feedback loop
+  // that freezes the page.
   function enableLyricsTab(tab) {
     if (!tab) return;
     if (lyricsTabObserver) lyricsTabObserver.disconnect();
@@ -17745,8 +16927,8 @@
         if (it.artist) {
           meta.appendChild(h("div", { class: "ym-sl-fs-nextup-artist", text: it.artist }));
         }
-        // Display-only row: click-to-jump was abandoned, so
-        // this is a plain div - no button affordance, no handler.
+        // Display-only row: a plain div with no button affordance and no
+        // handler.
         const row = h("div", {
           class: "ym-sl-fs-nextup-row", title: it.title,
         }, img, meta);
@@ -17781,11 +16963,11 @@
   }
   /* ---- release year -------------------------------------------------------
      YTM renders "artist • album • year" in the player-bar byline, with the year
-     as a plain trailing span (verified live: underscores • U • 2026). That is
-     the ONLY release year this site exposes - the player response carries an
-     upload date, not a release date - so it is read from the DOM rather than
-     looked up. Segments are scanned from the END, because an album name can
-     contain a bullet and a title never follows the year.
+     as a plain trailing span (for example: underscores • U • 2026). That is the
+     ONLY release year this site exposes - the player response carries an upload
+     date, not a release date - so it is read from the DOM rather than looked
+     up. Segments are scanned from the END, because an album name can contain a
+     bullet and a title never follows the year.
 
      The byline is filled a beat AFTER the track changes, so a title painted on
      the change often has no year yet; syncFsTitleYear() is therefore retried a
@@ -18148,9 +17330,7 @@
     const already = box.classList.contains("is-overflowing") &&
       track.style.getPropertyValue("--ym-sl-fs-writers-shift") === shiftValue;
     if (already) return;
-    // Short credits used to sit on an 18s floor, which read as sluggish for a
-    // four-name line. Give those a quicker pass; long lists (Uptown Funk's 11
-    // writers) keep the pace that already felt right.
+    // Short credits get a quicker pass; long writer lists keep a slower pace.
     const writerCount = Array.isArray(currentSongwriters) ? currentSongwriters.length : 0;
     const shortCredit = writerCount > 0 && writerCount <= 5;
     const seconds = shortCredit
@@ -18380,25 +17560,22 @@
     if (fsIdleHidden) moveFsTitleToIdleCorner();
   }
 
-  // STATIC CHROME STRUCTURE.
-  // The measured band publisher that used to live here is GONE: it wrote
-  // --ym-sl-fs-band-top / -title-h / -art-left / -art-width / -pane-left /
-  // -pane-width from the media's live rect, and every write moved the controls.
-  // Positions are fixed lengths in 05-styles.jsfrag now. The only thing still
-  // needed here is the volume group's HOME, which differs per composition:
-  // the cover-art column wants it on its own row, every other layout keeps it
-  // on the scrubber. Called on a mode change only - never on a timer, because
-  // re-parenting a node is a real DOM move and must not happen mid-track.
+  // STATIC CHROME STRUCTURE. Positions are fixed lengths in 05-styles.jsfrag.
+  // The only thing needed here is the volume group's HOME, which differs per
+  // composition: the cover-art column wants it on its own row, every other
+  // layout keeps it on the scrubber. Called on a mode change only - never on a
+  // timer, because re-parenting a node is a real DOM move and must not happen
+  // mid-track.
   let fsChromeRepinTimers = [];
   function syncFsChromeStructure() {
     stackFsChrome();
     positionFsEdgeButtons();
     // The layout can settle a beat AFTER the classes flip — the pane's aspect
-    // ratio only arrives with the video's metadata. The Like/Dislike buttons are
-    // pinned from the transport chip's measured offset, so without these retries
-    // they can stay where the chip USED to be, which put them on top of the video
-    // (measured live: button at y 725-769, video spanning 270-810).
-    // Two bounded retries, cancelled on every call so they cannot pile up.
+    // ratio only arrives with the video's metadata. The Like/Dislike buttons
+    // are pinned from the transport chip's measured offset, so without these
+    // retries they can stay at the chip's previous position, on top of the
+    // video. Two bounded retries, cancelled on every call so they cannot pile
+    // up.
     fsChromeRepinTimers.forEach((t) => window.clearTimeout(t));
     fsChromeRepinTimers = [150, 600].map((ms) => window.setTimeout(() => {
       if (fsActive) positionFsEdgeButtons();
@@ -18411,11 +17588,10 @@
     const trackEl = document.getElementById("ym-sl-track");
     if (trackEl) trackEl.textContent = label;
     refreshFsTitle();
-    // Decide the media MODE first, on the track change itself. It used to run
-    // only from the 2s fullscreen tick, so a cover <-> music-video skip could
-    // take up to two seconds to switch — the delay reported.
-    // syncFsVideoMode() is cheap and self-guarding: it early-returns unless the
-    // intent actually differs from what is attached.
+    // Decide the media MODE first, on the track change itself. Leaving it to
+    // the 2s fullscreen tick would delay a cover <-> music-video switch by up
+    // to two seconds. syncFsVideoMode() is cheap and self-guarding: it
+    // early-returns unless the intent actually differs from what is attached.
     if (fsActive) syncFsVideoMode();
     // Reconcile the fullscreen media on the track change itself instead of
     // waiting up to 2s for the refresh tick. The tick still covers the case
@@ -18672,7 +17848,6 @@
     if (save) {
       communityOffsetManual = true;
       communityOffsetNotice = "";
-      communityOffsetNoticeError = false;
     }
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (save && key) {
@@ -18891,11 +18066,9 @@
     communityOffsetTrackKey = key;
     communityOffsetData = { video: null, song: null };
     communityOffsetManual = false;
-    communityOffsetLoadError = false;
     communityOffsetErrorInfo = null;
     communityOffsetBusy = false;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetLoading = !!videoId;
     renderCommunityOffsetUI();
     if (!videoId) return;
@@ -18907,14 +18080,12 @@
       if (currentTrackKey && key !== currentTrackKey) return;
       communityOffsetLoading = false;
       if (!response.ok || !body || !body.ok) {
-        communityOffsetLoadError = true;
         const detail = body && body.error ? ` (${body.error})` : "";
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "load");
         alWarn(`shared offset check failed for ${videoId}: HTTP ${response.status}${detail}.`, url);
         renderCommunityOffsetUI();
         return;
       }
-      communityOffsetLoadError = false;
       communityOffsetErrorInfo = null;
       const offsets = body.data && body.data.offsets;
       const sharedCount = (offsets && offsets.video ? 1 : 0) + (offsets && offsets.song ? 1 : 0);
@@ -18930,7 +18101,6 @@
     }).catch((error) => {
       if (requestId !== communityOffsetRequestSeq) return;
       communityOffsetLoading = false;
-      communityOffsetLoadError = true;
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "load");
       alWarn(
         `shared offset check failed for ${videoId}: ${error && error.name ? error.name + " — " : ""}${error && error.message ? error.message : error}`,
@@ -18961,13 +18131,11 @@
     if (communityOffsetBusy) return false;
     if (currentProvider === "Aurora Community") {
       communityOffsetNotice = "Aurora Community lyrics use local-only offsets.";
-      communityOffsetNoticeError = false;
       renderCommunityOffsetUI();
       return false;
     }
     if (communityOffsetTrackHasNoVideo()) {
       communityOffsetNotice = "Offsets are only for music videos.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
@@ -18975,21 +18143,18 @@
     const key = currentTrackKey || getTrackKey(track);
     if (!track || !track.videoId || !key) {
       communityOffsetNotice = "Play a song first.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
     if (communityOffsetLoading) return false;
     if (currentCommunityOffset()) {
       communityOffsetNotice = "This track already has a shared offset.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
     const offsetMs = getActiveOffsetMs();
     if (offsetMs === 0) {
       communityOffsetNotice = "Set an offset in Timing first, then share it.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
@@ -19006,7 +18171,6 @@
       : (communityOffsetName ? communityOffsetName.value.trim().slice(0, 24) : "");
     communityOffsetBusy = true;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
     const url = AURORA_COMMUNITY_API + "/v1/offset";
@@ -19029,13 +18193,11 @@
         if (shared.mode === "video" || shared.mode === "song") communityOffsetData[shared.mode] = shared;
         communityOffsetNotice = "Someone already shared an offset for this track. " +
           (shared.username || "Anonymous") + " can undo it.";
-        communityOffsetNoticeError = true;
         return;
       }
       if (!response.ok || !body || !body.ok) {
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "post");
         communityOffsetNotice = communityOffsetErrorInfo.message;
-        communityOffsetNoticeError = true;
         return;
       }
       const offset = body.data && body.data.offset;
@@ -19044,7 +18206,6 @@
         communityOffsetErrorInfo.message = "The server did not return the shared offset.";
         communityOffsetErrorInfo.retryable = true;
         communityOffsetNotice = communityOffsetErrorInfo.message;
-        communityOffsetNoticeError = true;
         return;
       }
       communityOffsetData[offset.mode] = offset;
@@ -19054,14 +18215,11 @@
         persistCommunityOffsetTokens();
       }
       communityOffsetManual = false;
-      communityOffsetLoadError = false;
       communityOffsetErrorInfo = null;
       communityOffsetNotice = "";
-      communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "post");
       communityOffsetNotice = "Could not reach the community server. Try again.";
-      communityOffsetNoticeError = true;
       communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset post failed:", error && error.message);
     } finally {
@@ -19077,13 +18235,11 @@
     const ownerToken = communityOffsetTokens[offset.id];
     if (!ownerToken) {
       communityOffsetNotice = "This browser does not have the owner token for that offset.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return;
     }
     communityOffsetBusy = true;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
     const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id);
@@ -19097,7 +18253,6 @@
         persistCommunityOffsetTokens();
         communityOffsetData[offset.mode] = null;
         communityOffsetNotice = "That shared offset was already removed.";
-        communityOffsetNoticeError = false;
         return;
       }
       // Only `forbidden` means the token is wrong. The origin gate also answers
@@ -19107,7 +18262,6 @@
         delete communityOffsetTokens[offset.id];
         persistCommunityOffsetTokens();
         communityOffsetNotice = "This browser's owner token was rejected. Only the person who shared it can undo it.";
-        communityOffsetNoticeError = true;
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
         communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
@@ -19115,7 +18269,6 @@
       if (!response.ok || !body || !body.ok) {
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
         communityOffsetNotice = communityOffsetErrorText(body, "Could not undo the shared offset.");
-        communityOffsetNoticeError = true;
         communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
       }
@@ -19124,11 +18277,9 @@
       communityOffsetData[offset.mode] = null;
       communityOffsetErrorInfo = null;
       communityOffsetNotice = "Your shared offset was removed.";
-      communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "undo");
       communityOffsetNotice = "Could not reach the community server. Try again.";
-      communityOffsetNoticeError = true;
       communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset undo failed:", error && error.message);
     } finally {
@@ -19151,7 +18302,6 @@
     } catch (_) {}
     communityOffsetBusy = true;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
     const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id) + "/report";
@@ -19169,13 +18319,11 @@
         persistCommunityOffsetTokens();
         communityOffsetData[offset.mode] = null;
         communityOffsetNotice = "That shared offset was already removed.";
-        communityOffsetNoticeError = false;
         return;
       }
       if (!response.ok || !body || !body.ok) {
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "report");
         communityOffsetNotice = communityOffsetErrorText(body, "Could not send the report. Try again.");
-        communityOffsetNoticeError = true;
         communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
       }
@@ -19185,11 +18333,9 @@
       communityOffsetNotice = duplicate
         ? "You already reported this offset. The moderators have it."
         : "Report sent to the moderators. Thanks.";
-      communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "report");
       communityOffsetNotice = "Could not reach the community server. Try again.";
-      communityOffsetNoticeError = true;
       communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset report failed:", error && error.message);
     } finally {
@@ -19692,9 +18838,9 @@
   function showLyricsMessage(message, requestVideo = "") {
     emptyRequestVideo = requestVideo;
     refreshEmptyRequest();
-    // A message means the lookup is OVER, so the fullscreen loading spinner has to
-    // come down with it. It used to keep spinning over a "No lyrics found." panel
-    // forever, because only the success paths ever called hideFsSpinner()
+    // A message means the lookup is OVER, so the fullscreen loading spinner has
+    // to come down with it, or it would keep spinning over a "No lyrics found."
+    // panel.
     hideFsSpinner();
     // Same for the AMLL loading skeleton: a message is a terminal state, so no
     // shimmer may be left behind. A genuine "no lyrics" / "didn't load" also has
@@ -19785,8 +18931,8 @@
       empty.append(heading, actions, details);
     } else {
       empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: message }));
-      // Keep the old non-terminal escape hatch: a message can still be a track
-      // with no lookup result yet, and Search is the useful next step there.
+      // Not always terminal: a message can still be a track with no lookup
+      // result yet, and Search is the useful next step there.
       empty.appendChild(h("div", {
         class: "ym-sl-empty-body",
         text: "Search LRCLIB to pull in synced lyrics for this track.",
@@ -20314,10 +19460,9 @@
       try {
         amllPlayer.resetScroll();
         // resetScroll() only clears the engine's manual offset and suspension
-        // flags; it does not re-run layout. Without this the view stayed put
-        // until the next line diff happened to call calcLayout, which is the
-        // "click does nothing, next line jumps" bug. Use the seek reason so
-        // the engine re-resolves the focus target immediately.
+        // flags; it does not re-run layout. Without this the view stays put
+        // until the next line diff calls calcLayout. Use the seek reason so the
+        // engine re-resolves the focus target immediately.
         if (typeof amllPlayer.calcLayout === "function") {
           amllPlayer.calcLayout("seek");
         }
@@ -20381,9 +19526,9 @@
       clearTimeout(manualScrollReturnTimer);
       manualScrollReturnTimer = 0;
     }
-    // Spicy keeps the user's scroll position: the pill is the way back, and
-    // the idle timer pulling them back to the playhead read as the panel
-    // fighting their scroll. AMLL path is unchanged.
+    // Spicy keeps the user's scroll position: the pill is the way back, and an
+    // idle timer pulling them back to the playhead reads as the panel fighting
+    // their scroll.
     if (amllSpicyTrack) return;
     manualScrollReturnTimer = window.setTimeout(() => {
       manualScrollReturnTimer = 0;
@@ -20444,8 +19589,8 @@
   }
 
   /* ---- auto-scroll ---------------------------------------------------------
-     One scroll position, THREE ways to reach it — and conflating the last two is
-     what made "smooth scrolling off" hard-cut between lines.
+     One scroll position, THREE ways to reach it. Do not conflate the last two:
+     "smooth scrolling off" must not hard-cut between lines.
 
        * spring glide (smoothScrolling ON) — a Fraktality `spr` spring, critically
          damped, RETARGETABLE, and it KEEPS ITS VELOCITY across retargets. This is
@@ -20460,34 +19605,19 @@
          under the camera, so animating to catch up would be a lie about what just
          happened.
 
-     Why a SPRING and not a fixed-duration tween (which is what this used to be): a
-     tween restarts from zero velocity every time the target moves, so on a fast
-     song — a new line every ~400ms — it never actually arrives and the panel reads
-     as stop-start. A spring handed a new target mid-flight just bends the curve
-     and carries on. Damping is critical (zeta 1.0), so there is no overshoot: a
-     lyric panel that wobbles past its line looks broken, not bouncy. */
+     Why a SPRING and not a fixed-duration tween: a tween restarts from zero
+     velocity every time the target moves, so on a fast song — a new line every
+     ~400ms — it never actually arrives and the panel reads as stop-start. A
+     spring handed a new target mid-flight just bends the curve and carries on.
+     Damping is critical (zeta 1.0), so there is no overshoot: a lyric panel
+     that wobbles past its line looks broken, not bouncy. */
 
-  /* The single scrollTop writer. `hard` picks the behaviour, and the difference
-     is load-bearing rather than cosmetic:
-
-       hard === true  -> behavior: "instant". This is the ONLY way to override the
-         element's own `scroll-behavior: smooth`; passing "auto" does not cancel
-         it, it DEFERS to it. Every per-frame writer (the spring, the static-lyrics
-         lerp) must use it, or each frame would kick off its own eased animation
-         and the two would fight — the spring would crawl and never satisfy its
-         settle test.
-
-       hard === false -> behavior: "auto" -> the CSS ease. One-shot only: issued
-         when the target CHANGES (once per line), never per frame. */
   /* ---- line-follow glide: a SPRING (upstream 6.3.153's model) ---
      Upstream drives its smooth scroll with a Fraktality `spr` spring
-     (LyricsVirtualizer._smoothScrollToIndex): critically damped, ~0.8s to settle,
-     and — the part that matters — a RETARGET MID-FLIGHT KEEPS THE VELOCITY, so
-     back-to-back line changes read as ONE continuous glide instead of restarting.
-     We already carry that exact Spring class (see 03-animation-primitives); the
-     scroll simply never used it. This replaced a custom 1100ms ease-out-quartic
-     tween, which restarted from zero velocity every line and so never settled on
-     a fast song. */
+     (LyricsVirtualizer._smoothScrollToIndex): critically damped, ~0.8s to
+     settle, and — the part that matters — a RETARGET MID-FLIGHT KEEPS THE
+     VELOCITY, so back-to-back line changes read as ONE continuous glide instead
+     of restarting. The Spring class is in 03-animation-primitives. */
   const SCROLL_GLIDE_FREQ = 1;          // Hz    — upstream SMOOTH_SCROLL_FREQUENCY
   const SCROLL_GLIDE_DAMPING = 1;       // ratio — 1 = critically damped, no overshoot
   const SCROLL_GLIDE_SETTLE_PX = 0.25;  // within this of the goal...
@@ -20504,10 +19634,11 @@
   let scrollGlideLastWhole = null;
   let scrollGlideReconciles = 0;
   let scrollGlideFraction = 0;
-  // Cached at RETARGET only. Reading scrollHeight per frame is a forced synchronous
-  // layout right after a scroll write — the classic thrash that made the glide
-  // stutter. The geometry only really changes on a line change (adaptive spacing),
-  // and every line change is a retarget, so re-reading here is enough.
+  // Cached at RETARGET only. Reading scrollHeight per frame is a forced
+  // synchronous layout right after a scroll write — the classic thrash that
+  // makes a glide stutter. The geometry only really changes on a line change
+  // (adaptive spacing), and every line change is a retarget, so re-reading here
+  // is enough.
   let scrollGlideMaxScroll = 0;
 
   // The glide is a scroll animation like any other, so a reduced-motion request
@@ -20548,11 +19679,11 @@
     if (!lineScrollEl) return;
     // Quantised to a quarter pixel. The carry exists to stop the list ticking a
     // whole pixel at the slow end of the glide, and a 0.25px step is far below
-    // the granularity that fixes - but writing it at frame resolution (the old
-    // 0.01px epsilon) changed the scrollport's transform on EVERY frame, and a
-    // changed transform repaints the whole transformed subtree. In fullscreen
-    // that subtree is a 1080px-tall, masked lyric column: measured 17.7ms per
-    // frame with the per-frame carry, 11.9ms with the transform pinned.
+    // the granularity that fixes - but writing it at frame resolution (0.01px)
+    // changes the scrollport's transform on EVERY frame, and a changed
+    // transform repaints the whole transformed subtree. In fullscreen that
+    // subtree is a 1080px-tall, masked lyric column: measured 17.7ms per frame
+    // with the per-frame carry, 11.9ms with the transform pinned.
     const quantised = Math.round(fraction * 4) / 4;
     if (quantised === scrollGlideFraction) return;
     scrollGlideFraction = quantised;
@@ -20668,17 +19799,10 @@
     writeScrollTop(clamped, false);
   }
 
-  /* The old naive-Euler scroll spring lived here (SCROLL_SPRING_STIFFNESS/DAMPING,
-     stepScrollSpring, stopScrollSpring). It was DEAD — its target was never set
-     from outside — and it is superseded by the glide above, which drives the exact
-     `spr` Spring class (frame-rate independent, velocity-carrying) instead of
-     hand-integrated Euler steps. Removed; the four lifecycle sites now
-     call stopScrollGlide(). */
-
   function scrollActiveLineIntoView(element, force) {
     if (!lineScrollEl || !element || (manualScrollActive && !force)) return;
-    // The old implementation cancelled its rAF here. The spring has no timer to
-    // cancel: retargeting IS the cancellation, and it keeps the velocity.
+    // The spring has no timer to cancel: retargeting IS the cancellation, and
+    // it keeps the velocity.
     const lineRect = element.getBoundingClientRect();
     const viewportRect = lineScrollEl.getBoundingClientRect();
     const lineCenter = lineRect.top + lineRect.height / 2;
@@ -20699,19 +19823,19 @@
     // on a new track it means gliding all the way up from the previous song's
     // final line.
     //
-    // Note what is deliberately NOT here any more: `!currentSettings.smoothScrolling`.
-    // Treating "smooth scrolling off" as "immediate" is exactly what made every
-    // line change hard-cut; setScrollTarget now routes that case to the element's
-    // own CSS ease instead.
+    // Note what is deliberately NOT here: `!currentSettings.smoothScrolling`.
+    // Treating "smooth scrolling off" as "immediate" would make every line
+    // change hard-cut; setScrollTarget routes that case to the element's own
+    // CSS ease instead.
     const immediate = pendingInstantScroll;
     pendingInstantScroll = false;
     setScrollTarget(target, immediate);
   }
 
   /* ---- re-centring after a structural change --------------------------------
-     Four different events leave the panel showing the WRONG PART OF THE SONG, and
-     they all failed the same way: the position was invalidated, and nothing
-     re-placed it until the next line change happened to retarget the spring.
+     Four different events leave the panel showing the WRONG PART OF THE SONG,
+     all for the same reason: the position is invalidated, and nothing re-places
+     it until the next line change retargets the spring.
 
        1. New track. The `scrollTop = 0` reset in buildRendererLines is
           static-lyrics-only, so synced lyrics keep the PREVIOUS song's bottom
@@ -20723,9 +19847,8 @@
           so the geometry moves around a stale scrollTop.
        4. Leaving fullscreen, for the same reason as (2).
 
-     All four are the same complaint — "the camera doesn't stay on the active
-     line" — so they share one mechanism. Instant, because in none of these cases
-     did the user move the playhead: the layout moved around it. */
+     All four share one mechanism. Instant, because in none of these cases did
+     the user move the playhead: the layout moved around it. */
   function recentreActiveLineNow() {
     // Never fight a user who is browsing lyrics by hand.
     if (manualScrollActive) return;
@@ -20751,12 +19874,11 @@
 
      At the end of a track the scroll sits on the final lines, and on the next
      pass there is no active line at all until the first lyric starts - so the
-     normal line-follow retarget has nothing to aim at and the panel sat at the
-     bottom for the whole intro, then glided the entire song height in one
-     sweep once line 1 finally began (, repeat-one in fullscreen).
-     Place it NOW, on the line the new position belongs to (the first line when
-     the pass starts in an intro), and do not animate: the user did not scroll,
-     the track restarted. */
+     normal line-follow retarget has nothing to aim at: the panel would sit at
+     the bottom for the whole intro, then glide the entire song height in one
+     sweep once line 1 begins. Place it NOW, on the line the new position
+     belongs to (the first line when the pass starts in an intro), and do not
+     animate: the user did not scroll, the track restarted. */
   function restartPlayheadScroll(lyricPositionMs) {
     lastScrollTargetLine = -1;
     // A restart is a new pass through the song, so the manual-browse state and
@@ -20800,10 +19922,10 @@
   }
 
   /* ---- Lyricsfile (LRCLIB word sync) -------------------------------------
-     LRCLIB now returns `lyricsfile`: a small YAML document whose lines may
-     carry `words: [{ text, start_ms, end_ms? }]`. It is not TTML, but it maps
-     cleanly onto the same parsed-line model parseLRC/parseTTML produce, so the
-     renderer does not need a second engine.
+     LRCLIB returns `lyricsfile`: a small YAML document whose lines may carry
+     `words: [{ text, start_ms, end_ms? }]`. It is not TTML, but it maps cleanly
+     onto the same parsed-line model parseLRC/parseTTML produce, so the renderer
+     does not need a second engine.
 
      This is intentionally a constrained parser, not a general YAML library:
      LRCLIB's file uses only mappings, sequences, strings, integers, booleans
@@ -21289,12 +20411,12 @@
     refreshEmptyRequest();
     // Pick the renderer BEFORE the lines are built: the spline set and the word
     // markup are chosen at build time, so the owner has to be settled first.
-    // amllApplyTrackRenderer also starts the engine when THIS track is the first
-    // one it should draw (the previous track may have gone to Spicy, which never
-    // starts it) - without that the new track stayed on Spicy until the mode was
-    // toggled. See rendererChoiceForContent.
-    // The new player must not start with the previous track's lines; the sync
-    // below hands it this content.
+    // amllApplyTrackRenderer also starts the engine when THIS track is the
+    // first one it should draw (the previous track may have gone to Spicy,
+    // which never starts it) - without that the new track would stay on Spicy
+    // until the mode is toggled. See rendererChoiceForContent. The new player
+    // must not start with the previous track's lines; the sync below hands it
+    // this content.
     amllLastContent = null;
     amllApplyTrackRenderer(content);
     buildRendererLines(content);
@@ -21664,7 +20786,7 @@
   // effect (a sync can be pulled at any time, with no removal notice), so it is
   // a CEILING, not a target. We sit at exactly the cap: long enough that a
   // replay almost never re-fetches, and never past the point where a withdrawn
-  // sync stops propagating. (Was 3 days — upstream's window — until this cap.)
+  // sync stops propagating.
   //
   // Storage is chrome.storage.local (bridged through window.YTMod) rather than
   // localStorage: the localStorage lyrics cache is capped at 15 entries and is
@@ -21672,25 +20794,12 @@
   const SPICY_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days — ToS s7 cap.
   // Bump whenever the stored ENTRY SHAPE or the parsing that fills it changes.
   // `sweepSpicyCache` drops anything whose `v` differs, so a bump clears the
-  // whole cache on the next page load. v2 added the Line-body parser and the
-  // rule that only `lyrics_not_found` may write a negative entry.
+  // whole cache on the next page load.
   //
-  // v3 — the cached value is the TTML STRING that `parseSpicyLyrics` SERIALIZES
-  // from the API's JSON, so it is only ever as current as the serializer that
-  // wrote it. `parseSpicyLyrics` is new (it does not exist in any backup older
-  // than), so every entry predating it was produced by a different
-  // code path and carries a SHAPE WE NO LONGER EMIT — most visibly, one span
-  // per LINE instead of one per syllable, which the renderer then fills as a
-  // single unit. Symptom: "the lyrics are line by line, not word by word"
-  // on a track whose API body is `Type: "Syllable"` with real per-word times.
-  // Re-serializing on read would avoid this class entirely; until then, bump.
-  //
-  // v4 — the cached `attribution` SHAPE changed: it used to be the flattened
-  // uploader ({ id, username, avatar, url, songwriters }) and is now
-  // { source, provider, uploader, maker, songwriters }. ⚠️ Anything written
-  // between the v3 bump and this one is tagged v3 but holds the OLD shape, so
-  // it would never be swept AND would render no credit at all. Hence v4, not
-  // "v3 is already new enough".
+  // The cached value is the TTML STRING that `parseSpicyLyrics` SERIALIZES from
+  // the API's JSON plus its `attribution` object ({ source, provider, uploader,
+  // maker, songwriters }), so it is only ever as current as the code that wrote
+  // it: a stale entry can lose its word timing or render no credit.
   const SPICY_CACHE_VERSION = 4;
   const SPICY_CACHE_LIMIT = 80;
   // Negative results expire far sooner than positive ones: "this song has no
@@ -21701,7 +20810,7 @@
 
   // LRCLIB is CORS-open, so the page world can call it directly. That matters
   // for cancellation: the content-script bridge cannot carry an AbortSignal
-  // across the world boundary, so a skipped track used to leave the request
+  // across the world boundary, so a skipped track would leave the request
   // running. Every caller passes its own controller signal.
   async function fetchLrclibJson(url, signal) {
     try {
@@ -21798,7 +20907,7 @@
     }, 1500);
   }
 
-  // A reload inside the debounce window used to drop the newest TTML. Flush on
+  // A reload inside the debounce window would drop the newest TTML. Flush on
   // page hide as well; storage writes are independent of the document lifetime.
   if (typeof window.addEventListener === "function") {
     window.addEventListener("pagehide", () => { flushSpicyCache(); });
@@ -21837,11 +20946,9 @@
   //
   // Bumping SPICY_CACHE_VERSION is supposed to invalidate the whole cache when
   // this file's parsing changes — but the cache lives in chrome.storage.local
-  // and SURVIVES a code edit, so the two got out of step: a version bump ships
-  // the new parser, yet `sp:` entries the old parser wrote keep short-circuiting
-  // the API call forever. That is what made a fixed Line-body parser still show
-  // "no synced lyrics" for a track it could now render. Resolver entries (`r:*`)
-  // are NOT touched — they record a stable fact that spending a search
+  // and SURVIVES a code update, so without this sweep `sp:` entries an older
+  // parser wrote would keep short-circuiting the API call. Resolver entries
+  // (`r:*`) are NOT touched — they record a stable fact that spending a search
   // round-trip would only re-learn.
   function invalidateStaleSpicyEntries() {
     if (!spicyCache) return 0;
@@ -22003,9 +21110,9 @@
 
   /* Uploader-styled titles carry distribution labels that are not part of the
      song's name. Strip those, but ONLY those: "(u want it)" is the title, and
-     "(feat. blackbear)" is a different recording from the solo cut. The old
-     rule dropped every bracket, which turned "tell me (u want it)" into
-     "tell me" and matched the wrong song. */
+     "(feat. blackbear)" is a different recording from the solo cut. Dropping
+     every bracket would turn "tell me (u want it)" into "tell me" and match the
+     wrong song. */
   const TITLE_NOISE_WORDS = new Set([
     "official", "music", "video", "audio", "lyric", "lyrics", "visualizer",
     "visualiser", "amv", "mv", "hd", "hq", "4k", "8k", "explicit", "clean",
@@ -22050,9 +21157,7 @@
   // The Spicy Lyrics API is keyed by a Spotify track id, which YouTube Music
   // does not expose. The bundled client SDK's search answers that question
   // directly: give it the title, artist, album and duration and it returns
-  // ranked Spotify tracks with a `tier` saying how well each one matches. This
-  // replaced the old metadata-mapping ladder: one search instead of up to
-  // twelve, and no second catalogue to keep in sync.
+  // ranked Spotify tracks with a `tier` saying how well each one matches.
   //
   // Tier behaviour, measured live: `exact` requires the duration within about
   // 3s; a 4-10s drift is still `likely`; past that every result becomes
@@ -22199,12 +21304,9 @@
   async function resolveSpotifyId(track, controller, key, options = null) {
     const prefetching = !!(options && options.prefetch);
     const cacheKey = spicyCacheKeyFor(track, "");
-    // Only HITS are cached. A miss used to be recorded for 12 hours and then
-    // short-circuit this function, which meant a Spotify mapping the
-    // user added afterwards stayed invisible for half a day — the mapping is
-    // exactly what these lookups exist to find, and it can change at any time
-    // without our knowing. A lookup that fails now simply fails
-    // again next time; the search is one request per play, not a loop.
+    // Only HITS are cached: a Spotify mapping can be added at any time without
+    // our knowing, and a cached miss would hide it. A lookup that fails simply
+    // fails again next time; the search is one request per play, not a loop.
     if (cacheKey) {
       const cached = await getSpicyCacheEntry(`r:${cacheKey}`);
       if (cached && cached.spotifyId) {
@@ -22337,9 +21439,8 @@
   //   and a line-level StartTime/EndTime, with **no Syllables array at all**.
   //   underscores' "Music" is served this way: 59 lines, zero syllables.
   //
-  // Reading only the syllable shape silently discarded every Line-type body,
-  // and because the caller then cached that emptiness as a 12h negative, those
-  // songs looked permanently lyric-less. Both shapes are read here now.
+  // Both shapes must be read: handling only syllables would discard every
+  // Line-type body and make those songs look lyric-less.
   function parseSpicyLyrics(body) {
     if (!body || !Array.isArray(body.Content) || !body.Content.length) return null;
     const fst = (v) => (typeof v === "number" && isFinite(v)) ? v : null;
@@ -22429,17 +21530,14 @@
   // Community rows are keyed by the exact YouTube video id. Positive results
   // live for 30 days; a test row's server-supplied cacheTtlSeconds is shorter.
   const COMMUNITY_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-  // Bump this whenever the cache shape or a matching rule changes. Older entries
-  // are dropped on load; v8 drops stale community entries from before the cache
-  // controls covered this store. v7 carries maker profile URLs into self-upload
-  // credits, and v5 lacks the upload id used for views.
+  // Bump this whenever the cache shape or a matching rule changes. Older
+  // entries are dropped on load.
   const COMMUNITY_CACHE_VERSION = 8;
   // Negative entries are short: a newly approved upload should reach someone
   // who previously missed the track without making them wait long.
   const COMMUNITY_CACHE_NEGATIVE_TTL_MS = 2 * 60 * 1000;
   const COMMUNITY_CACHE_LIMIT = 80;
-  // A cold Worker isolate can spend a couple of seconds on the D1 schema
-  // check before the public lookup runs. Give the active track enough room to
+  // The API can be slow on a cold start. Give the active track enough room to
   // finish instead of aborting a request that is about to return its TTML. The
   // next-track prefetch stays short because a miss there is harmless.
   const COMMUNITY_REQUEST_TIMEOUT_MS = 6000;
@@ -22453,10 +21551,10 @@
   let communityCacheEpoch = 0;
 
   // A prefetched lower-priority result must not outlive a Community TTML that
-  // was written after it. This is the exact A -> B -> A bypass: prefetch had
-  // already chosen Spicy, then the durable Community row existed but the
-  // prefetched entry was consumed first. Keep the prefetch map in sync by the
-  // video id carried on each entry (added in 15-prefetch-search).
+  // was written after it. On an A -> B -> A skip, prefetch may already have
+  // chosen Spicy, and that entry would be consumed first. Keep the prefetch map
+  // in sync by the video id carried on each entry (added in
+  // 15-prefetch-search).
   function dropPrefetchedForVideo(videoId) {
     if (!videoId) return;
     for (const [key, entry] of prefetchedLyrics) {
@@ -22471,8 +21569,7 @@
     if (track && track.videoId) return String(track.videoId);
     // Only the track currently on screen may inherit the watch URL's id. A
     // prefetched next track must never be cached under the current video.
-    if (track && currentTrackKey && typeof getTrackKey === "function"
-      && getTrackKey(track) !== currentTrackKey) return "";
+    if (track && currentTrackKey && getTrackKey(track) !== currentTrackKey) return "";
     try {
       return new URL(window.location.href).searchParams.get("v") || "";
     } catch (_) {
@@ -22482,7 +21579,7 @@
 
   function dropPrefetchedForTrack(track) {
     if (!track) return;
-    const key = typeof getTrackKey === "function" ? getTrackKey(track) : "";
+    const key = getTrackKey(track);
     if (key) prefetchedLyrics.delete(key);
     const videoId = trackVideoId(track);
     if (videoId) dropPrefetchedForVideo(videoId);
@@ -22575,8 +21672,8 @@
     }).catch(() => {});
   }
 
-  // The settings cache controls used to clear only Spicy Lyrics. Community
-  // entries are a separate storage key, so they survived a purge for 30 days.
+  // Community entries are a separate storage key, so the settings cache
+  // controls count and clear them on their own.
   async function communityCacheEntryCount() {
     const cache = await loadCommunityCache();
     const now = Date.now();
@@ -22803,7 +21900,7 @@
   }
 
   async function clearUnisonCacheForTrack(track) {
-    const cacheKeys = unisonCacheKeysFor(track, typeof getTrackKey === "function" ? getTrackKey(track) : "");
+    const cacheKeys = unisonCacheKeysFor(track, getTrackKey(track));
     if (!cacheKeys.length) return 0;
     dropPrefetchedForTrack(track);
     const cache = await loadUnisonCache();
@@ -22974,7 +22071,7 @@
         credentials: "omit",
         signal,
         // The API sends a five-minute public cache header. Reuse it instead of
-        // forcing every track change through a fresh Worker/D1 lookup.
+        // forcing every track change through a fresh request.
         cache: "default",
       });
     } catch (error) {
@@ -23067,9 +22164,8 @@
     }
     alLog(`querying Spicy SDK for ${spotifyId}`);
 
-    // Every exit from here on logs. Several silent `return null` paths in the
-    // old HTTP implementation made a resolved id followed by nothing look like
-    // "the request never happened". Keep one logger for every branch.
+    // Every exit from here on logs: a silent `return null` would make a
+    // resolved id followed by nothing look like "the request never happened".
     const bail = (why) => {
       alWarn(`giving up on ${spotifyId} — ${why}`);
       return null;
@@ -23112,7 +22208,7 @@
        `cached.hit === false` and the SDK is never asked again, so a hiccup or
        a parser gap becomes a permanent "this song has no synced lyrics".
 
-       A negative entry may now only be written for `lyrics_not_found`.
+       A negative entry may only be written for `lyrics_not_found`.
     --------------------------------------------------------------------- */
     const parsed = parseSpicyLyrics(body);
     if (!parsed) {
@@ -23492,9 +22588,9 @@
           throw error;
         }
         // Prefer a synced match; fall back to a plain (unsynced) match so the
-        // panel shows lyrics automatically instead of "No lyrics found"
-        //. Both are scored against the current track on the
-        // same search response — no second request.
+        // panel shows lyrics automatically instead of "No lyrics found". Both
+        // are scored against the current track on the same search response — no
+        // second request.
         data = selectLRCLIBResult(searchResponse.data, track)
           || selectLRCLIBPlainResult(searchResponse.data, track) || data;
       }
@@ -23607,9 +22703,8 @@
             return false;
           }
           if (stale()) {
-            // Silence here was a real dead end: the TTML was fetched and parsed,
-            // then dropped on the floor with no output, which reads as "the fetch
-            // failed".
+            // Log this case: the TTML was fetched and parsed but not used, and
+            // silence would read as "the fetch failed".
             alWarn(`discarding the Spicy result — ${
               controller.signal.aborted ? "request aborted" : "a newer lyrics request superseded this one"}.`);
             return true;
@@ -23730,7 +22825,6 @@
     // wins when it has the track. Spicy is next; if it only has line-level
     // timing, the spicy runner holds it while Unison gets one word-level check.
     // Unison line-level or a miss falls back to Spicy. LRCLIB is last.
-    // lrc.red was retired, so it is no longer in the list.
     const order = ["community", "spicy", "unison", "lrclib"];
     for (const id of order) {
       if (id === "community" && videoStart && key === displayKey) continue;
@@ -24951,8 +24045,7 @@
     // The next track is prefetched on the housekeeping clock once this one is
     // ten seconds from the end, not here: see maybePrefetchNextTrackLyrics().
     const lyricsRequest = fetchLRCLyrics(track, key, switchedSong);
-    // The old .finally chain also swallowed a rejection; keep that behavior now
-    // that nothing needs to run after this request.
+    // A rejection is swallowed on purpose: nothing runs after this request.
     if (lyricsRequest && typeof lyricsRequest.catch === "function") {
       lyricsRequest.catch(() => {});
     }
@@ -25007,20 +24100,20 @@
     return model;
   }
 
-  function makeWord(word, isLast, lineTimed, noKaraoke, background) {
+  function makeWord(word, isLast, lineTimed, noKaraoke) {
     // An unsynced line (no real per-word timing) must not spawn syllable/letter
-    // karaoke springs — that is what tanks FPS on partially-synced TTML imports
-    //. Force it to a plain word so animateWord shows it as a
-    // static block.
+    // karaoke springs — that is what tanks FPS on partially-synced TTML
+    // imports. Force it to a plain word so animateWord shows it as a static
+    // block.
     const suppressKaraoke = !!(noKaraoke && !lineTimed);
     const start = word.StartTime * 1000;
     const end = Math.max(start + 1, word.EndTime * 1000);
     const duration = end - start;
-    // A LINE-TIMED word is a whole line wearing one word's clothes. It must never
-    // become a letterGroup: makeLetterGroup() would spawn one karaoke spring per
-    // CHARACTER, so a 40-character line turns into 40 animated spans each with a
-    // ~90ms window, while the line-level fill runs over the full multi-second
-    // window. The result is the "wavy and glowy" drift sees — it reads as an
+    // A LINE-TIMED word is a whole line wearing one word's clothes. It must
+    // never become a letterGroup: makeLetterGroup() would spawn one karaoke
+    // spring per CHARACTER, so a 40-character line turns into 40 animated spans
+    // each with a ~90ms window, while the line-level fill runs over the full
+    // multi-second window. The result is a wavy, glowing drift that reads as an
     // animation bug, not as line-synced lyrics.
     //
     // Keeping it a plain `.word` hands the whole thing to the line-level fill:
@@ -25086,7 +24179,7 @@
     const renderWords = words;
     let currentWordGroup = null;
     renderWords.forEach((word, wordIndex) => {
-      const wordModel = makeWord(word, wordIndex === renderWords.length - 1, lineModel.LineTimed, noKaraoke, background);
+      const wordModel = makeWord(word, wordIndex === renderWords.length - 1, lineModel.LineTimed, noKaraoke);
       if (background) {
         wordModel.BGWord = true;
         wordModel.HTMLElement.classList.add("bg-word");
@@ -25391,11 +24484,9 @@
      for free. */
   let rendererKitPublished = false;
   // `force` exists because the kit holds the SPLINE OBJECTS, and
-  // applySimpleLyricsSplines() REPLACES them — a consumer would otherwise keep the
-  // normal-mode curves for the whole session (the one-shot guard below made the
-  // re-publish a no-op, which is why the PiP's Apple Music mode kept bouncing:
-  // normal Y-offset is 0 -> -1/60 -> 0, i.e. down and BACK, while Simple is a
-  // monotonic 0 -> -0.033).
+  // applySimpleLyricsSplines() REPLACES them — a consumer would otherwise keep
+  // the normal-mode curves for the whole session (normal Y-offset is 0 -> -1/60
+  // -> 0, i.e. down and BACK, while Simple is a monotonic 0 -> -0.033).
   function publishRendererKit(force) {
     if (rendererKitPublished && !force) return;
     if (!window.YTMod || !window.YTMod.bus) return;
@@ -25439,17 +24530,15 @@
     } catch (e) {}
   }
 
-  // A line's PLAIN TEXT, with spaces between words.
-  // Joining the syllables with "" is wrong: `IsPartOfWord` means "glues to the
-  // NEXT syllable" (parseTTML infers it from the absence of whitespace between
-  // spans — see the word-scan above), so a space belongs before every syllable
-  // whose PREDECESSOR is not part of a word. The empty join produced
-  // "Breadonmelikeabaker" for syllable-level lyrics, which
-  // then rendered as one giant word on the share card. The panel itself never
-  // showed this because it renders from `words`, not from `text` — but `text`
-  // is a published bus field, so every consumer was getting the broken form.
-  // Module scope (not inside publishLyricLines) so the on-device translator
-  // reads the SAME text the bus publishes.
+  // A line's PLAIN TEXT, with spaces between words. Joining the syllables with
+  // "" is wrong: `IsPartOfWord` means "glues to the NEXT syllable" (parseTTML
+  // infers it from the absence of whitespace between spans — see the word-scan
+  // above), so a space belongs before every syllable whose PREDECESSOR is not
+  // part of a word. An empty join gives "Breadonmelikeabaker" for
+  // syllable-level lyrics. The panel renders from `words`, but `text` is a
+  // published bus field that other consumers show as is. Module scope (not
+  // inside publishLyricLines) so the on-device translator reads the SAME text
+  // the bus publishes.
   function syllablesToText(syllables) {
     const list = syllables || [];
     let out = "";
@@ -25472,7 +24561,7 @@
     if (!window.YTMod || !window.YTMod.bus) return;
     publishRendererKit(); // before the lines, so a consumer has the springs ready
     let track = null;
-    try { track = typeof getCurrentTrack === "function" ? getCurrentTrack() : null; } catch (e) {}
+    try { track = getCurrentTrack(); } catch (e) {}
 
     // One syllable -> the same shape makeWord()/makeLetterGroup() consume, so a
     // consumer can reproduce the exact markup: .word vs .letterGroup > .letter,
@@ -25488,7 +24577,6 @@
             !lineTimed &&
             !w.DisableLetterAnimation &&
             !w.disableLetterAnimation &&
-            typeof isLetterCapable === "function" &&
             isLetterCapable(w.Text, endMs - startMs);
         } catch (e) {}
         return {
@@ -25774,8 +24862,7 @@
     // The scroll position is now meaningless: the PREVIOUS song's scrollTop is
     // still in effect (the reset above is static-only) against completely
     // different line geometry. Place the camera instantly. Letting the spring
-    // handle it is what made a new song glide all the way up from the last
-    // song's final line.
+    // handle it would glide all the way up from the last song's final line.
     if (braccatoOwnsTrack()) {
       recentreUntilMs = 0;
       manualScrollActive = false;
@@ -25805,11 +24892,9 @@
 
   // TTML time expressions come in three shapes and one file can MIX them:
   // "59.505" (plain seconds), "1:00.124" (minutes:seconds) and "1:02:03.456"
-  // (hours:minutes:seconds). The old parser returned early whenever the value
-  // had no colon, so every plain-seconds timestamp kept its old value while the
-  // colon ones moved by the offset. A line straddling 60 s then had its begin
-  // frozen and its end shifted - the words stretched across the whole verse -
-  // and the first minute of the song looked like no offset had been applied.
+  // (hours:minutes:seconds). All of them have to move by the offset: a line
+  // straddling 60 s with only its end shifted would stretch its words across
+  // the whole verse.
   function parseTTMLTimeMs(value) {
     const text = String(value == null ? "" : value).trim();
     // Reject anything that is not a bare time: "2:35.926", "59.505", "1:02:03.4".
@@ -25930,18 +25015,15 @@
   // TTML is where the frame budget goes. A long word becomes one span per
   // character, each with its own three springs and five animated custom
   // properties. A ten-word line with four letter-capable words is ~40 letter
-  // spans, and the original loop stepped every one of them and rebuilt its
-  // style strings on every frame even when the word was long since sung and
-  // every letter was sound asleep. That is roughly 200 style writes and 200
-  // throwaway strings per frame — over 12,000 a second — which is exactly why
-  // imported TTML runs at 30-40 FPS while line-synced LRCLIB lyrics hold ~110:
-  // LRCLIB lines produce a single LineTimed word with no letter spans at all.
+  // spans, and stepping all of them on every frame costs roughly 200 style
+  // writes and 200 throwaway strings per frame (measured: 30-40 FPS, against
+  // ~110 for line-synced lyrics, which have no letter spans at all).
   //
   // A letter only needs work when its own state changed or its springs are
   // still settling. Everything else is skipped outright — no stepping, no
   // template strings, no style writes. This is visually identical, because a
   // resting letter was already producing byte-identical values every frame.
-  function animateLetters(word, wordState, lineState, positionMs, deltaTime) {
+  function animateLetters(word, wordState, positionMs, deltaTime) {
     if (!word.Letters) return false;
     // Background-vocal letter words used the lead's full 185x / 16px letter
     // glow, which read as a halo around the smaller bg text. Keep the lead
@@ -26005,17 +25087,14 @@
       //   if (letterState === "NotSung" && !simpleLyricsMode) { all three -> at(0) }
       //   else if (letterState === "Sung" && activeLetterIndex === -1) { glow -> at(0.2) }
       //
-      // The NotSung clause is the one that matters, and omitting it was a real
-      // bug here: the proximity pass has no direction, so it lit up the letters
-      // the playhead had NOT REACHED YET exactly as hard as the ones it had just
-      // left. At distance 1 the glow falloff is 1/(1+0.9) = 0.526 and the natural
-      // spline peaks at 1.433, so an unsung neighbour sat at 0.754 -> (x1.125)
-      // 0.848 -> a FULL-opacity 14.2px halo, and distance 2 still reached 10.9px
-      // at full opacity (the 185% multiplier saturates opacity above glow 0.54).
-      // Upstream pins those letters to 4px / 0% instead, so its glow TRAILS the
-      // karaoke point while ours bled ~2 letters ahead of it and the word read
-      // as a broad smear rather than a travelling pulse. Same for scale: ours
-      // pre-bulged unsung letters to 1.072 vs upstream's flat 0.95.
+      // The NotSung clause is the one that matters: the proximity pass has no
+      // direction, so without it the letters the playhead has NOT REACHED YET
+      // light up exactly as hard as the ones it has just left. At distance 1
+      // the glow falloff is 1/(1+0.9) = 0.526 and the natural spline peaks at
+      // 1.433, so an unsung neighbour would get a FULL-opacity 14.2px halo.
+      // Pinning those letters to 4px / 0% makes the glow TRAIL the karaoke
+      // point instead of bleeding ~2 letters ahead of it. Same for scale: 1.072
+      // without the clause, a flat 0.95 with it.
       //
       // `$simpleLyricsMode` is false by default upstream (stores.ts:57), so this
       // clause is live in the default configuration — it is not an edge case.
@@ -26028,21 +25107,18 @@
         targetYOffset = LetterYOffsetSpline.at(1);
         // DELIBERATE DIVERGENCE FROM UPSTREAM.
         //
-        // Upstream uses targetGlow = GlowSpline.at(0.2) for
-        // a sung letter in an active word where no letter is currently active
-        // (i.e. the playhead sits in a gap between letters). That LOOKS like a
-        // small dim value, but the natural spline OVERSHOOTS on its 0 -> 1 rise,
-        // so at(0.2) actually evaluates to 1.20988 — i.e. an 18.5px blur at 224%
-        // opacity via the letter multipliers (12 / 185). That is essentially the
-        // same 20px white halo previously fixed here, which fused with the .85
-        // gradient glyph and made whole words read fuzzy and dim next to crisp
-        // neighbours. Before the spline fix this read 1.07165 / 16.86px, so the
-        // corrected curve makes the upstream behaviour MORE extreme, not less.
+        // Upstream uses targetGlow = GlowSpline.at(0.2) for a sung letter in an
+        // active word where no letter is currently active (i.e. the playhead
+        // sits in a gap between letters). That LOOKS like a small dim value,
+        // but the natural spline OVERSHOOTS on its 0 -> 1 rise, so at(0.2)
+        // actually evaluates to 1.20988 — i.e. an 18.5px blur at 224% opacity
+        // via the letter multipliers (12 / 185). That halo fuses with the .85
+        // gradient glyph and makes whole words read fuzzy and dim next to crisp
+        // neighbours.
         //
-        // We keep the fix (settle to GlowSpline.at(1) = 0) rather than copying
-        // upstream, because matching a known-bad artifact is not parity worth
-        // having. Swapping this line to `GlowSpline.at(0.2)` restores
-        // exact upstream behaviour if it is ever wanted for A/B comparison.
+        // We settle to GlowSpline.at(1) = 0 instead. Swapping this line to
+        // `GlowSpline.at(0.2)` restores exact upstream behaviour if it is ever
+        // wanted for A/B comparison.
         //
         // NOTE this branch is normally UNREACHABLE, because a TTML word's letter
         // spans abut: exactly one letter is Active for the whole word, so
@@ -26100,19 +25176,19 @@
 
   /* ---- compositor hint management ------------------------------------------
      `will-change` is a promise about what is ABOUT to change, not a decoration.
-     Declared permanently in CSS it forced a promoted compositor layer per element
-     -- 70 lines + 571 words + every letter on one 3:28 track -- and nothing ever
-     demoted them, so layer count and GPU raster memory only grew as a session ran.
-     Because these elements also repaint every frame anyway (text-shadow glow,
-     background-image gradient stops), the promotion bought no repaint saving
-     either: worst of both worlds.
+     Declared permanently in CSS it forces a promoted compositor layer per
+     element (70 lines + 571 words + every letter on one 3:28 track) and nothing
+     ever demotes them, so layer count and GPU raster memory only grow as a
+     session runs. Because these elements also repaint every frame anyway
+     (text-shadow glow, background-image gradient stops), the promotion buys no
+     repaint saving either.
 
      So the hint is applied here, per element, only while its springs are awake,
      and dropped the moment it settles. In steady state a handful of elements on
      the active line carry it instead of the entire song. */
-  // The hint is declared PERMANENTLY in CSS now (see the .word/.letter rule).
-  // Toggling will-change per word made the background-clip:text layer churn, and
-  // the clip flickers dark every time that layer changes - so this is
+  // The hint is declared PERMANENTLY in CSS (see the .word/.letter rule).
+  // Toggling will-change per word makes the background-clip:text layer churn,
+  // and the clip flickers dark every time that layer changes - so this is
   // deliberately empty and setAnimatingHint() is effectively a no-op. Upstream
   // does the same (spicy-lyrics Mixed.css:37).
   const HINT_ON = "";
@@ -26150,15 +25226,15 @@
 
   /* ---- Simple lyrics (Apple Music style) ------------------------------------
      The gradient sweep is a CSS animation, so the JS only has to START it. This
-     runs on WORD STATE CHANGE ONLY — never per frame. That is the entire point of
-     the mode: the normal path rewrites --gradient-position for every word 60-170
-     times a second, and this replaces all of it with one style write per word per
-     state change.
-     Ported from upstream's Simple Lyrics Mode (LyricsAnimator.ts). Upstream's
-     Pre_ head-start animation on the FOLLOWING word is deliberately not ported —
-     the sweep already starts from the keyframe's own -27.5%, which reads fine, and
-     it would add a setTimeout per word for a detail nobody asked for. */
-  function animateWord(word, lineState, positionMs, deltaTime) {
+     runs on WORD STATE CHANGE ONLY — never per frame. That is the entire point
+     of the mode: the normal path rewrites --gradient-position for every word
+     60-170 times a second, and this replaces all of it with one style write per
+     word per state change. Ported from upstream's Simple Lyrics Mode
+     (LyricsAnimator.ts). Upstream's Pre_ head-start animation on the FOLLOWING
+     word is deliberately not ported — the sweep already starts from the
+     keyframe's own -27.5%, which reads fine, and it would add a setTimeout per
+     word for a small detail. */
+  function animateWord(word, positionMs, deltaTime) {
     const state = getState(positionMs, word.StartTime, word.EndTime);
     const progress = getProgress(positionMs, word.StartTime, word.EndTime);
     const stateChanged = word.LastState !== state;
@@ -26243,25 +25319,24 @@
 
     // A letter can only be moving while its word is active (or has just changed
     // state), so a word that is already at rest can skip the letter pass
-    // entirely instead of walking dozens of spans.
-    // Simple lyrics stubs the Scale/Glow springs, so `storeNeedsAnimation` reports
-    // false the moment they "settle" — but the word's gradient sweep still needs a
-    // per-frame write while the word is being sung. Keep Active words awake in
-    // this mode, or the gradient freezes at its state-flip value: that was the
-    // "flash of fill at the line end, then dim" saw. In normal
-    // mode the glow spring chases a progress-driven goal and never sleeps during
-    // a line, which is what kept these writes flowing before the stubs existed.
+    // entirely instead of walking dozens of spans. Simple lyrics stubs the
+    // Scale/Glow springs, so `storeNeedsAnimation` reports false the moment
+    // they "settle" — but the word's gradient sweep still needs a per-frame
+    // write while the word is being sung. Keep Active words awake in this mode,
+    // or the gradient freezes at its state-flip value. In normal mode the glow
+    // spring chases a progress-driven goal and never sleeps during a line, so
+    // these writes keep flowing.
     const selfAwake =
       stateChanged ||
       storeNeedsAnimation(word.AnimatorStore) ||
       (amllSimpleLookActive() && state === "Active");
     let lettersAwake = false;
     if (word.LetterGroup && (state === "Active" || selfAwake)) {
-      lettersAwake = animateLetters(word, state, lineState, positionMs, deltaTime);
+      lettersAwake = animateLetters(word, state, positionMs, deltaTime);
     }
     // Nothing on this word or any of its letters changed: skip the spring steps
     // and every style write. Rebuilding those strings for dozens of resting
-    // letter spans every frame was the single largest TTML cost.
+    // letter spans every frame is the single largest TTML cost.
     if (!selfAwake && !lettersAwake) {
       setAnimatingHint(word.HTMLElement, false);
       return;
@@ -26277,8 +25352,8 @@
     setStyleIfChanged(word.HTMLElement, "--ym-sl-base-scale", String(scale), 0.001);
     if (word.LetterGroup) {
       // The wrapper must stay inert: no gradient of its own (a wrapper gradient
-      // double/ghosts the active letters). Two constraints that caused the
-      // "long words are dim" bug:
+      // double/ghosts the active letters). Break either of these and long words
+      // vanish or go dim:
       //  1. Never set the wrapper's -webkit-text-fill-color to "transparent" —
       //     with background-clip:text on the wrapper it clips the child letters
       //     to the empty wrapper box and long words vanish. "inherit" is safe.
@@ -26292,11 +25367,10 @@
       setStyleIfChanged(word.HTMLElement, "color", "inherit");
     } else {
       setStyleIfChanged(word.HTMLElement, "--gradient-position", `${gradient}%`, 0.1);
-      // A LINE-TIMED word's glow IS the line-fill highlight; 50x peaks near
-      // 50% opacity at the glow's natural peak of 1.0. Background vocals used
-      // to get 60x and a wider radius, which read hotter than the lead row on a
-      // real track. They now use the lead word's own multiplier and radius, so
-      // bg vocals sit behind the main line instead of glowing over it.
+      // A LINE-TIMED word's glow IS the line-fill highlight; 50x peaks near 50%
+      // opacity at the glow's natural peak of 1.0. Background vocals use the
+      // lead word's own multiplier and radius, so bg vocals sit behind the main
+      // line instead of glowing over it.
       const glowMultiplier = word.LineTimed ? 50 : 35;
       // Line-timed words get a slightly wider glow to match the boosted opacity.
       setStyleIfChanged(
@@ -26310,13 +25384,11 @@
   }
 
   // Hot path: called for every candidate line on every animation frame, so it
-  // must not allocate. The previous Object.values(store).some(...) built a fresh
-  // array plus a closure per word (and per letter) per frame — thousands of
-  // short-lived allocations every second. That is steady garbage, and it is the
-  // mechanism behind "the longer the session runs, the lower the FPS": minor GCs
-  // get more frequent as the heap fills, so frame pacing degrades over time even
-  // though the per-song workload is identical. Direct property reads allocate
-  // nothing. Spring stores have a fixed known shape (see create*Springs).
+  // must not allocate. Object.values(store).some(...) would build a fresh array
+  // plus a closure per word (and per letter) per frame. That steady garbage
+  // makes minor GCs more frequent as the heap fills, so frame pacing degrades
+  // over a long session. Direct property reads allocate nothing. Spring stores
+  // have a fixed known shape (see create*Springs).
   function storeNeedsAnimation(store) {
     if (!store) return false;
     if (store.Scale && !store.Scale.CanSleep()) return true;
@@ -26361,22 +25433,22 @@
   }
 
   function applyAdaptiveSpacing(activeIndex, force) {
-    // Apple Music style lyrics skips the shrink pass entirely: its words rest at
-    // a static 0.95 scale, and this pass's inward pull read as "some rows are
-    // shifted to the right" on wrapped word-by-word lines. The
-    // reset is cheap per frame -- setStyleIfChanged's cache makes it a no-op
-    // once everything is back at 1 -- and it guarantees nothing stays
-    // half-squeezed from before the toggle was flipped.
+    // Apple Music style lyrics skips the shrink pass entirely: its words rest
+    // at a static 0.95 scale, and this pass's inward pull makes some rows look
+    // shifted to the right on wrapped word-by-word lines. The reset is cheap
+    // per frame -- setStyleIfChanged's cache makes it a no-op once everything
+    // is back at 1 -- and it guarantees nothing stays half-squeezed from before
+    // the toggle was flipped.
     if (amllSimpleLookActive()) {
       resetAdaptiveSpacing();
       return;
     }
     // Only recompute on a meaningful layout change (active-line change). The
     // geometry reads below force a synchronous layout flush (getComputedStyle +
-    // offset*). Running that on a timer every frame was a constant reflow and a
-    // major source of per-frame jank — the measured word geometry only changes
-    // when the active line moves, so gating on `force` removes the reflow
-    // without changing the spacing result.
+    // offset*). Running that every frame is a constant reflow and a major
+    // source of per-frame jank; the measured word geometry only changes when
+    // the active line moves, so gating on `force` removes the reflow without
+    // changing the spacing result.
     if (!force) return;
 
     const measuredLines = [];
@@ -26470,38 +25542,24 @@
     });
   }
 
-  // Which line is playing at `positionMs`, over the scroll-candidate lines.
-  // -1 during a gap between lines (an instrumental break), which callers must
+  // Which line is playing at `positionMs`, over the scroll-candidate lines. -1
+  // during a gap between lines (an instrumental break), which callers must
   // treat as "no line", not as "line 0".
   //
-  // ⭐⭐ THIS IS A LINEAR SCAN ON PURPOSE. It used to be a binary search, which
-  // is only valid when the windows are SORTED **AND DISJOINT** — and they are
-  // not disjoint. A lead line is widened to cover its background vocals (see the
-  // x-bg block in parseTTML), and a background vocal routinely runs PAST the end
-  // of its lead, so the widened lead reaches into the NEXT line's window
-  // (measured: 494 ms of overlap on a real file). Under overlap the comparison
-  // stops being monotonic across the array, so the search walks straight past a
-  // line that genuinely covers `positionMs` and returns -1 — "no line is
-  // playing", which drops every line to its NotSung/Sung opacity and dims the
-  // whole panel. That is the reported "line blinks / flashes dark". It can also
-  // return the PREVIOUS line, so the highlight lags by the overlap and then
-  // jumps.
-  //
-  // The candidates were also only sorted by StartTime BY ACCIDENT: the renderer
-  // pushes them in document order and never sorts. So the old search depended on
-  // two properties it was never given — a latent bug that the lead widening
-  // simply made reachable on ordinary files.
+  // THIS IS A LINEAR SCAN ON PURPOSE. A binary search is only valid when the
+  // windows are SORTED AND DISJOINT, and they are neither. The renderer pushes
+  // the candidates in document order, and a lead line is widened to cover its
+  // background vocals (see the x-bg block in parseTTML), so it can reach into
+  // the NEXT line's window (measured: 494 ms of overlap on a real file). A
+  // binary search would then miss the playing line and return -1, which dims
+  // the whole panel, or return the PREVIOUS line.
   //
   // Cost: one integer comparison per candidate, at most twice per frame,
-  // allocating nothing. A few hundred comparisons a frame is not measurable
-  // beside the per-word style writes this feeds.
+  // allocating nothing.
   //
   // Last match wins, so when two windows overlap the line that started most
   // recently is the active one.
   //
-  // Guard: a scratch harness (not kept in the repo) drives THIS function,
-  // sliced out of this file, over the windows the shipped parser
-  // produces — plus a synthetic overlap and a clamped-disjoint control.
   // A backwards jump in the playhead bigger than this is a seek or a repeat-one
   // restart, never playback drift. See the restart handling in animate().
   const PLAYHEAD_JUMP_MS = 2500;
@@ -26519,7 +25577,7 @@
   }
 
   // A finished line leaves no active window until the next lyric begins, so the
-  // normal target is -1 and the camera used to sit on the line that had just
+  // normal target is -1 and the camera would sit on the line that has just
   // faded. If the next lyric is still a real pause away, target it as soon as
   // the old line clears. When it starts almost immediately, let the normal
   // active-line move handle it once instead of pre-scrolling into a duplicate.
@@ -26609,10 +25667,11 @@
       lyricCullLines = lineElements.slice();
       // contain-intrinsic-size is the CONTENT box, while offsetHeight includes
       // the line's vertical padding (5.46px top/bottom on a live line) and
-      // border. Passing offsetHeight straight through made every skipped line
-      // ~11px TALLER than the real one, so the scroller snapped when the window
-      // moved past a line. Store offsetHeight minus that vertical box. Margins
-      // are outside the box and stay on the element, so they need no handling.
+      // border. Passing offsetHeight straight through would make every skipped
+      // line ~11px TALLER than the real one, so the scroller would snap when
+      // the window moves past a line. Store offsetHeight minus that vertical
+      // box. Margins are outside the box and stay on the element, so they need
+      // no handling.
       lyricCullHeights = lineElements.map((element) => {
         const box = getComputedStyle(element);
         const vertical = (parseFloat(box.paddingTop) || 0) +
@@ -26659,7 +25718,7 @@
     // NOTE: the AMLL engine is driven by its own loop (amllStartOwnLoop in
     // 22-amll-integration), not from here. animate() gates on
     // panelVisible/modelLines, and when that gate closes the engine stops being
-    // fed entirely - which froze the karaoke fill and parked the word
+    // fed entirely - which freezes the karaoke fill and parks the word
     // animations. Do not add an amllDrive() call back here.
     const now = performance.now();
     const deltaTime = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
@@ -26686,9 +25745,9 @@
     // Repeat one (or any real backwards seek) rewinds the song under the panel.
     // At the end of a track the scroll sits on the final lines, and the next
     // pass has NO active line until the first lyric starts, so the normal
-    // line-follow retarget has nothing to aim at — the panel used to sit at the
+    // line-follow retarget has nothing to aim at: the panel would sit at the
     // bottom for the whole intro and then sweep the entire song height once
-    // line 1 began. Place it on the new position immediately.
+    // line 1 begins. Place it on the new position immediately.
     if (
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
@@ -26716,10 +25775,9 @@
       return;
     }
     // Apple Music drives its own engine and its own DOM. Running the built-in
-    // Spicy word/letter springs against the hidden Spicy model here was pure
-    // parallel work on every frame (and made AMLL slower than it needed to be).
-    // The shared surfaces above—active-line publication and fullscreen dimming—
-    // are already up to date by this point.
+    // Spicy word/letter springs against the hidden Spicy model here would be
+    // pure parallel work on every frame. The shared surfaces above—active-line
+    // publication and fullscreen dimming— are already up to date by this point.
     if (typeof rendererOwner !== "undefined" && rendererOwner === "amll") return;
     // The real Spicy renderer consumes this same playhead in its own iframe. The
     // shared active-line and fullscreen state above are already up to date, and
@@ -26821,10 +25879,10 @@
       }
       if (line.DotLine) {
         // MUST use lyricPositionMs, not the raw positionMs. Everything else in
-        // this loop measures against the offset-adjusted clock
-        // (lyricPositionMs = positionMs - offset), so using the raw position
-        // here made the dots bounce out and vanish at a time that ignored the
-        // sync offset - early or late by exactly the offset.
+        // this loop measures against the offset-adjusted clock (lyricPositionMs
+        // = positionMs - offset), so using the raw position here would make the
+        // dots bounce out and vanish at a time that ignored the sync offset -
+        // early or late by exactly the offset.
         const nearEnd = lyricPositionMs > line.EndTime - PRE_HIDDEN_DOT_LINE_MS;
         const playing = lineState === "Active" && !nearEnd;
         line.HTMLElement.classList.toggle("playing", playing);
@@ -26838,36 +25896,30 @@
       // Depth blur, the same model the Apple-Music engine uses for its stack
       // (resolveBlurLevel): a real gaussian blur, one pixel per line away from
       // the playing line, capped at 5px, and none on the line being sung or on
-      // an interlude's dots. The built-in renderer used to grow its unsung
-      // TEXT-SHADOW halo with distance instead, which read as a dirty haze
-      // around the words rather than as focus, so the halo is retired with the
-      // same write.
+      // an interlude's dots. The unsung TEXT-SHADOW halo is zeroed alongside
+      // it: growing that with distance reads as a dirty haze rather than as
+      // focus.
       //
       // Background vocals are ranked by the LEAD line they belong to, not by
       // their own slot: they are separate .line.bg-line entries pushed right
-      // after that lead, so their own index put them at distance 1 from the
-      // line being sung — blurred underneath the words the user was reading
+      // after that lead, so their own index would put them at distance 1 from
+      // the line being sung, blurred underneath the words being read.
       //
       // Two rules keep that ranking honest at a line boundary:
       //
       // 1. ANY line that is still being sung stays crisp, background vocals
       //    included. A bg phrase routinely runs past the start of the next lead
-      //    line, and ranking it purely by its lead blurred it mid-phrase while
-      //    it was still the thing playing.
+      //    line, and ranking it purely by its lead would blur it mid-phrase.
       // 2. The pass also runs when a line's OWN state flips, not only when the
-      //    active index moves. A line that stopped singing between two active
-      //    lines kept the "none" it was given while it was still singing, so
-      //    the last line of an overlapping block sat in focus — as sharp as the
-      //    line being read — until the reader reached the next line.
+      //    active index moves. Otherwise a line that stops singing between two
+      //    active lines keeps the "none" it was given while singing, and stays
+      //    in focus until the next line.
       //
       // Low performance mode keeps the same cue but caps the radius at 2px.
-      // It used to skip every row beyond the four nearest, which left the
-      // partially cut rows at the top and bottom sharp; when the song advanced
-      // one of those rows entered the four-row window and visibly popped into
-      // blur. Every non-focus row now gets the small blur, so the rack stays
-      // consistent all the way to both edges. The culling pass already removes
-      // rows far outside the paint window, so this does not grow the painted
-      // stack.
+      // Every non-focus row gets the small blur: skipping the far rows would
+      // make them visibly pop into blur as the song advances. The culling pass
+      // already removes rows far outside the paint window, so this does not
+      // grow the painted stack.
       if ((activeLineChanged || stateChanged || depthModeChanged) && activeIndex >= 0) {
         const anchorIndex = line.BGLine && Number.isInteger(line.LeadIndex) ? line.LeadIndex : index;
         const distance = Math.abs(anchorIndex - activeIndex);
@@ -26885,10 +25937,9 @@
       // whose state just changed, or a line already known to still be settling.
       // A resting neighbour is never woken by proximity — a line only starts
       // moving when its OWN state flips, at which point `stateChanged` is true
-      // and it enters `pendingAnimationLines` until its springs sleep. The old
-      // +/-6 window forced a full word/letter spring scan across 13 lines on
-      // every frame for no benefit, and that scan (not the animation) was the
-      // dominant per-frame cost.
+      // and it enters `pendingAnimationLines` until its springs sleep. Scanning
+      // a window of neighbours on every frame instead is the dominant per-frame
+      // cost, for no benefit.
       const shouldInspectAnimation =
         stateChanged ||
         lineState === "Active" ||
@@ -26896,21 +25947,16 @@
       const pendingAnimation = shouldInspectAnimation && lineNeedsAnimation(line);
       // Only run the per-word/letter animation for the actively-playing line,
       // lines whose state just changed, or lines whose springs are still
-      // settling. Previously this also ran for every line within ±4 of the
-      // active one on EVERY frame, which is the bulk of the per-frame cost and
-      // the source of the "laggier the longer the song plays" jank. Resting
-      // neighbours need no per-frame work — their classes were set when their
-      // state changed and their springs have already slept.
+      // settling. Resting neighbours need no per-frame work — their classes
+      // were set when their state changed and their springs have already slept.
       //
       // `pendingAnimation` must apply to EVERY line, including background-vocal
-      // lines and the imported-TTML fullscreen path. Two earlier guards dropped
-      // it: (1) the fsImportedPerformance branch animated only on
-      // `stateChanged || Active`, and (2) background lines were capped at
-      // `stateChanged || Active`. Both meant that the instant a line flipped
-      // Active -> Sung its springs were never stepped again, so words froze
-      // mid-motion with scale/glow stuck at their active values. This is cheap:
-      // a resting line's springs are asleep, so `pendingAnimation` is false and
-      // it costs nothing per frame — settling is a short, bounded window.
+      // lines and the imported-TTML fullscreen path. Capping any of them at
+      // `stateChanged || Active` would stop stepping the springs the instant a
+      // line flips Active -> Sung, freezing words mid-motion with scale/glow
+      // stuck at their active values. This is cheap: a resting line's springs
+      // are asleep, so `pendingAnimation` is false and it costs nothing per
+      // frame — settling is a short, bounded window.
       const shouldAnimateLine =
         lineState === "Active" || stateChanged || pendingAnimation;
       if (line.Syllables && line.Syllables.Lead && shouldAnimateLine) {
@@ -26919,7 +25965,7 @@
         // but do not repeatedly walk every background-vocal syllable/spring.
         const leadWords = line.Syllables.Lead;
         for (let wordIndex = 0; wordIndex < leadWords.length; wordIndex++) {
-          animateWord(leadWords[wordIndex], lineState, lyricPositionMs, deltaTime);
+          animateWord(leadWords[wordIndex], lyricPositionMs, deltaTime);
         }
       }
       // Membership in `pendingAnimationLines` means "this line may be holding
@@ -26931,7 +25977,7 @@
       if (shouldAnimateLine) {
         pendingAnimationLines.add(line);
         // Word transforms still use the short-lived hint; line brightness is
-        // painted in the gradient and no longer needs an opacity layer.
+        // painted in the gradient and needs no opacity layer.
         if (line.HTMLElement) line.HTMLElement.classList.add("ym-sl-animating");
       } else if (pendingAnimationLines.delete(line)) {
         // The line has settled: release the compositor hints set while it was
@@ -26967,8 +26013,7 @@
     const positionSampledAt = Date.now();
     // Number.isFinite, NOT "!= null". A media element's currentTime reports NaN
     // in transient states (seeking, metadata not loaded yet, track change), and
-    // NaN != null is TRUE - so the old guard let NaN straight through. A single
-    // NaN frame poisons the whole render:
+    // NaN != null is TRUE. A single NaN frame poisons the whole render:
     //   getState(NaN, ...)    -> every comparison against NaN is false, so it
     //                            answers "Active" for EVERY word, and
     //   getProgress(NaN, ...) -> falls through to clamp(NaN) = NaN, so
@@ -26981,18 +26026,15 @@
     // transparent for one frame: the black flicker. It lands hardest on the
     // active line and on bg words because those have their text-shadow faded to
     // 0, leaving nothing to cover the hole. Skipping the frame is the fix; the
-    // springs simply advance on the next good frame. (some lines just
-    // flicker black for a very very short time".)
+    // springs simply advance on the next good frame.
     if (Number.isFinite(position)) {
       animate(position, positionSampledAt);
     }
   }
 
-  // Track + offset housekeeping used to run inside tick(), so two document-wide
-  // querySelectorAll passes per second executed in the same rAF callback as the
-  // animation and competed with it for the frame budget -- any slowdown surfaced
-  // as panel stutter while the rest of the page stayed smooth. None of it needs
-  // frame accuracy, so it runs on its own timer and leaves the frame loop alone.
+  // Track + offset housekeeping runs on its own timer, not inside tick(): its
+  // two document-wide querySelectorAll passes per second would compete with the
+  // animation for the frame budget, and none of it needs frame accuracy.
   const HOUSEKEEPING_MS = 500;
   let housekeepingTimer = 0;
   /* ---- music-video off-sync notice -----------------------------------------
@@ -27278,7 +26320,7 @@
     braccatoDeactivate();
     // Drop the SDK client/frame and its in-flight lookups before removing the
     // panel the challenge box may be anchored to.
-    if (typeof resetSpicySdk === "function") resetSpicySdk();
+    resetSpicySdk();
     if (panelEl) panelEl.remove();
     const optsOverlay = document.querySelector(".ym-sl-options-overlay");
     if (optsOverlay) optsOverlay.remove();
@@ -27397,11 +26439,10 @@
   /* The Renderer settings choose an engine separately for word-synced and
    * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
    *
-   * Two earlier attempts are gone and should not come back: (1) taking over the
-   * engine's line contents to get Spicy words inside AMLL's scroll, which could
-   * never be byte-identical to the Spicy renderer, and (2) grafting the Apple
-   * stack (per-line focus blur, scale, staggered rows) onto the Spicy side. Each
-   * renderer is left to do its own thing.
+   * Each renderer is left to do its own thing. Do not take over AMLL's line
+   * contents to get Spicy words inside its scroll, which can never be
+   * byte-identical to the Spicy renderer, and do not graft the Apple stack
+   * (per-line focus blur, scale, staggered rows) onto the Spicy side.
    *
    * `amllSpicyTrack` = "the built-in renderer owns the content currently loaded",
    * whatever the reason. It decides the LOOK too: the AMLL body class, the
@@ -27503,8 +26544,8 @@
 
      The engine may never have been started for the previous track (a word track
      that went to Spicy does not load it), so handing the next track to the
-     engine has to START it here — waiting for a settings change was the "stays
-     on Spicy until I toggle the mode" bug. */
+     engine has to START it here, or the track would stay on Spicy until a
+     settings change. */
 
   function amllApplyTrackRenderer(content) {
     const next = rendererChoiceForContent(content);
@@ -27932,10 +26973,10 @@
    actually runs. The engine declares
      transition: --bright-mask-alpha var(--mask-alpha-duration) ease-out, ...
    but an UNREGISTERED custom property cannot be animated, so the change is
-   instant. That is the "snap": when a line becomes active its alphas jump from
-   the dim base (.2) to bright/dim (1 / .4) in one frame instead of cross-fading
-   over the 0.3s the engine asks for. Registering them with @property makes the
-   transition real, so a line fades up as it takes over.
+   instant: when a line becomes active its alphas jump from the dim base (.2) to
+   bright/dim (1 / .4) in one frame instead of cross-fading over the 0.3s the
+   engine asks for. Registering them with @property makes the transition real,
+   so a line fades up as it takes over.
    initial-value matches the engine's own base so nothing changes before the
    engine sets anything. */
 @property --bright-mask-alpha {
@@ -28243,13 +27284,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
      renderer's pane is one (a real overflow box), which is why a middle click
      there and a mouse move scroll the lyrics; this engine has no scroll box at
      all — it moves its lines with transforms and listens for wheel. So the
-     gesture had nothing to drive here. Reproduce it: hold the middle button
+     gesture has nothing to drive here. Reproduce it: hold the middle button
      down and move the pointer, and every frame feeds the engine the wheel
      events a real wheel would, at a speed set by how far the pointer sits from
-     the press point. Releasing the middle button ends it at once (press-and-
-     hold, not Chrome's toggle — asked for the release to stop it), as does
-     any other press, a real wheel, Escape or losing the window. Links keep
-     their own middle-click (open in a new tab). */
+     the press point. Releasing the middle button ends it at once
+     (press-and-hold, not Chrome's toggle), as does any other press, a real
+     wheel, Escape or losing the window. Links keep their own middle-click (open
+     in a new tab). */
   let amllAuto = null;
 
   function amllStopAutoScroll() {
@@ -28393,7 +27434,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // chrome.runtime.getURL: this bundle runs in the page's MAIN world where
       // chrome.runtime is undefined, so getURL() throws "extension URL
       // unavailable" and the engine silently falls back to the built-in
-      // renderer — which looks like "same as before, just without the glow".
+      // renderer.
       if (!AMLL_CORE_URL) throw new Error("AMLL: module URL unavailable");
       const mod = await import(/* @vite-ignore */ AMLL_CORE_URL);
       if (!mod || typeof mod.LyricPlayer !== "function") {
@@ -28456,7 +27497,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       player.getElement().style.height = "100%";
       amllHost.appendChild(player.getElement());
       // amllPlayer must be assigned BEFORE the size seed: amllSeedEngineSize()
-      // bails on a missing player, so seeding first was a silent no-op.
+      // bails on a missing player, so seeding first is a silent no-op.
       amllPlayer = player;
       amllGradientMode = mod.LyricLineRenderMode.GRADIENT;
       // A view rebuild (engine config changes) discards every line element and
@@ -28479,7 +27520,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // clientWidth when setLyricLines() runs, and a display:none host (or one
       // still hidden) measures 0 for all of them. A zero width degenerates the
       // karaoke mask gradient, so the text renders fully lit with no
-      // left-to-right sweep — the "no fill" bug.
+      // left-to-right sweep.
       amllShow();
       amllHideSkeleton();
       player.resume();
@@ -28963,14 +28004,14 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           const at = Number(ln.__ymSeekStartMs ?? ln.startTime);
           if (!Number.isFinite(at) || at < 0) return;
           // `at` is LYRIC time (amllLinesFromContent passes Aurora's raw line
-          // times straight through, and amllDrive feeds the engine pos - offset).
-          // The media has to travel `offset` ms past it to reach that lyric, so
-          // seeking to `at` alone landed the whole offset away from the line and
-          // read as "the line has no sync". Same rule as the panel's own line
-          // click in 17-lyric-events and the PiP's seekToLyricTime.
+          // times straight through, and amllDrive feeds the engine pos -
+          // offset). The media has to travel `offset` ms past it to reach that
+          // lyric, so seeking to `at` alone would land the whole offset away
+          // from the line. Same rule as the panel's own line click in
+          // 17-lyric-events and the PiP's seekToLyricTime.
           let seekTo = at;
           try {
-            if (typeof getOffsetForLine === "function") seekTo = at + getOffsetForLine(at);
+            seekTo = at + getOffsetForLine(at);
           } catch (err) {}
           seekTo = Math.max(0, seekTo);
           // Try every seek entry point we know of; YTMod.player.seek() is the
@@ -29032,8 +28073,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
   function amllMediaIsPlaying() {
     // YTMusic knows whether it is playing; time deltas lie during buffering and
-    // right after a seek, which used to leave the engine's own isPlaying flag
-    // stale and freeze the karaoke sweep mid-word.
+    // right after a seek, which can leave the engine's own isPlaying flag stale
+    // and freeze the karaoke sweep mid-word.
     try {
       if (typeof window !== "undefined" && window.YTMod && window.YTMod.player) {
         if (typeof window.YTMod.player.isPaused === "function") {
@@ -29044,14 +28085,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return null;
   }
 
-  /* The "Jump to current" pill only knew about the built-in scroll box: its
-     handler is wired to that element, so Apple-style lyrics could be scrolled
-     away with no way back until a line change happened to land inside the
-     engine's render buffer. The engine keeps the same state on
-     scrollState.isAutoAlignSuspended, and resetScroll() is its way home, so
-     mirror that onto the SAME button instead of adding a second one.
-     Reading the class back (rather than caching a flag) means anything else
-     that hides the pill on a track change is respected on the next frame. */
+  /* The "Jump to current" pill is wired to the built-in scroll box, so on its
+     own it offers no way back from scrolled Apple-style lyrics. The engine
+     keeps the same state on scrollState.isAutoAlignSuspended, and resetScroll()
+     is its way home, so mirror that onto the SAME button instead of adding a
+     second one. Reading the class back (rather than caching a flag) means
+     anything else that hides the pill on a track change is respected on the
+     next frame. */
   function amllSyncJumpButton() {
     if (!amllPlayer || !jumpButton) return;
     // The built-in renderer owns this track (word tracks pointed at Spicy, or
@@ -29755,15 +28795,15 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     autoTranslateRefreshAmll();
     try { braccatoRefreshTranslations(); } catch (e) {}
     try {
-      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+      spicyLiveTranslationsChanged();
     } catch (e) {}
     atSetDebug(atWorkingSource + ":live");
   }
 
   /* ---- setup / status chip --------------------------------------------------
      Only shown when the browser wants a click (language pack download) or when
-     there is genuinely nothing to try. It sits where the old source chip does,
-     above the lyrics, and never blocks a line. */
+     there is genuinely nothing to try. It sits above the lyrics, and never
+     blocks a line. */
   // The chip carries its own X. A setup prompt is a suggestion, not a blocker,
   // so once the user closes it we stay quiet for this track instead of popping
   // it back on the next sync pass; autoTranslateShutdown re-arms it.
@@ -29888,7 +28928,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     atChipDismissed = false;
     atHideChip();
     try {
-      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+      spicyLiveTranslationsChanged();
     } catch (e) {}
     atSetDebug("");
     for (const promise of atTranslatorBySource.values()) {
@@ -29929,17 +28969,17 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
    *
    * It also skips the drift reset once the line's WAAPI animation has finished.
    * A short last line followed by a long instrumental gap stays "active" until
-   * the end of the track; resetting it rebuilt the whole line every few frames
-   * (measured 777 element.animate() calls in 1.2 s, all cancelled and recreated).
-   * The lyrics stayed smooth because their animations run on the compositor,
-   * but the main thread was saturated and the rest of YouTube Music sat near
-   * 12 fps. With the guard the same passage holds ~60 fps and logs no resets.
+   * the end of the track; resetting it rebuilds the whole line every few frames
+   * (measured 777 element.animate() calls in 1.2 s) and saturates the main
+   * thread: the rest of YouTube Music sat near 12 fps, against ~60 fps with the
+   * guard.
    *
    * Every animation in the bundle goes through auroraAnimate(), which uses the
    * native animate() saved by content/amll-native-animation.js. YouTube Music's
-   * polyfill has no getComputedTiming(), so the engine's drift check threw on
-   * every tick while a line was active: the rest of the tick was skipped, an
-   * overlapping line never got its fill, and timing was never corrected.
+   * polyfill has no getComputedTiming(), so with it the engine's drift check
+   * throws on every tick while a line is active and the rest of the tick is
+   * skipped: an overlapping line never gets its fill, and timing is never
+   * corrected.
    */
   let braccatoRenderer = null;
   let braccatoMount = null;
@@ -29958,9 +28998,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // Braccato's own stylesheet ships a perceptual lead: 150 ms for richsync
   // (word-by-word) and 115 ms for line-synced tracks. Aurora already shifts the
   // clock by the user's offset before calling tick(), so leaving that lead in
-  // place made Better Lyrics highlight ahead of Spicy and Apple. The engine's
-  // tick options SUBTRACT these trims, so passing the bundle defaults cancels
-  // its lead without touching the user's offset.
+  // place would make Better Lyrics highlight ahead of Spicy and Apple. The
+  // engine's tick options SUBTRACT these trims, so passing the bundle defaults
+  // cancels its lead without touching the user's offset.
   const BRACCATO_ENGINE_RICHSYNC_LEAD_S = 0.150;
   const BRACCATO_ENGINE_LINE_LEAD_S = 0.115;
 
@@ -29996,13 +29036,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     const scoped = clean.replace(/:root\b/g, "#ym-sl-panel");
     // The halo system keeps one copy of the line text per word for the WHOLE
     // song - 574 of them on a 50-line track - and each one carries its own
-    // text-shadow raster. Only the line being sung ever shows a halo; the engine
-    // holds every other one at opacity 0, so they are pure compositing cost.
-    // The engine already holds every idle halo at opacity 0, so hiding them costs
-    // nothing anyone can see. The active and animating lines keep theirs, so the
-    // glow on the sung word is untouched. (It was shipped on the strength of an
-    // fps reading that later A/B'd back to base - the rule is kept because it is
-    // free, not because it is a measured win.)
+    // text-shadow raster. Only the line being sung ever shows a halo; the
+    // engine holds every other one at opacity 0, so they are pure compositing
+    // cost. The engine already holds every idle halo at opacity 0, so hiding
+    // them costs nothing anyone can see. The active and animating lines keep
+    // theirs, so the glow on the sung word is untouched.
     const HALO_IDLE_CSS =
       "#ym-sl-panel .blyrics--line:not(.blyrics--active):not(.blyrics--animating) .blyrics-sweep-glow{display:none}";
     // The highlight copy of a word sits at opacity 0 until the word is sung, but its
@@ -30154,9 +29192,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         if (background) end = Math.max(end, braccatoMs(background.EndTime));
       });
 
-      const translated = typeof autoTranslateAmllText === "function"
-        ? autoTranslateAmllText(lineIndex, -1)
-        : "";
+      const translated = autoTranslateAmllText(lineIndex, -1);
       const lyric = {
         startTimeMs: start,
         durationMs: Math.max(0, end - start),
@@ -30338,11 +29374,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return {
       isPlaying: playing,
       // Braccato's tick extrapolates from this against its own Date.now()
-      // clock. performance.now() is a different origin, so while playing it
-      // read as a position tens of years ahead and pinned the final line; while
-      // paused there is no extrapolation and the right line showed. Pass the
-      // moment the player clock was sampled rather than this call's time, so a
-      // slow frame is extrapolated over its real age instead of looking fresh.
+      // clock. performance.now() has a different origin, so it would read as a
+      // position tens of years ahead and pin the final line. Pass the moment
+      // the player clock was sampled rather than this call's time, so a slow
+      // frame is extrapolated over its real age instead of looking fresh.
       eventCreationTime: Number.isFinite(sampledAtMs) ? sampledAtMs : Date.now(),
       smoothScroll: currentSettings.smoothScrolling !== false,
       // The position handed in is already shifted by Aurora's offset.
@@ -30509,19 +29544,17 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   const BRACCATO_DRIVE_BUDGET_MS = 3.2;
   let braccatoTickCostMs = 0;
   let braccatoDriveSkipped = false;
-  // The tick is the single most expensive thing on the page, and it used to run on
-  // EVERY rAF - ~170 times a second on this display, against a 5.9 ms frame. The
-  // engine moves the sweep with compositor keyframes, so driving it at a fixed
-  // rate instead of once per frame changes nothing you can see: the highlight keeps interpolating
-  // on the compositor between drives. Proof it is the tick and not the paint: the
-  // live lyrics DOM cloned and frozen by hand runs 169 fps / 5.9 ms against 83 fps
-  // / 11.8 ms live, same 1,693 nodes, same CSS. 80 Hz because
-  // 90 is the wrong number on a 170 Hz panel: a tick every 11.1 ms is SHORTER than
-  // the 11.8 ms a tick-carrying frame takes, so it lands on about half the frames
-  // and the median frame stays at two vsyncs. At 80 Hz the tick is due every
-  // 12.5 ms, i.e. once per ~2.1 frames, so a clear majority of frames are free and
-  // the median drops back to one vsync. Lower still (60) frees more frames but
-  // coarsens the highlight; 80 is the compromise picked.
+  // The tick is the single most expensive thing on the page, so it does not run
+  // on every rAF. The engine moves the sweep with compositor keyframes, so the
+  // highlight keeps interpolating between drives. Measured on a 170 Hz panel
+  // (5.9 ms per frame): 83 fps with a tick on every frame, 169 fps with the
+  // same lyrics DOM frozen.
+  //
+  // 80 Hz because a tick-carrying frame takes ~11.8 ms: at 90 Hz the tick is
+  // due every 11.1 ms, so it lands on about half the frames and the median
+  // frame stays at two vsyncs. At 80 Hz it is due every 12.5 ms, most frames
+  // are free and the median drops back to one vsync. 60 Hz frees more frames
+  // but coarsens the highlight.
   const BRACCATO_DRIVE_INTERVAL_MS = 1000 / 80;
   let braccatoLastDriveAt = 0;
 
@@ -31218,7 +30251,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       if (!player || typeof player.seek !== "function") return;
       const start = Math.max(0, ms);
       if (editDraftAt(data.wordMs ?? start, start, data.background, data.wordText)) return;
-      const offset = typeof getOffsetForLine === "function" ? getOffsetForLine(start) : 0;
+      const offset = getOffsetForLine(start);
       player.seek(Math.max(0, start + offset));
       // The frame is fed lyric time, not player time; the offset stays in the
       // host, exactly as it does for the rest of the panel.
@@ -31374,13 +30407,12 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   };
   /* ===================== ALRC lyrics files ====================================
      ALRC v1 is the line-synced Aurora Lyrics File shared with the TTML editor.
-     The reference codec is:
-       aurora ttml editor/fork/src/modules/project/logic/alf-format.ts
-     Keep the rules in step with it: the [1] header, metadata only before the
-     first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an optional explicit end,
-     (bg) / (duet) flags, and the same end-inference order.
+     Keep the rules in step with the editor's codec: the [1] header, metadata
+     only before the first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an
+     optional explicit end, (bg) / (duet) flags, and the same end-inference
+     order.
 
-     This codec is read-only: ALRC export was withdrawn, so there is no writer.
+     This codec is read-only: there is no ALRC export, so there is no writer.
      Everything below is pure: no DOM, no bundle state. That keeps the codec
      testable on its own and stops a parser detail from depending on the panel. */
   const ALF_VERSION_LINE = "[1]";
@@ -31524,13 +30556,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
     return groups;
   }
-  /* ===================== boot =====================
-     The first-run onboarding tour used to live above this line: a modal card, a
-     pulsing highlight on the waffle icon, a localStorage completion flag and a
-     second kickoff IIFE that re-ran it on DOMContentLoaded. Removed entirely
-      — a brand-new install opens straight into the app, which
-     also retires the four #1ed760 green rules that were the last non-crimson
-     colours in the project. */
+  /* ===================== boot ===================== */
   whenYTMod(() => {
     // Kick off the persisted Spicy Lyrics cache read immediately so it is warm
     // by the time the first track resolves — otherwise the very first lookup

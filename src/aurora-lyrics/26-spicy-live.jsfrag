@@ -421,7 +421,7 @@
       if (!player || typeof player.seek !== "function") return;
       const start = Math.max(0, ms);
       if (editDraftAt(data.wordMs ?? start, start, data.background, data.wordText)) return;
-      const offset = typeof getOffsetForLine === "function" ? getOffsetForLine(start) : 0;
+      const offset = getOffsetForLine(start);
       player.seek(Math.max(0, start + offset));
       // The frame is fed lyric time, not player time; the offset stays in the
       // host, exactly as it does for the rest of the panel.

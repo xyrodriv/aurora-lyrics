@@ -215,6 +215,14 @@ function mkFontSection(ext, values) {
     paint();
   });
 
+  mkBindToggle(head, body);
+
+  body.append(rows);
+  section.append(head, body);
+  return section;
+}
+
+function mkBindToggle(head, body) {
   head.addEventListener("click", () => {
     const open = head.getAttribute("aria-expanded") !== "true";
     head.setAttribute("aria-expanded", open ? "true" : "false");
@@ -224,10 +232,6 @@ function mkFontSection(ext, values) {
     if (open) body.removeAttribute("inert");
     else body.setAttribute("inert", "");
   });
-
-  body.append(rows);
-  section.append(head, body);
-  return section;
 }
 
 function mkBuildSettings(ext, fileControl) {
@@ -272,15 +276,7 @@ function mkBuildSettings(ext, fileControl) {
         section.append(head, body);
         target = rows;
         block.append(section);
-        head.addEventListener("click", () => {
-          const open = head.getAttribute("aria-expanded") !== "true";
-          head.setAttribute("aria-expanded", open ? "true" : "false");
-          head.classList.toggle("is-open", open);
-          body.classList.toggle("open", open);
-          body.setAttribute("aria-hidden", open ? "false" : "true");
-          if (open) body.removeAttribute("inert");
-          else body.setAttribute("inert", "");
-        });
+        mkBindToggle(head, body);
       } else {
         const heading = document.createElement("h3");
         heading.className = "mk-set-group";

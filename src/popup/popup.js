@@ -458,8 +458,8 @@ function paintWhatsNew(data) {
 }
 
 // One earlier release: a closed line that opens into the same New/Fixes block the
-// newest one gets. Deliberately instant. The height animation could not be kept in
-// step with the popup's own frame height, so the list jittered as it opened.
+// newest one gets. Deliberately instant: a height animation cannot stay in step
+// with the popup's own frame height, so the list would jitter as it opens.
 function olderRelease(release) {
   const box = document.createElement("details");
   box.className = "wn-item";
@@ -752,8 +752,7 @@ function mkCloseDetail() {
   // Close any disclosures left open in the sheet. The sheet itself fades to
   // visibility:hidden, but an open collapse body sets visibility:visible and
   // pointer-events:auto, so it would survive as an invisible click-catcher over
-  // the list underneath. That is what made every add-on row unclickable after
-  // leaving Kawarp with its settings open.
+  // the list underneath.
   ui.mkDetail.querySelectorAll(".mk-set-collapse.open").forEach((body) => {
     body.classList.remove("open");
     body.setAttribute("aria-hidden", "true");

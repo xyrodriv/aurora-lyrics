@@ -47,20 +47,20 @@
     return model;
   }
 
-  function makeWord(word, isLast, lineTimed, noKaraoke, background) {
+  function makeWord(word, isLast, lineTimed, noKaraoke) {
     // An unsynced line (no real per-word timing) must not spawn syllable/letter
-    // karaoke springs — that is what tanks FPS on partially-synced TTML imports
-    //. Force it to a plain word so animateWord shows it as a
-    // static block.
+    // karaoke springs — that is what tanks FPS on partially-synced TTML
+    // imports. Force it to a plain word so animateWord shows it as a static
+    // block.
     const suppressKaraoke = !!(noKaraoke && !lineTimed);
     const start = word.StartTime * 1000;
     const end = Math.max(start + 1, word.EndTime * 1000);
     const duration = end - start;
-    // A LINE-TIMED word is a whole line wearing one word's clothes. It must never
-    // become a letterGroup: makeLetterGroup() would spawn one karaoke spring per
-    // CHARACTER, so a 40-character line turns into 40 animated spans each with a
-    // ~90ms window, while the line-level fill runs over the full multi-second
-    // window. The result is the "wavy and glowy" drift sees — it reads as an
+    // A LINE-TIMED word is a whole line wearing one word's clothes. It must
+    // never become a letterGroup: makeLetterGroup() would spawn one karaoke
+    // spring per CHARACTER, so a 40-character line turns into 40 animated spans
+    // each with a ~90ms window, while the line-level fill runs over the full
+    // multi-second window. The result is a wavy, glowing drift that reads as an
     // animation bug, not as line-synced lyrics.
     //
     // Keeping it a plain `.word` hands the whole thing to the line-level fill:
@@ -126,7 +126,7 @@
     const renderWords = words;
     let currentWordGroup = null;
     renderWords.forEach((word, wordIndex) => {
-      const wordModel = makeWord(word, wordIndex === renderWords.length - 1, lineModel.LineTimed, noKaraoke, background);
+      const wordModel = makeWord(word, wordIndex === renderWords.length - 1, lineModel.LineTimed, noKaraoke);
       if (background) {
         wordModel.BGWord = true;
         wordModel.HTMLElement.classList.add("bg-word");

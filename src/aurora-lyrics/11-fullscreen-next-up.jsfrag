@@ -96,8 +96,8 @@
         if (it.artist) {
           meta.appendChild(h("div", { class: "ym-sl-fs-nextup-artist", text: it.artist }));
         }
-        // Display-only row: click-to-jump was abandoned, so
-        // this is a plain div - no button affordance, no handler.
+        // Display-only row: a plain div with no button affordance and no
+        // handler.
         const row = h("div", {
           class: "ym-sl-fs-nextup-row", title: it.title,
         }, img, meta);
@@ -132,11 +132,11 @@
   }
   /* ---- release year -------------------------------------------------------
      YTM renders "artist • album • year" in the player-bar byline, with the year
-     as a plain trailing span (verified live: underscores • U • 2026). That is
-     the ONLY release year this site exposes - the player response carries an
-     upload date, not a release date - so it is read from the DOM rather than
-     looked up. Segments are scanned from the END, because an album name can
-     contain a bullet and a title never follows the year.
+     as a plain trailing span (for example: underscores • U • 2026). That is the
+     ONLY release year this site exposes - the player response carries an upload
+     date, not a release date - so it is read from the DOM rather than looked
+     up. Segments are scanned from the END, because an album name can contain a
+     bullet and a title never follows the year.
 
      The byline is filled a beat AFTER the track changes, so a title painted on
      the change often has no year yet; syncFsTitleYear() is therefore retried a
@@ -499,9 +499,7 @@
     const already = box.classList.contains("is-overflowing") &&
       track.style.getPropertyValue("--ym-sl-fs-writers-shift") === shiftValue;
     if (already) return;
-    // Short credits used to sit on an 18s floor, which read as sluggish for a
-    // four-name line. Give those a quicker pass; long lists (Uptown Funk's 11
-    // writers) keep the pace that already felt right.
+    // Short credits get a quicker pass; long writer lists keep a slower pace.
     const writerCount = Array.isArray(currentSongwriters) ? currentSongwriters.length : 0;
     const shortCredit = writerCount > 0 && writerCount <= 5;
     const seconds = shortCredit
@@ -731,25 +729,22 @@
     if (fsIdleHidden) moveFsTitleToIdleCorner();
   }
 
-  // STATIC CHROME STRUCTURE.
-  // The measured band publisher that used to live here is GONE: it wrote
-  // --ym-sl-fs-band-top / -title-h / -art-left / -art-width / -pane-left /
-  // -pane-width from the media's live rect, and every write moved the controls.
-  // Positions are fixed lengths in 05-styles.jsfrag now. The only thing still
-  // needed here is the volume group's HOME, which differs per composition:
-  // the cover-art column wants it on its own row, every other layout keeps it
-  // on the scrubber. Called on a mode change only - never on a timer, because
-  // re-parenting a node is a real DOM move and must not happen mid-track.
+  // STATIC CHROME STRUCTURE. Positions are fixed lengths in 05-styles.jsfrag.
+  // The only thing needed here is the volume group's HOME, which differs per
+  // composition: the cover-art column wants it on its own row, every other
+  // layout keeps it on the scrubber. Called on a mode change only - never on a
+  // timer, because re-parenting a node is a real DOM move and must not happen
+  // mid-track.
   let fsChromeRepinTimers = [];
   function syncFsChromeStructure() {
     stackFsChrome();
     positionFsEdgeButtons();
     // The layout can settle a beat AFTER the classes flip — the pane's aspect
-    // ratio only arrives with the video's metadata. The Like/Dislike buttons are
-    // pinned from the transport chip's measured offset, so without these retries
-    // they can stay where the chip USED to be, which put them on top of the video
-    // (measured live: button at y 725-769, video spanning 270-810).
-    // Two bounded retries, cancelled on every call so they cannot pile up.
+    // ratio only arrives with the video's metadata. The Like/Dislike buttons
+    // are pinned from the transport chip's measured offset, so without these
+    // retries they can stay at the chip's previous position, on top of the
+    // video. Two bounded retries, cancelled on every call so they cannot pile
+    // up.
     fsChromeRepinTimers.forEach((t) => window.clearTimeout(t));
     fsChromeRepinTimers = [150, 600].map((ms) => window.setTimeout(() => {
       if (fsActive) positionFsEdgeButtons();

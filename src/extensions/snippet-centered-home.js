@@ -1,17 +1,12 @@
 /*
- * Snippet — "Centered home" (v0.1.1).
+ * Snippet — "Centered home".
  *
  * Two home-page layout tweaks, CSS-only:
  *
- *   1. SHELF HEADERS — the artist avatar now sits INLINE with the strapline
- *      ("ALPHAMP5"), and that pair is centered above the title. Before this the
- *      avatar was a 56px block parked at the far-left gutter while the text was
- *      centered, which read as two unrelated columns. The More / arrow buttons
- *      stay pinned to the right edge.
+ *   1. SHELF HEADERS — the artist avatar sits INLINE with the strapline, and
+ *      that pair is centered above the title. The More / arrow buttons stay
+ *      pinned to the right edge.
  *   2. FILTER CHIPS — the Podcasts / Energize / Relax row is centered.
- *
- * The soft blur seam at the left guide edge used to live here; it moved into
- * the NPV snippet because the hard cut is caused by the rail's layout.
  *
  * DOM notes (verified live on music.youtube.com):
  *   ytmusic-carousel-shelf-basic-header-renderer
@@ -105,8 +100,8 @@ ytmusic-carousel-shelf-basic-header-renderer > .image {
   background-size: cover;
   background-position: center;
 }
-/* YTM's thumbnail renderer defaults to object-fit:fill, which is what turned
-   the avatar into an oval once the box stopped being square. */
+/* YTM's thumbnail renderer defaults to object-fit:fill, which turns the avatar
+   into an oval when its box is not square. */
 ytmusic-carousel-shelf-basic-header-renderer > .image #image,
 ytmusic-carousel-shelf-basic-header-renderer > .image img {
   width: 100% !important;
@@ -163,16 +158,12 @@ ytmusic-chip-cloud-renderer > #chips {
 /* YTM pins the logo to the far-left guide column and centres .center-content on
    the window with the search inside it, so the pair needs centring by hand.
 
-   ⭐ The logo CANNOT be an in-flow flex child here. The moment the field is
+   The logo CANNOT be an in-flow flex child here. The moment the field is
    focused — and on every search-results page — YTM switches the search box to
    position:absolute + z-index:2, still centred on the same axis. The search
    then leaves the flow, so it is no longer part of the centred row: the logo
    becomes the row's ONLY in-flow item, justify-content:center parks it dead
-   centre, and the absolutely-positioned box paints straight over it. That is
-   both reported symptoms — the logo vanishing on focus, and showing up centred
-   behind the bar on a search page (measured live with the
-   browser bridge, the logo's box sat INSIDE the search box's box in both
-   states).
+   centre, and the absolutely-positioned box paints straight over it.
 
    So the logo is pinned OUT of the flow, immediately left of the search box by
    a measured gap — the same place in all three states, and the search alone
@@ -194,8 +185,7 @@ ytmusic-nav-bar .center-content ytmusic-logo {
 
 /* ---- 3b. expanded search: no square frame, no drop shadow -------------- */
 /* Both are YOUTUBE's, and both switch on only while the field is FOCUSED
-   (measured on the live page with the browser bridge — a clean
-   profile has neither): the host element draws a 1px border at
+   (measured on the live page): the host element draws a 1px border at
    border-radius: 2px around the .search-box that is rounded to 8px, so the
    frame reads as a square line drawn around a rounded pill; and
    .search-container picks up Material's three-layer elevation shadow.
@@ -212,11 +202,9 @@ ytmusic-nav-bar ytmusic-search-box .search-container {
 }
 
 /* ---- 4. player-page tabs --------------------------------------------- */
-/* Moved to Aurora Flow (smooth-motion.js, module 6). It arms the class from the
-   CLICK in the capture phase, so the entrance starts the moment the tab flips
-   instead of waiting for the new child to be rendered — that late start is why
-   this rule felt delayed. Keeping both would double-play: the cascade picks the
-   more specific selector, then the other one re-fires when the class is removed. */
+/* The tab entrance lives in Aurora Flow (smooth-motion.js). A rule here as well
+   would play it twice: the cascade picks the more specific selector, then the
+   other one re-fires when the class is removed. */
 `;
 
   // The logo's `left` is measured, not assumed: YTM's search box is not always

@@ -5,18 +5,15 @@
   // TTML is where the frame budget goes. A long word becomes one span per
   // character, each with its own three springs and five animated custom
   // properties. A ten-word line with four letter-capable words is ~40 letter
-  // spans, and the original loop stepped every one of them and rebuilt its
-  // style strings on every frame even when the word was long since sung and
-  // every letter was sound asleep. That is roughly 200 style writes and 200
-  // throwaway strings per frame — over 12,000 a second — which is exactly why
-  // imported TTML runs at 30-40 FPS while line-synced LRCLIB lyrics hold ~110:
-  // LRCLIB lines produce a single LineTimed word with no letter spans at all.
+  // spans, and stepping all of them on every frame costs roughly 200 style
+  // writes and 200 throwaway strings per frame (measured: 30-40 FPS, against
+  // ~110 for line-synced lyrics, which have no letter spans at all).
   //
   // A letter only needs work when its own state changed or its springs are
   // still settling. Everything else is skipped outright — no stepping, no
   // template strings, no style writes. This is visually identical, because a
   // resting letter was already producing byte-identical values every frame.
-  function animateLetters(word, wordState, lineState, positionMs, deltaTime) {
+  function animateLetters(word, wordState, positionMs, deltaTime) {
     if (!word.Letters) return false;
     // Background-vocal letter words used the lead's full 185x / 16px letter
     // glow, which read as a halo around the smaller bg text. Keep the lead
@@ -80,17 +77,14 @@
       //   if (letterState === "NotSung" && !simpleLyricsMode) { all three -> at(0) }
       //   else if (letterState === "Sung" && activeLetterIndex === -1) { glow -> at(0.2) }
       //
-      // The NotSung clause is the one that matters, and omitting it was a real
-      // bug here: the proximity pass has no direction, so it lit up the letters
-      // the playhead had NOT REACHED YET exactly as hard as the ones it had just
-      // left. At distance 1 the glow falloff is 1/(1+0.9) = 0.526 and the natural
-      // spline peaks at 1.433, so an unsung neighbour sat at 0.754 -> (x1.125)
-      // 0.848 -> a FULL-opacity 14.2px halo, and distance 2 still reached 10.9px
-      // at full opacity (the 185% multiplier saturates opacity above glow 0.54).
-      // Upstream pins those letters to 4px / 0% instead, so its glow TRAILS the
-      // karaoke point while ours bled ~2 letters ahead of it and the word read
-      // as a broad smear rather than a travelling pulse. Same for scale: ours
-      // pre-bulged unsung letters to 1.072 vs upstream's flat 0.95.
+      // The NotSung clause is the one that matters: the proximity pass has no
+      // direction, so without it the letters the playhead has NOT REACHED YET
+      // light up exactly as hard as the ones it has just left. At distance 1
+      // the glow falloff is 1/(1+0.9) = 0.526 and the natural spline peaks at
+      // 1.433, so an unsung neighbour would get a FULL-opacity 14.2px halo.
+      // Pinning those letters to 4px / 0% makes the glow TRAIL the karaoke
+      // point instead of bleeding ~2 letters ahead of it. Same for scale: 1.072
+      // without the clause, a flat 0.95 with it.
       //
       // `$simpleLyricsMode` is false by default upstream (stores.ts:57), so this
       // clause is live in the default configuration — it is not an edge case.
@@ -103,21 +97,18 @@
         targetYOffset = LetterYOffsetSpline.at(1);
         // DELIBERATE DIVERGENCE FROM UPSTREAM.
         //
-        // Upstream uses targetGlow = GlowSpline.at(0.2) for
-        // a sung letter in an active word where no letter is currently active
-        // (i.e. the playhead sits in a gap between letters). That LOOKS like a
-        // small dim value, but the natural spline OVERSHOOTS on its 0 -> 1 rise,
-        // so at(0.2) actually evaluates to 1.20988 — i.e. an 18.5px blur at 224%
-        // opacity via the letter multipliers (12 / 185). That is essentially the
-        // same 20px white halo previously fixed here, which fused with the .85
-        // gradient glyph and made whole words read fuzzy and dim next to crisp
-        // neighbours. Before the spline fix this read 1.07165 / 16.86px, so the
-        // corrected curve makes the upstream behaviour MORE extreme, not less.
+        // Upstream uses targetGlow = GlowSpline.at(0.2) for a sung letter in an
+        // active word where no letter is currently active (i.e. the playhead
+        // sits in a gap between letters). That LOOKS like a small dim value,
+        // but the natural spline OVERSHOOTS on its 0 -> 1 rise, so at(0.2)
+        // actually evaluates to 1.20988 — i.e. an 18.5px blur at 224% opacity
+        // via the letter multipliers (12 / 185). That halo fuses with the .85
+        // gradient glyph and makes whole words read fuzzy and dim next to crisp
+        // neighbours.
         //
-        // We keep the fix (settle to GlowSpline.at(1) = 0) rather than copying
-        // upstream, because matching a known-bad artifact is not parity worth
-        // having. Swapping this line to `GlowSpline.at(0.2)` restores
-        // exact upstream behaviour if it is ever wanted for A/B comparison.
+        // We settle to GlowSpline.at(1) = 0 instead. Swapping this line to
+        // `GlowSpline.at(0.2)` restores exact upstream behaviour if it is ever
+        // wanted for A/B comparison.
         //
         // NOTE this branch is normally UNREACHABLE, because a TTML word's letter
         // spans abut: exactly one letter is Active for the whole word, so

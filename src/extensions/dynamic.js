@@ -22,7 +22,7 @@
     blurPasses: 8,
     animationSpeed: 0.1,
     // Keep normal playback transitions quick; Kawarp's core default is a very
-    // slow 5% per frame, which swallowed most of the audio reaction.
+    // slow 5% per frame, which swallows most of the audio reaction.
     animationSpeedResponse: 0.45,
     saturation: 1.25,
     brightness: 0.75,
@@ -44,14 +44,10 @@
   // page-world extension script self-contained: a `<script src>` injection
   // runs in the page's main world, which cannot fetch `chrome-extension://`
   // URLs, so a packaged image asset would be unreachable from this context.
-  // Current default = the dark+red gradient, source file
-  // `branding/logos/dark and red gradient.jpg` (1536x1536 -> 512x512) -> PIL libwebp
-  // -quality 90 (~4.6 KB) -> base64. This is the backdrop shown at STARTUP when
-  // nothing is playing, so it is NOT assets/ambient-gradient.png (that one is the
-  // marketplace wash only). To swap it: re-encode the source to
-  // WebP, base64 it, and update the constant below. Note: the MIME in the data
-  // URL prefix MUST match the actual file format (image/webp here) or browsers
-  // will refuse to decode it.
+  // To swap it: encode a WebP (this one is 512x512 at quality 90, about 4.6 KB),
+  // base64 it, and replace the constant below. The MIME type in the data URL
+  // prefix MUST match the actual file format (image/webp here) or browsers will
+  // refuse to decode it.
   const DEFAULT_KAWARP_DATA_URL = "data:image/webp;base64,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";
   const DEFAULT_SETTINGS = {
     backgroundStyle: "kawarp",
@@ -71,15 +67,14 @@
     // Keep the Kawarp backdrop on the cover art even when a music video is
     // playing.
     kawarpCoverArtOnly: false,
-    // Custom background. Declared here so the add-on has sane
-    // values BEFORE the first settings message arrives.
+    // Custom background. Declared here so the add-on has sane values BEFORE the
+    // first settings message arrives.
     customBg: false,
     customBgKawarp: true,
     customBgBlur: 24,
     contrast: 1.15,
-    // Absorbed from the Ambient add-on: the same artwork that
-    // feeds the backdrop also tints the player bar. ON, which is what Ambient
-    // shipped with.
+    // The same artwork that feeds the backdrop also tints the player bar. On by
+    // default.
     artworkAccent: true,
     // Audio-reactive flow is opt-in. The threshold is the loudness level above
     // which the flow starts speeding up; below it, it eases back down.
@@ -90,17 +85,16 @@
   };
   let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
 
-  // Cap the wait: a page that never exposes the host API used to leave a 200ms
-  // poll running for the whole session. teardown() stops it outright.
+  // Cap the wait, or a page that never exposes the host API keeps a 200ms poll
+  // running for the whole session. teardown() stops it outright.
   let disposed = false;
   // Every live instance registers its teardown here. A page can end up with more
   // than one dynamic.js closure for this add-on: the add-on is toggled off and
   // back on (a fresh <script> is injected while the old code object is still
-  // alive), or the extension is reloaded with the tab open. Tearing down only
-  // the closure that happened to handle the message left the others running, and
-  // their tick re-mounted the backdrop that had just been removed - so turning
-  // Kawarp off "didn't stick" and it came back on the next route change. A
-  // disable now stops every registered instance.
+  // alive), or the extension is reloaded with the tab open. Tearing down only the
+  // closure that handled the message would leave the others running, and their
+  // tick would re-mount the backdrop that had just been removed. So a disable
+  // stops every registered instance.
   const liveInstances = window.__ymDynamicInstances || (window.__ymDynamicInstances = []);
   liveInstances.push(teardown);
   function whenYTMod(callback, tries) {
@@ -132,8 +126,7 @@
   let kawarpSuspended = false;
   let kawarpCoveredByEditor = false;
   // A lost WebGL context paints the canvas blank (Chromium can leave it white)
-  // and never draws again on its own - the "Kawarp went white and only a
-  // refresh fixed it" report. See onKawarpContextLost().
+  // and never draws again on its own. See onKawarpContextLost().
   let kawarpLostTimer = 0;
   let kawarpLostBackoffMs = 400;
   let kawarpLastRebuildAt = 0;
@@ -153,8 +146,8 @@
   // 30 samples a second: fast enough to feel attached to the music, still a
   // little spaced so the speed does not flicker every frame.
   const AUDIO_SAMPLE_MS = 33;
-  // Keep only a touch of smoothing. The old 0.35/0.12 pair took most of a
-  // second to catch a loud section; these follow in roughly 30-70 ms.
+  // Keep only a touch of smoothing, so the speed follows a loud section in
+  // roughly 30-70 ms.
   const AUDIO_ATTACK = 0.82;
   const AUDIO_RELEASE = 0.52;
   // Calibrated against YouTube Music's normalised music output: the default
@@ -188,13 +181,11 @@
     return PERFORMANCE_MODES.indexOf(mode) === -1 ? "ultra" : mode;
   }
 
-  // Ultra used to mean "uncapped", so on a 170 Hz display the backdrop ran 170
-  // full-screen shader passes plus a CSS filter pass every second. The warp is a
-  // slow, blurry drift: past ~60 paints nothing on screen changes, but the GPU
-  // work starves the compositor and the whole page reads as low-fps. Ultra keeps
-  // its resolution, brightness and live video sampling - only the wasted paints
-  // go. (Kawarp skips frames without advancing its clock, so the motion speed is
-  // unchanged.)
+  // Ultra is capped too: uncapped on a 170 Hz display the backdrop would run 170
+  // full-screen shader passes every second. The warp is a slow, blurry drift:
+  // past ~60 paints nothing on screen changes, but the GPU work starves the
+  // compositor and the whole page reads as low-fps. Kawarp skips frames without
+  // advancing its clock, so the motion speed is unchanged.
   function kawarpFpsForPerformance() {
     if (performanceMode === "low") return 24;
     // Paused playback drifts at a tenth of the speed, so 30 paints look the same.
@@ -272,10 +263,10 @@
     KAWARP_OPTIONS.speed = currentSettings.skySpeed;
     KAWARP_OPTIONS.wave = currentSettings.skyWave;
     KAWARP_OPTIONS.softness = currentSettings.skySoftness;
-    // Grade the backdrop inside the shader. This used to be a CSS filter on the
-    // canvas, which made the compositor run a second full-screen pass over a
-    // texture that repaints every frame; kawarp-core now applies the same
-    // saturate/brightness/contrast maths at the end of its output shader.
+    // Grade the backdrop inside the shader: kawarp-core applies the
+    // saturate/brightness/contrast maths at the end of its output shader. A CSS
+    // filter on the canvas would make the compositor run a second full-screen
+    // pass over a texture that repaints every frame.
     const gradeBrightness = Number(look.brightness) || 1;
     const gradeContrast = Number(look.contrast) || 1;
     const gradeSaturation = Number(look.saturation) || 1;
@@ -320,8 +311,8 @@
     if (!currentSettings.audioReactive) {
       // Unconditional. The graph can outlive its source (a context the browser
       // closed leaves `audioSource` null while the analyser still holds the
-      // flow), and that half-released state kept Kawarp running at its last
-      // audio speed after the switch went off.
+      // flow), and that half-released state would keep Kawarp running at its last
+      // audio speed after the switch goes off.
       stopAudioReactive();
       setKawarpAnimationSpeed(AUDIO_BASE_SPEED);
     } else {
@@ -331,19 +322,16 @@
   }
 
   /* ===== artwork accent =================================
-     Absorbed from the Ambient add-on, which shipped as a card of its own. It
-     reads the same artwork this theme's backdrop is built from, so it lives
-     here: the cover is sampled once per track, and the player bar's progress
-     line, sliders and switches take its colour, with a soft glow on the line.
+     This reads the same artwork the theme's backdrop is built from: the cover is
+     sampled once per track, and the player bar's progress line, sliders and
+     switches take its colour, with a soft glow on the line.
 
-     Sampling is Ambient's, unchanged: a 32px draw weighted by saturation, so a
-     dark or washed-out cover still yields something readable, and a green
-     fallback when the image cannot be read at all. The style element exists only
-     while the switch is on, so turning it off leaves the bar as YouTube paints
-     it. */
+     Sampling is a 32px draw weighted by saturation, so a dark or washed-out
+     cover still yields something readable, with a green fallback when the image
+     cannot be read at all. The style element exists only while the switch is on,
+     so turning it off leaves the bar as YouTube paints it. */
   const ACCENT_FALLBACK = "#1DB954";
-  // Ambient's glow slider was removed from the UI before it was retired, and the
-  // stronger look it shipped with is the one to keep.
+  // Strength of the glow on the progress line. It has no setting.
   const ACCENT_GLOW = 1.5;
   let accentStyle = null;
   let accentColor = ACCENT_FALLBACK;
@@ -497,10 +485,10 @@
       }
       ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper {
         --yt-sys-color-baseline--static-brand-red: var(--ym-artwork-accent) !important;
-        /* The bar also blends to YouTube's magenta across the most-replayed
-           band, so tinting only the red left the line running red-to-pink as it
-           grew. Both tokens are the accent now and the played line is one
-           colour; the band's unplayed half stays YouTube's grey. */
+        /* The bar also blends to YouTube's magenta across the most-replayed band,
+           so tinting only the red would leave the line running red-to-pink as it
+           grows. Both tokens are the accent, so the played line is one colour;
+           the band's unplayed half stays YouTube's grey. */
         --yt-sys-color-baseline--static-magenta: var(--ym-artwork-accent) !important;
       }
     `;
@@ -656,10 +644,9 @@
       bottom: 0;
       /* Exactly the player bar, never a fixed 72px: YouTube Modifications can
          shrink the bar (compact mode), and a taller frost layer then pokes its
-         1px top border out ABOVE the bar as a line across the whole window
-         (— measured at 882 while the compact bar started at
-         896). Following the variable keeps the frost on the surface and the
-         border on the bar's real edge. */
+         1px top border out ABOVE the bar as a line across the whole window.
+         Following the variable keeps the frost on the surface and the border on
+         the bar's real edge. */
       height: var(--ytmusic-player-bar-height, 64px);
       box-sizing: border-box;
       z-index: 3 !important;
@@ -728,9 +715,6 @@
         0 0 0 1px rgba(0,0,0,.28),
         0 18px 42px rgba(0,0,0,.38);
     }
-    .ym-dynamic-page-bg-root.ym-dynamic-song-mode {
-      --ym-dynamic-left-rail-width: 245px;
-    }
     .ym-dynamic-page-bg-root.ym-dynamic-song-mode
       :is(ytmusic-guide-renderer, ytmusic-left-nav-bar, #guide-wrapper, #guide, #left-content),
     .ym-dynamic-page-bg-root.ym-dynamic-home-mode
@@ -763,17 +747,14 @@
       background-color: transparent !important;
       background-image: none !important;
     }
-    /* The fullbleed thumbnail is the page-level banner image.
-   On ALBUM / ARTIST / PLAYLIST it lives inside
-   ytmusic-immersive-header-renderer and is the real banner we want to show.
-   On HOME it is a standalone decorative background (ytmusic-browse-response
-   there has NO page-type attribute, and the page has ZERO
-   ytmusic-immersive-header-renderer elements — measured live), and
-   it renders a stale album-art gradient over the top of the page
-   (-confirmed: red, then yellow/blue).
-   So: hide every home-mode fullbleed, then re-show only the ones that belong
-   to an immersive header. (Bleed-through behind the watch page is a separate
-   Dynamic / Smooth Motion issue, not this rule — see MEMORY.md Round 8.) */
+    /* The fullbleed thumbnail is the page-level banner image. On ALBUM / ARTIST /
+       PLAYLIST it lives inside ytmusic-immersive-header-renderer and is the real
+       banner we want to show. On HOME it is a standalone decorative background
+       (ytmusic-browse-response there has NO page-type attribute, and the page has
+       ZERO ytmusic-immersive-header-renderer elements, measured live), and it
+       renders a stale album-art gradient over the top of the page. So: hide every
+       home-mode fullbleed, then re-show only the ones that belong to an immersive
+       header. */
     .ym-dynamic-page-bg-root.ym-dynamic-home-mode ytmusic-fullbleed-thumbnail-renderer,
     .ym-dynamic-page-bg-root.ym-dynamic-home-mode ytmusic-fullbleed-thumbnail-renderer img {
       opacity: 0 !important;
@@ -813,21 +794,18 @@
     }
     /* The browse page stays mounted behind the player page (collapsed to
        height:0) and its content overflows. Because this theme makes the
-       player-page background transparent, that overflow bled through as the
-       home screen. Clip the browse page whenever the full player page is open. */
+       player-page background transparent, that overflow would bleed through as
+       the home screen. Clip the browse page whenever the full player page is
+       open. */
     .ym-dynamic-page-bg-root ytmusic-app-layout[player-page-open] ytmusic-browse-response {
       overflow: hidden !important;
     }
-    /* The clip above is not enough on its own: the Dynamic theme makes the
-       player page transparent so the page-wide Kawarp shows through, but the
-       inactive browse/search pages behind it are ALSO transparent, and their
-       opaque UI children (the page tabs, header, lists) bleed right through
-       the fullscreen player (-confirmed — "the library page tabs
-       and header show behind the video"). The player page IS the current
-       view during player-page-open, so hide the inactive browse/search pages
-       entirely. The left guide (#guide) is a separate element and is
-       unaffected — explicitly wants the guide + left playlists panel to
-       stay visible; this rule only kills the page-content bleed. */
+    /* The clip above is not enough on its own: the inactive browse/search pages
+       behind the player page are ALSO transparent, and their opaque UI children
+       (the page tabs, header, lists) bleed right through the fullscreen player.
+       The player page IS the current view during player-page-open, so hide the
+       inactive browse/search pages entirely. The left guide (#guide) is a
+       separate element and must stay visible. */
     .ym-dynamic-page-bg-root ytmusic-app-layout[player-page-open] ytmusic-browse-response,
     .ym-dynamic-page-bg-root ytmusic-app-layout[player-page-open] ytmusic-search-page {
       display: none !important;
@@ -860,11 +838,9 @@
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }
-    /* Do NOT pin width/left/right here. YTM's player bar is position:fixed and
-       already full-width; forcing width:auto !important is unnecessary and was
-       (wrongly) suspected of breaking the bar's collapse. The real stuck-arrow
-       cause was #player-bar-background intercepting pointer events — see that
-       rule. The transparent background below is all the Dynamic theme needs. */
+    /* Do NOT pin width/left/right here: YTM's player bar is position:fixed and
+       already full-width. The transparent background below is all the Dynamic
+       theme needs. */
     .ym-dynamic-page-bg-root.ym-dynamic-song-mode ytmusic-player-bar,
     .ym-dynamic-page-bg-root.ym-dynamic-home-mode ytmusic-player-bar,
     .ym-dynamic-page-bg-root.ym-dynamic-song-mode ytmusic-miniplayer,
@@ -937,9 +913,9 @@
     if (!pageBgRoot) return;
     const isSongPage = window.location.pathname === "/watch";
     // window.scrollY is the one scroll metric that does not have to flush style
-    // and layout first. documentElement.scrollTop and body.scrollTop both do,
-    // and this used to run straight inside a scroll handler - the profile showed
-    // it as "Recalculate style dynamic.js:766" for 18% of a 5 s recording.
+    // and layout first. documentElement.scrollTop and body.scrollTop both do, and
+    // inside a scroll handler that cost 18% of a 5 s recording in "Recalculate
+    // style".
     const scrollTop = Number(window.scrollY) || 0;
     // One class toggle on ytmusic-app invalidates the whole app AND makes
     // Chromium rebuild the compositor layer tree (Layerize was 29% of that same
@@ -1162,10 +1138,10 @@
 
   function ensureAudioContext() {
     if (audioContext && audioContext.state !== "closed") return audioContext;
-    // The old context can be closed by the browser while our source still
-    // points at it. Drop that stale graph before creating the replacement, or
-    // the media check below would see the old element/source as already
-    // attached and never reconnect the analyser.
+    // The old context can be closed by the browser while our source still points
+    // at it. Drop that stale graph before creating the replacement, or the media
+    // check below would see the old element/source as already attached and never
+    // reconnect the analyser.
     if (audioContext) {
       releaseAudioStream();
       audioAnalyser = null;
@@ -1411,9 +1387,9 @@
   // and a sane on-screen size.
   function findPlayingVideo() {
     // #ym-npv is the Now Playing rail: while it is open on a non-song page it
-    // PARKS YTM's live player inside its own art slot, so the video is no
-    // longer under any of the YTM containers below. Without this selector the
-    // page-wide Kawarp fell back to the still artwork.
+    // PARKS YTM's live player inside its own art slot, so the video is not under
+    // any of the YTM containers below. Without this selector the page-wide Kawarp
+    // would fall back to the still artwork.
     const nodes = document.querySelectorAll(
       "ytmusic-player-page video, #song-video video, ytmusic-player video, #ym-npv video"
     );
@@ -1437,10 +1413,10 @@
     if (!kawarpInstance || kawarpSuspended) return;
     // Cover-art-only: never follow the video. If one was being followed, the
     // block below hands the feed back to the cover art.
-    // ⭐ A CUSTOM BACKGROUND is the same rule: this runs on every
-    // tick and called loadVideo() unconditionally, so on the first track change to
-    // an MV it quietly replaced the uploaded image with the video. updateKawarp
-    // Background() already refused the video, but this second path did not.
+    // A CUSTOM BACKGROUND follows the same rule: this runs on every tick, so an
+    // unconditional loadVideo() would replace the uploaded image with the video
+    // on the first track change to an MV. updateKawarpBackground() refuses the
+    // video too.
     const usingCustom = customBgState === "ready" && !!customBgUrl;
     const v = (usingCustom || currentSettings.kawarpCoverArtOnly || !videoSamplingAllowed())
       ? null
@@ -1626,9 +1602,9 @@
       // Music videos: feed the live <video> so the backdrop moves with the
       // picture instead of sitting on a still. Kawarp samples a small colour
       // map, so this stays cheap. Audio tracks fall through to loadImage.
-      // ⭐ A custom background must not be hijacked by the playing video. This
-      // branch runs BEFORE the source comparison, so an MV would always win and
-      // the uploaded image never appeared.
+      // A custom background must not be hijacked by the playing video. This
+      // branch runs BEFORE the source comparison, so without the check an MV
+      // would always win and the uploaded image would never appear.
       const usingCustom = customBgState === "ready" && !!customBgUrl;
       // The animated album cover outranks a music video: when the Animated
       // Artwork add-on has a loop running, that IS what is on screen behind the
@@ -1732,11 +1708,12 @@
     if (pageBgRoot) {
       rootObserver = new MutationObserver(() => {
         // YTM mutates its DOM continuously (player clock, queue, hover cards).
-        // Remounting on every batch ran getComputedStyle on the app root and
-        // reset pageChromeState, so applyPageChrome re-toggled three classes on
-        // ytmusic-app many times a second - a full style + compositor rebuild
-        // each time. Only remount when the host or root was actually detached
-        // (route change); size changes are covered by the ResizeObserver.
+        // Remounting on every batch would run getComputedStyle on the app root
+        // and reset pageChromeState, so applyPageChrome would re-toggle three
+        // classes on ytmusic-app many times a second, a full style + compositor
+        // rebuild each time. Only remount when the host or root was actually
+        // detached (route change); size changes are covered by the
+        // ResizeObserver.
         if (!pageBgHost || !pageBgHost.isConnected || !pageBgRoot || !pageBgRoot.isConnected) {
           mountPageBackground();
         }
@@ -1786,9 +1763,8 @@
       const returningFromEditor = kawarpCoveredByEditor;
       kawarpCoveredByEditor = false;
       syncPageChrome();
-      // ⭐ YTM replaces the app's children on a route change (Home -> watch), which
-      // detached the background host and made the custom image "disappear when I
-      // switched to the home tab". Re-mount whenever it is gone.
+      // YTM replaces the app's children on a route change (Home -> watch), which
+      // detaches the background host. Re-mount whenever it is gone.
       if (pageBgHost && !pageBgHost.isConnected) mountPageBackground();
       if (customBgState === "ready" && customBgUrl && !currentSettings.customBgKawarp) {
         showCustomImg();
@@ -1818,11 +1794,9 @@
       if (at !== -1) registered.splice(at, 1);
     } catch (_) {}
     // Stop painting and hand the page back FIRST. Everything that follows can
-    // throw - dispose() on a lost WebGL context, a half-torn audio graph, a node
-    // YouTube re-rendered underneath us - and when one of them did, the cleanup
-    // below it never ran: the backdrop stayed on screen until a reload. That is
-    // the "I turned Kawarp off and it's still there" report. Nothing about the
-    // add-on's own state is allowed to keep the page looking themed.
+    // throw (dispose() on a lost WebGL context, a half-torn audio graph, a node
+    // YouTube re-rendered underneath us), and a throw would skip the cleanup
+    // below it and leave the backdrop on screen until a reload.
     try { if (raf) cancelAnimationFrame(raf); } catch (_) {}
     raf = 0;
     try { if (pageChromeRaf) cancelAnimationFrame(pageChromeRaf); } catch (_) {}
@@ -1841,9 +1815,8 @@
     // Sweep by class, not by reference. The Synced Lyrics add-on reparents this
     // add-on's Kawarp canvas into its own fullscreen container while it owns the
     // backdrop, so the canvas can outlive the host it was built in and keep
-    // painting the artwork after the theme has been switched off — the "it turns
-    // off the player-bar blur but the background Kawarp stays" report. An
-    // earlier instance that stopped half-way leaves the same debris.
+    // painting the artwork after the theme has been switched off. An earlier
+    // instance that stopped half-way leaves the same debris.
     try {
       document.querySelectorAll(
         ".ym-dynamic-page-bg-host, .ym-dynamic-kawarp-bg, .ym-dynamic-kawarp-shade, .ym-dynamic-bar-blur"

@@ -12,11 +12,9 @@
      for free. */
   let rendererKitPublished = false;
   // `force` exists because the kit holds the SPLINE OBJECTS, and
-  // applySimpleLyricsSplines() REPLACES them — a consumer would otherwise keep the
-  // normal-mode curves for the whole session (the one-shot guard below made the
-  // re-publish a no-op, which is why the PiP's Apple Music mode kept bouncing:
-  // normal Y-offset is 0 -> -1/60 -> 0, i.e. down and BACK, while Simple is a
-  // monotonic 0 -> -0.033).
+  // applySimpleLyricsSplines() REPLACES them — a consumer would otherwise keep
+  // the normal-mode curves for the whole session (normal Y-offset is 0 -> -1/60
+  // -> 0, i.e. down and BACK, while Simple is a monotonic 0 -> -0.033).
   function publishRendererKit(force) {
     if (rendererKitPublished && !force) return;
     if (!window.YTMod || !window.YTMod.bus) return;
@@ -60,17 +58,15 @@
     } catch (e) {}
   }
 
-  // A line's PLAIN TEXT, with spaces between words.
-  // Joining the syllables with "" is wrong: `IsPartOfWord` means "glues to the
-  // NEXT syllable" (parseTTML infers it from the absence of whitespace between
-  // spans — see the word-scan above), so a space belongs before every syllable
-  // whose PREDECESSOR is not part of a word. The empty join produced
-  // "Breadonmelikeabaker" for syllable-level lyrics, which
-  // then rendered as one giant word on the share card. The panel itself never
-  // showed this because it renders from `words`, not from `text` — but `text`
-  // is a published bus field, so every consumer was getting the broken form.
-  // Module scope (not inside publishLyricLines) so the on-device translator
-  // reads the SAME text the bus publishes.
+  // A line's PLAIN TEXT, with spaces between words. Joining the syllables with
+  // "" is wrong: `IsPartOfWord` means "glues to the NEXT syllable" (parseTTML
+  // infers it from the absence of whitespace between spans — see the word-scan
+  // above), so a space belongs before every syllable whose PREDECESSOR is not
+  // part of a word. An empty join gives "Breadonmelikeabaker" for
+  // syllable-level lyrics. The panel renders from `words`, but `text` is a
+  // published bus field that other consumers show as is. Module scope (not
+  // inside publishLyricLines) so the on-device translator reads the SAME text
+  // the bus publishes.
   function syllablesToText(syllables) {
     const list = syllables || [];
     let out = "";
@@ -93,7 +89,7 @@
     if (!window.YTMod || !window.YTMod.bus) return;
     publishRendererKit(); // before the lines, so a consumer has the springs ready
     let track = null;
-    try { track = typeof getCurrentTrack === "function" ? getCurrentTrack() : null; } catch (e) {}
+    try { track = getCurrentTrack(); } catch (e) {}
 
     // One syllable -> the same shape makeWord()/makeLetterGroup() consume, so a
     // consumer can reproduce the exact markup: .word vs .letterGroup > .letter,
@@ -109,7 +105,6 @@
             !lineTimed &&
             !w.DisableLetterAnimation &&
             !w.disableLetterAnimation &&
-            typeof isLetterCapable === "function" &&
             isLetterCapable(w.Text, endMs - startMs);
         } catch (e) {}
         return {
@@ -395,8 +390,7 @@
     // The scroll position is now meaningless: the PREVIOUS song's scrollTop is
     // still in effect (the reset above is static-only) against completely
     // different line geometry. Place the camera instantly. Letting the spring
-    // handle it is what made a new song glide all the way up from the last
-    // song's final line.
+    // handle it would glide all the way up from the last song's final line.
     if (braccatoOwnsTrack()) {
       recentreUntilMs = 0;
       manualScrollActive = false;
@@ -426,11 +420,9 @@
 
   // TTML time expressions come in three shapes and one file can MIX them:
   // "59.505" (plain seconds), "1:00.124" (minutes:seconds) and "1:02:03.456"
-  // (hours:minutes:seconds). The old parser returned early whenever the value
-  // had no colon, so every plain-seconds timestamp kept its old value while the
-  // colon ones moved by the offset. A line straddling 60 s then had its begin
-  // frozen and its end shifted - the words stretched across the whole verse -
-  // and the first minute of the song looked like no offset had been applied.
+  // (hours:minutes:seconds). All of them have to move by the offset: a line
+  // straddling 60 s with only its end shifted would stretch its words across
+  // the whole verse.
   function parseTTMLTimeMs(value) {
     const text = String(value == null ? "" : value).trim();
     // Reject anything that is not a bare time: "2:35.926", "59.505", "1:02:03.4".

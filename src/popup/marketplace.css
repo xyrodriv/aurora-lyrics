@@ -579,62 +579,8 @@ article > .install {
   transform: rotate(-22deg) scale(1.6);
   mask-image: linear-gradient(to right, #000, transparent);
 }
-.visual-record {
-  background-image: linear-gradient(140deg, #ffe6e6, #ff8b99 55%, #bf304d);
-}
-.vinyl,
-.sleeve,
-.album {
-  position: absolute;
-  aspect-ratio: 1;
-  width: 36%;
-  box-shadow: 0 2cqw 6cqw #1c052d55;
-}
-.vinyl {
-  transform: translateX(36%);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, #111 2%, #ffcbbc 2.3% 19%, transparent 19.5%),
-    repeating-radial-gradient(#fff1 0 0.12cqw, transparent 0.28cqw 0.6cqw),
-    repeating-conic-gradient(#100e15, #373542 30deg, #100d13 60deg, #131017 180deg);
-}
-.sleeve,
-.album {
-  background: url(art/sun.webp) center/cover;
-  border-radius: 7%;
-  transform: translateX(-26%);
-}
-.album:first-child {
-  transform: translateX(-84%) rotate(-14deg);
-  background-image: url(art/dawn.webp);
-}
-.album:nth-child(2) {
-  transform: translateX(84%) rotate(14deg);
-  background-image: url(art/kawarp.webp);
-}
-.album:last-child {
-  transform: none;
-}
-.motion {
-  width: 62%;
-  height: 57%;
-  position: relative;
-  transform: skew(-12deg);
-}
-.motion i {
-  position: absolute;
-  left: calc(var(--n) * 6%);
-  width: 38%;
-  height: 100%;
-  background: linear-gradient(135deg, #fff4, #ffe8d9);
-  border: 1px solid #fff9;
-  opacity: calc(0.07 + var(--n) * 0.078);
-  border-radius: 20%;
-  transform: rotate(calc((var(--n) - 11) * 4deg));
-}
 .pip,
 .mini,
-.window,
 .visual-keys kbd {
   border: 1px solid #fff4;
   border-radius: 3cqw;
@@ -648,8 +594,7 @@ article > .install {
 .pip {
   padding: 9cqw 6cqw;
 }
-.mini,
-.window {
+.mini {
   display: flex;
   gap: 2.7cqw;
   align-items: center;
@@ -660,8 +605,7 @@ article > .install {
   height: 5cqw;
   fill: white;
 }
-.mini i,
-.window i {
+.mini i {
   display: block;
   width: 14cqw;
   aspect-ratio: 1;
@@ -676,12 +620,6 @@ article > .install {
 .tall i {
   grid-column: 1/-1;
   width: 25cqw;
-}
-.window i:nth-child(2) {
-  background-image: url(art/art.webp);
-}
-.window i:last-child {
-  background-image: url(art/dawn.webp);
 }
 .visual-keys kbd {
   background: #fff6e9;

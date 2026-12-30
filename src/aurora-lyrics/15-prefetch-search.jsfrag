@@ -836,8 +836,7 @@
     // The next track is prefetched on the housekeeping clock once this one is
     // ten seconds from the end, not here: see maybePrefetchNextTrackLyrics().
     const lyricsRequest = fetchLRCLyrics(track, key, switchedSong);
-    // The old .finally chain also swallowed a rejection; keep that behavior now
-    // that nothing needs to run after this request.
+    // A rejection is swallowed on purpose: nothing runs after this request.
     if (lyricsRequest && typeof lyricsRequest.catch === "function") {
       lyricsRequest.catch(() => {});
     }

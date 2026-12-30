@@ -157,7 +157,7 @@
     braccatoDeactivate();
     // Drop the SDK client/frame and its in-flight lookups before removing the
     // panel the challenge box may be anchored to.
-    if (typeof resetSpicySdk === "function") resetSpicySdk();
+    resetSpicySdk();
     if (panelEl) panelEl.remove();
     const optsOverlay = document.querySelector(".ym-sl-options-overlay");
     if (optsOverlay) optsOverlay.remove();

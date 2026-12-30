@@ -1,8 +1,6 @@
 /*
  * Snippet — "Track-change notification".
  *
- * v0.2.0.
- *
  * A real Windows notification on every track change, with the cover art. That
  * is reachable directly from the page: `new Notification(title, opts)`
  * raises a genuine OS notification, and `icon` takes a URL — so the player bar's

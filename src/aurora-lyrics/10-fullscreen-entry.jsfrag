@@ -50,11 +50,11 @@
         { duration: FS_ANIM_MS + 40, easing: "cubic-bezier(.22, .61, .36, 1)" }
       );
     }
-    //: the media/lyrics panes are transitioned on left/width, so
-    // applying the entry layout to them animates them sliding in from the CSS
-    // default (side) — a visible "side layout" flash on cover-art entry. Hold
-    // transitions off until the first paint, then drop the class (the double-rAF
-    // in buildFullscreenControls does the actual removal so the opacity fade is
+    // The media/lyrics panes are transitioned on left/width, so applying the
+    // entry layout to them animates them sliding in from the CSS default (side)
+    // — a visible "side layout" flash on cover-art entry. Hold transitions off
+    // until the first paint, then drop the class (the double-rAF in
+    // buildFullscreenControls does the actual removal so the opacity fade is
     // live too). Layout cycling on the cycle button keeps animating normally.
     fsOverlay.classList.add("ym-sl-fs-no-anim");
     // The artwork's layout switch. Built here so it exists
@@ -75,13 +75,12 @@
       " \"SF Pro Display\", \"SF Pro Text\", \"SF Pro\", -apple-system," +
       " BlinkMacSystemFont, \"Helvetica Neue\", \"Segoe UI\", Arial, sans-serif";
     // The renderer loads SpicyLyrics inside its own mount point, which can
-    // leave light-DOM elements (like this title) without the family. Re-pin
-    // the stylesheet at document level so the @font-face is visible here too.
-    // Bundled stylesheet only: the old live fonts.spikerko.org link was
-    // unpinned and carried no integrity check, so a compromise of that host
-    // meant attacker-controlled CSS on every YouTube Music page. If the
-    // bundled link cannot load, the inline fontFamily above still applies
-    // (falling through to the next family in the stack).
+    // leave light-DOM elements (like this title) without the family. Re-pin the
+    // stylesheet at document level so the @font-face is visible here too.
+    // Bundled stylesheet only, never a live remote link: that would be unpinned
+    // with no integrity check. If the bundled link cannot load, the inline
+    // fontFamily above still applies (falling through to the next family in the
+    // stack).
     try {
       if (SPICY_LYRICS_FONT_CSS && !document.querySelector("link[data-aurora-spicy-font]")) {
         const fontLink = document.createElement("link");
@@ -120,15 +119,11 @@
     mountFsAvSwitch();
     refreshEmptyRequest();
 
-    // (The "See all" full-queue panel was removed: click-to-jump was
-    // abandoned, so there is nothing left to open. The Next up list above is
-    // now display-only.)
     refreshFsTitle();
     // Kick the media reconcile NOW instead of waiting up to 2s for the refresh
     // tick. Entry builds the static cover card immediately, but the animated
-    // cover's lookup was only ever started by the tick — so entering fullscreen
-    // on a track whose art was already CACHED still showed the YTM cover first for
-    // up to two seconds before the animated one appeared.
+    // cover's lookup would otherwise wait for the tick, even when that art is
+    // already CACHED.
     reconcileFsMediaArt();
     // Long-title marquee: re-measure whenever the title's box changes width
     // (viewport resize, pane resize, font swap). updateFsTitleMarquee() itself
@@ -193,18 +188,16 @@
       setFsVideoLayout(true);
       publishFsVideoAspect(video);
 
-      // Ambient backdrop: Kawarp fed by the LIVE video. This replaces the old
-      // low-res blurred/dimmed copy of the video, which cost a full-viewport
-      // canvas blur every frame and looked muddier. The 2D
-      // canvas is created but left blank; it only starts drawing if Kawarp is
-      // unavailable (no WebGL / Dynamic add-on off).
+      // Ambient backdrop: Kawarp fed by the LIVE video. The 2D canvas is
+      // created but left blank; it only starts drawing if Kawarp is unavailable
+      // (no WebGL / Dynamic add-on off).
       fsBgCanvas = h("canvas", { class: "ym-sl-fs-bg-canvas" });
       fsBgCtx = fsBgCanvas.getContext("2d", { alpha: false });
       fsOverlay.insertBefore(fsBgCanvas, fsMediaHost);
       fsBgLastDrawAt = 0;
-      // findPlayerVideo() returns the <video> itself, not a container — querying
-      // a video inside a video returns null, which silently started Kawarp with
-      // no source at all.
+      // findPlayerVideo() returns the <video> itself, not a container —
+      // querying a video inside a video returns null, which would silently
+      // start Kawarp with no source at all.
       const liveVideoEl = video.tagName === "VIDEO" ? video : video.querySelector("video");
       startFullscreenKawarp("", liveVideoEl).then((ok) => {
         if (ok || !fsActive) return;
@@ -228,11 +221,10 @@
       video.style.setProperty("height", "100%", "important");
       video.style.setProperty("max-width", "none", "important");
       video.style.setProperty("max-height", "none", "important");
-      // Fill the media pane edge-to-edge so the 16:9 video never leaves the
-      // two horizontal black bars reported on. The video is
-      // cropped instead of letterboxed - matches what Ableton / Spicy do for
-      // their fullscreen MV pane, and the host already has rounded corners
-      // so the cropped edges look intentional rather than truncated.
+      // Fill the media pane edge-to-edge so a 16:9 video never leaves two
+      // horizontal black bars. The video is cropped instead of letterboxed, and
+      // the host's rounded corners make the cropped edges look intentional
+      // rather than truncated.
       video.style.setProperty("object-fit", "cover", "important");
       video.style.setProperty("background", "transparent", "important");
       // Reparenting a media element can pause it in some engines; nudge it back.
@@ -251,16 +243,11 @@
       const artUrl = (track && track.artworkUrl) || getDomArtworkUrl();
       if (artUrl) {
         // CREATE-OR-REUSE, never create unconditionally. reconcileFsMediaArt()
-        // already ran above (it is kicked right after the art video is adopted)
-        // and it calls ensureFsArtImg(), so by the time we get here the card
-        // usually EXISTS already. Assigning a fresh <img> over it orphaned the
-        // first one in the pane: both are IMG.ym-sl-fs-art with the same src, the
-        // flex row squeezes them to half width each, and the orphan is only
-        // cleaned up by the next 2s tick — two covers side by side on entry.
-        // Live-captured on the real page:
-        //   'IMG.ym-sl-fs-art 583x583 block/1 | IMG.ym-sl-fs-art 583x583 block/1'
-        // then one card, ~2s later. ensureFsArtImg() also removes any stray card,
-        // so this is the same single-create point reconcile uses.
+        // already ran above and calls ensureFsArtImg(), so the card usually
+        // EXISTS by now. Assigning a fresh <img> over it would orphan the first
+        // one and show two covers side by side until the next 2s tick.
+        // ensureFsArtImg() also removes any stray card, so this is the same
+        // single-create point reconcile uses.
         const card = ensureFsArtImg();
         if (card) {
           setFsArtSrc(card, hiResArt(artUrl));
@@ -279,8 +266,8 @@
     buildFullscreenControls();
     if (fsPlayerControls) fsTitleRO.observe(fsPlayerControls);
     // Detaching a scrollable element resets its scrollTop to 0, so without this
-    // fullscreen always opened on the TOP of the song no matter where the
-    // playhead was. The recentre window also rides out the overlay's entrance
+    // fullscreen would always open on the TOP of the song no matter where the
+    // playhead is. The recentre window also rides out the overlay's entrance
     // layout, which is still moving for a few frames after this point.
     if (braccatoOwnsTrack()) {
       braccatoRecoverScroll();
@@ -299,12 +286,8 @@
       // switches from cover art to the live video (or back). Without this,
       // fullscreen opened on a no-MV track is stuck on cover art forever.
       syncFsVideoMode();
-      // No band re-derive here any more. This tick used to be
-      // the only thing that noticed a viewport resize and moved the chrome; the
-      // chrome is anchored to the overlay's own bottom now, so it follows a
-      // resize by itself.
-      // Catch a track change between a live video and a still upload
-      // (Official Audio / Lyric Video) while staying in MV mode. Idempotent.
+      // Catch a track change between a live video and a still upload (Official
+      // Audio / Lyric Video) while staying in MV mode. Idempotent.
       applyStaticVideoBackdrop();
       const t = getCurrentTrack();
       const u = t && t.artworkUrl;
@@ -343,9 +326,8 @@
 
   function exitFullscreenMode(immediate) {
     if (!fsActive) return;
-    // Strictly boolean. The Exit button used to bind this straight to the click
-    // handler, so `immediate` was a MouseEvent — truthy — and every click tore
-    // the overlay down without the fade. A caller that means "now" passes true.
+    // Strictly boolean: a MouseEvent passed in by a click handler is truthy and
+    // would skip the fade. A caller that means "now" passes true.
     immediate = immediate === true;
     if (fsExitAnimation) {
       if (!immediate) return;             // a close is already in flight
@@ -402,8 +384,6 @@
     if (fsChromeFadeHealTimer) { clearTimeout(fsChromeFadeHealTimer); fsChromeFadeHealTimer = 0; }
     // Same for the minimum-hold deferred restore (FS_CHROME_FADE_MIN_MS).
     if (fsChromeFadeHoldTimer) { clearTimeout(fsChromeFadeHoldTimer); fsChromeFadeHoldTimer = 0; }
-    // The .ym-sl-fs-swapping chrome fade that used to need clearing here is gone
-    // — the mode swap no longer fades the controls at all.
     fsActive = false;
     fsNativeRequested = false;
     stopFsIdleTracking();
@@ -489,8 +469,6 @@
     ++fsArtImgSeq;
     stopFsLayoutFade();
     fsLayoutApplied = false;
-    const fsOptionsOverlay = document.querySelector(".ym-sl-fs-options-overlay");
-    if (fsOptionsOverlay) fsOptionsOverlay.remove();
     if (fsSavedHtmlOverflow !== null) {
       document.documentElement.style.overflow = fsSavedHtmlOverflow;
       fsSavedHtmlOverflow = null;
@@ -572,14 +550,13 @@
     fsSavedPanel = null;
   }
 
-  // Escape: let the BROWSER drive it. The old handler called preventDefault()
-  // and then exitFullscreenMode() itself, which suppressed Chrome's own
-  // "Escape leaves fullscreen" path and did not reliably land either - so Esc
-  // appeared to do nothing. With no preventDefault the browser
-  // exits fullscreen and the fullscreenchange handler below unwinds our
-  // overlay, which is the same path F11 and the browser chrome already use.
-  // The explicit exit is kept ONLY for the case where native fullscreen never
-  // engaged (requestFullscreen can be refused), where no fullscreenchange fires.
+  // Escape: let the BROWSER drive it. Calling preventDefault() here would
+  // suppress Chrome's own "Escape leaves fullscreen" path. With no
+  // preventDefault the browser exits fullscreen and the fullscreenchange
+  // handler below unwinds our overlay, which is the same path F11 and the
+  // browser chrome already use. The explicit exit is kept ONLY for the case
+  // where native fullscreen never engaged (requestFullscreen can be refused),
+  // where no fullscreenchange fires.
   //
   // Arrow keys: every fullscreen player — YouTube's own included —
   // seeks with Left/Right and changes the volume with Up/Down, and YTM's page has
@@ -673,21 +650,20 @@
   }
 
   /* ---- redirect YTM's own video fullscreen button ------------------------
-     YTM's video chrome has its own "Enter full screen" button. Clicking it used
-     to switch YTM into its page-level fullscreen view (not the Fullscreen API -
-     YTM just hides its own UI), which fought our overlay. Redirect that click
+     YTM's video chrome has its own "Enter full screen" button. Clicking it
+     switches YTM into its page-level fullscreen view (not the Fullscreen API -
+     YTM just hides its own UI), which fights our overlay. Redirect that click
      into enterFullscreenMode() so the affordance feels native and there is only
-     ever one fullscreen.
-     Registered once, in the capture phase on WINDOW so it runs before anything
-     YTM bound on the button or on document. `tap` is intercepted as well as
-     `click` because YTM's button is a Polymer yt-icon-button, which can be
-     driven by Polymer's gesture event rather than a plain click.
-     Matched on aria-label rather than a class: the button's only stable hook is
-     aria-label="Enter full screen" (its class is the generic
-     "style-scope yt-icon-button"), so the test is a loose regex over that label.
-     It deliberately does NOT match "Exit full screen" - that label only exists
-     while YTM is in its own fullscreen, which this prevents, and hijacking it
-     would leave no way out.
+     ever one fullscreen. Registered once, in the capture phase on WINDOW so it
+     runs before anything YTM bound on the button or on document. `tap` is
+     intercepted as well as `click` because YTM's button is a Polymer
+     yt-icon-button, which can be driven by Polymer's gesture event rather than
+     a plain click. Matched on aria-label rather than a class: the button's only
+     stable hook is aria-label="Enter full screen" (its class is the generic
+     "style-scope yt-icon-button"), so the test is a loose regex over that
+     label. It deliberately does NOT match "Exit full screen" - that label only
+     exists while YTM is in its own fullscreen, which this prevents, and
+     hijacking it would leave no way out.
 
      Double-clicking the artwork/video is YTM's other fullscreen affordance
      (its `ytmusic-player` handler calls playerUiService.toggleFullscreen()).
@@ -833,13 +809,13 @@
     }, 400);
   }
 
-  // YTM disables the native Lyrics tab (disabled + aria-disabled + tabindex -1 +
-  // inline pointer-events:none) whenever the track has no lyrics on YTM. Aurora
-  // enables it so its own lyrics can live in the REAL tab.
-  // PATTERN (from the Better Lyrics extension): observe ONLY the tab, react ONLY to
-  // the `disabled` attribute, and NEVER touch `class` from the observer. Observing
-  // the whole bar and mutating on every mutation is an infinite feedback loop that
-  // freezes the page (that is what broke take 1).
+  // YTM disables the native Lyrics tab (disabled + aria-disabled + tabindex -1
+  // + inline pointer-events:none) whenever the track has no lyrics on YTM.
+  // Aurora enables it so its own lyrics can live in the REAL tab. PATTERN (from
+  // the Better Lyrics extension): observe ONLY the tab, react ONLY to the
+  // `disabled` attribute, and NEVER touch `class` from the observer. Observing
+  // the whole bar and mutating on every mutation is an infinite feedback loop
+  // that freezes the page.
   function enableLyricsTab(tab) {
     if (!tab) return;
     if (lyricsTabObserver) lyricsTabObserver.disconnect();

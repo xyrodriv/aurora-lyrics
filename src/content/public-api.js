@@ -520,9 +520,9 @@
               artist,
               durationMs: rendererDurationMs(item),
               // Carried so the fullscreen pane can PRELOAD the next cover while
-              // the current track is still playing — an MV -> audio skip then
-              // has a decoded image ready instead of showing an empty pane
-              //. Best-effort: absent on some queue shapes.
+              // the current track is still playing, so an MV -> audio skip then
+              // has a decoded image ready instead of showing an empty pane.
+              // Best-effort: absent on some queue shapes.
               artworkUrl: pickArtworkUrl(item.thumbnail && item.thumbnail.thumbnails),
             };
           }
@@ -730,8 +730,9 @@
     return new Promise((res, rej) => {
       const id = "c" + (++seq);
       const done = (err, result) => err ? rej(new Error(err)) : res(result);
-      // A lost reply (the content script reloaded mid-command) used to leave the
-      // promise and its pending entry alive forever, hanging every awaited call.
+      // Without this, a lost reply (the content script reloaded mid-command)
+      // would leave the promise and its pending entry alive forever, hanging
+      // every awaited call.
       const timer = setTimeout(() => {
         if (!pending[id]) return;
         delete pending[id];
@@ -1183,8 +1184,7 @@
 
   /* ---- player bar: a progress line that moves like time -------------------
      YouTube steps the seek slider in whole seconds, so the played line and the
-     dot at its end jump a second at a time — the snap hit in fullscreen on a
-     word-by-word track, on. While the switch is on, both pieces follow the
+     dot at its end jump a second at a time. While the switch is on, both pieces follow the
      song clock instead: the line is the bar's own scaleX and the dot is the knob
      slid by a transform.
 

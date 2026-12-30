@@ -152,10 +152,9 @@
       try {
         amllPlayer.resetScroll();
         // resetScroll() only clears the engine's manual offset and suspension
-        // flags; it does not re-run layout. Without this the view stayed put
-        // until the next line diff happened to call calcLayout, which is the
-        // "click does nothing, next line jumps" bug. Use the seek reason so
-        // the engine re-resolves the focus target immediately.
+        // flags; it does not re-run layout. Without this the view stays put
+        // until the next line diff calls calcLayout. Use the seek reason so the
+        // engine re-resolves the focus target immediately.
         if (typeof amllPlayer.calcLayout === "function") {
           amllPlayer.calcLayout("seek");
         }
@@ -219,9 +218,9 @@
       clearTimeout(manualScrollReturnTimer);
       manualScrollReturnTimer = 0;
     }
-    // Spicy keeps the user's scroll position: the pill is the way back, and
-    // the idle timer pulling them back to the playhead read as the panel
-    // fighting their scroll. AMLL path is unchanged.
+    // Spicy keeps the user's scroll position: the pill is the way back, and an
+    // idle timer pulling them back to the playhead reads as the panel fighting
+    // their scroll.
     if (amllSpicyTrack) return;
     manualScrollReturnTimer = window.setTimeout(() => {
       manualScrollReturnTimer = 0;
@@ -282,8 +281,8 @@
   }
 
   /* ---- auto-scroll ---------------------------------------------------------
-     One scroll position, THREE ways to reach it — and conflating the last two is
-     what made "smooth scrolling off" hard-cut between lines.
+     One scroll position, THREE ways to reach it. Do not conflate the last two:
+     "smooth scrolling off" must not hard-cut between lines.
 
        * spring glide (smoothScrolling ON) — a Fraktality `spr` spring, critically
          damped, RETARGETABLE, and it KEEPS ITS VELOCITY across retargets. This is
@@ -298,34 +297,19 @@
          under the camera, so animating to catch up would be a lie about what just
          happened.
 
-     Why a SPRING and not a fixed-duration tween (which is what this used to be): a
-     tween restarts from zero velocity every time the target moves, so on a fast
-     song — a new line every ~400ms — it never actually arrives and the panel reads
-     as stop-start. A spring handed a new target mid-flight just bends the curve
-     and carries on. Damping is critical (zeta 1.0), so there is no overshoot: a
-     lyric panel that wobbles past its line looks broken, not bouncy. */
+     Why a SPRING and not a fixed-duration tween: a tween restarts from zero
+     velocity every time the target moves, so on a fast song — a new line every
+     ~400ms — it never actually arrives and the panel reads as stop-start. A
+     spring handed a new target mid-flight just bends the curve and carries on.
+     Damping is critical (zeta 1.0), so there is no overshoot: a lyric panel
+     that wobbles past its line looks broken, not bouncy. */
 
-  /* The single scrollTop writer. `hard` picks the behaviour, and the difference
-     is load-bearing rather than cosmetic:
-
-       hard === true  -> behavior: "instant". This is the ONLY way to override the
-         element's own `scroll-behavior: smooth`; passing "auto" does not cancel
-         it, it DEFERS to it. Every per-frame writer (the spring, the static-lyrics
-         lerp) must use it, or each frame would kick off its own eased animation
-         and the two would fight — the spring would crawl and never satisfy its
-         settle test.
-
-       hard === false -> behavior: "auto" -> the CSS ease. One-shot only: issued
-         when the target CHANGES (once per line), never per frame. */
   /* ---- line-follow glide: a SPRING (upstream 6.3.153's model) ---
      Upstream drives its smooth scroll with a Fraktality `spr` spring
-     (LyricsVirtualizer._smoothScrollToIndex): critically damped, ~0.8s to settle,
-     and — the part that matters — a RETARGET MID-FLIGHT KEEPS THE VELOCITY, so
-     back-to-back line changes read as ONE continuous glide instead of restarting.
-     We already carry that exact Spring class (see 03-animation-primitives); the
-     scroll simply never used it. This replaced a custom 1100ms ease-out-quartic
-     tween, which restarted from zero velocity every line and so never settled on
-     a fast song. */
+     (LyricsVirtualizer._smoothScrollToIndex): critically damped, ~0.8s to
+     settle, and — the part that matters — a RETARGET MID-FLIGHT KEEPS THE
+     VELOCITY, so back-to-back line changes read as ONE continuous glide instead
+     of restarting. The Spring class is in 03-animation-primitives. */
   const SCROLL_GLIDE_FREQ = 1;          // Hz    — upstream SMOOTH_SCROLL_FREQUENCY
   const SCROLL_GLIDE_DAMPING = 1;       // ratio — 1 = critically damped, no overshoot
   const SCROLL_GLIDE_SETTLE_PX = 0.25;  // within this of the goal...
@@ -342,10 +326,11 @@
   let scrollGlideLastWhole = null;
   let scrollGlideReconciles = 0;
   let scrollGlideFraction = 0;
-  // Cached at RETARGET only. Reading scrollHeight per frame is a forced synchronous
-  // layout right after a scroll write — the classic thrash that made the glide
-  // stutter. The geometry only really changes on a line change (adaptive spacing),
-  // and every line change is a retarget, so re-reading here is enough.
+  // Cached at RETARGET only. Reading scrollHeight per frame is a forced
+  // synchronous layout right after a scroll write — the classic thrash that
+  // makes a glide stutter. The geometry only really changes on a line change
+  // (adaptive spacing), and every line change is a retarget, so re-reading here
+  // is enough.
   let scrollGlideMaxScroll = 0;
 
   // The glide is a scroll animation like any other, so a reduced-motion request
@@ -386,11 +371,11 @@
     if (!lineScrollEl) return;
     // Quantised to a quarter pixel. The carry exists to stop the list ticking a
     // whole pixel at the slow end of the glide, and a 0.25px step is far below
-    // the granularity that fixes - but writing it at frame resolution (the old
-    // 0.01px epsilon) changed the scrollport's transform on EVERY frame, and a
-    // changed transform repaints the whole transformed subtree. In fullscreen
-    // that subtree is a 1080px-tall, masked lyric column: measured 17.7ms per
-    // frame with the per-frame carry, 11.9ms with the transform pinned.
+    // the granularity that fixes - but writing it at frame resolution (0.01px)
+    // changes the scrollport's transform on EVERY frame, and a changed
+    // transform repaints the whole transformed subtree. In fullscreen that
+    // subtree is a 1080px-tall, masked lyric column: measured 17.7ms per frame
+    // with the per-frame carry, 11.9ms with the transform pinned.
     const quantised = Math.round(fraction * 4) / 4;
     if (quantised === scrollGlideFraction) return;
     scrollGlideFraction = quantised;
@@ -506,17 +491,10 @@
     writeScrollTop(clamped, false);
   }
 
-  /* The old naive-Euler scroll spring lived here (SCROLL_SPRING_STIFFNESS/DAMPING,
-     stepScrollSpring, stopScrollSpring). It was DEAD — its target was never set
-     from outside — and it is superseded by the glide above, which drives the exact
-     `spr` Spring class (frame-rate independent, velocity-carrying) instead of
-     hand-integrated Euler steps. Removed; the four lifecycle sites now
-     call stopScrollGlide(). */
-
   function scrollActiveLineIntoView(element, force) {
     if (!lineScrollEl || !element || (manualScrollActive && !force)) return;
-    // The old implementation cancelled its rAF here. The spring has no timer to
-    // cancel: retargeting IS the cancellation, and it keeps the velocity.
+    // The spring has no timer to cancel: retargeting IS the cancellation, and
+    // it keeps the velocity.
     const lineRect = element.getBoundingClientRect();
     const viewportRect = lineScrollEl.getBoundingClientRect();
     const lineCenter = lineRect.top + lineRect.height / 2;
@@ -537,19 +515,19 @@
     // on a new track it means gliding all the way up from the previous song's
     // final line.
     //
-    // Note what is deliberately NOT here any more: `!currentSettings.smoothScrolling`.
-    // Treating "smooth scrolling off" as "immediate" is exactly what made every
-    // line change hard-cut; setScrollTarget now routes that case to the element's
-    // own CSS ease instead.
+    // Note what is deliberately NOT here: `!currentSettings.smoothScrolling`.
+    // Treating "smooth scrolling off" as "immediate" would make every line
+    // change hard-cut; setScrollTarget routes that case to the element's own
+    // CSS ease instead.
     const immediate = pendingInstantScroll;
     pendingInstantScroll = false;
     setScrollTarget(target, immediate);
   }
 
   /* ---- re-centring after a structural change --------------------------------
-     Four different events leave the panel showing the WRONG PART OF THE SONG, and
-     they all failed the same way: the position was invalidated, and nothing
-     re-placed it until the next line change happened to retarget the spring.
+     Four different events leave the panel showing the WRONG PART OF THE SONG,
+     all for the same reason: the position is invalidated, and nothing re-places
+     it until the next line change retargets the spring.
 
        1. New track. The `scrollTop = 0` reset in buildRendererLines is
           static-lyrics-only, so synced lyrics keep the PREVIOUS song's bottom
@@ -561,9 +539,8 @@
           so the geometry moves around a stale scrollTop.
        4. Leaving fullscreen, for the same reason as (2).
 
-     All four are the same complaint — "the camera doesn't stay on the active
-     line" — so they share one mechanism. Instant, because in none of these cases
-     did the user move the playhead: the layout moved around it. */
+     All four share one mechanism. Instant, because in none of these cases did
+     the user move the playhead: the layout moved around it. */
   function recentreActiveLineNow() {
     // Never fight a user who is browsing lyrics by hand.
     if (manualScrollActive) return;
@@ -589,12 +566,11 @@
 
      At the end of a track the scroll sits on the final lines, and on the next
      pass there is no active line at all until the first lyric starts - so the
-     normal line-follow retarget has nothing to aim at and the panel sat at the
-     bottom for the whole intro, then glided the entire song height in one
-     sweep once line 1 finally began (, repeat-one in fullscreen).
-     Place it NOW, on the line the new position belongs to (the first line when
-     the pass starts in an intro), and do not animate: the user did not scroll,
-     the track restarted. */
+     normal line-follow retarget has nothing to aim at: the panel would sit at
+     the bottom for the whole intro, then glide the entire song height in one
+     sweep once line 1 begins. Place it NOW, on the line the new position
+     belongs to (the first line when the pass starts in an intro), and do not
+     animate: the user did not scroll, the track restarted. */
   function restartPlayheadScroll(lyricPositionMs) {
     lastScrollTargetLine = -1;
     // A restart is a new pass through the song, so the manual-browse state and
@@ -638,10 +614,10 @@
   }
 
   /* ---- Lyricsfile (LRCLIB word sync) -------------------------------------
-     LRCLIB now returns `lyricsfile`: a small YAML document whose lines may
-     carry `words: [{ text, start_ms, end_ms? }]`. It is not TTML, but it maps
-     cleanly onto the same parsed-line model parseLRC/parseTTML produce, so the
-     renderer does not need a second engine.
+     LRCLIB returns `lyricsfile`: a small YAML document whose lines may carry
+     `words: [{ text, start_ms, end_ms? }]`. It is not TTML, but it maps cleanly
+     onto the same parsed-line model parseLRC/parseTTML produce, so the renderer
+     does not need a second engine.
 
      This is intentionally a constrained parser, not a general YAML library:
      LRCLIB's file uses only mappings, sequences, strings, integers, booleans
@@ -1127,12 +1103,12 @@
     refreshEmptyRequest();
     // Pick the renderer BEFORE the lines are built: the spline set and the word
     // markup are chosen at build time, so the owner has to be settled first.
-    // amllApplyTrackRenderer also starts the engine when THIS track is the first
-    // one it should draw (the previous track may have gone to Spicy, which never
-    // starts it) - without that the new track stayed on Spicy until the mode was
-    // toggled. See rendererChoiceForContent.
-    // The new player must not start with the previous track's lines; the sync
-    // below hands it this content.
+    // amllApplyTrackRenderer also starts the engine when THIS track is the
+    // first one it should draw (the previous track may have gone to Spicy,
+    // which never starts it) - without that the new track would stay on Spicy
+    // until the mode is toggled. See rendererChoiceForContent. The new player
+    // must not start with the previous track's lines; the sync below hands it
+    // this content.
     amllLastContent = null;
     amllApplyTrackRenderer(content);
     buildRendererLines(content);

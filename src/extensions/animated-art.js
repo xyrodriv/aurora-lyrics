@@ -5,7 +5,7 @@
  * add-on resolves it from the public artwork API and plays it behind the cover
  * <img>, on the now-playing square and in the fullscreen media pane.
  *
- * TWO RULES, both learned the expensive way:
+ * TWO RULES:
  *
  * 1. THE <video> NEVER LIVES IN THE PAGE'S DOM TREE. The page has exactly one
  *    <video> (video.html5-main-video), and both YTM and Aurora locate it with
@@ -71,9 +71,9 @@
   const surfaces = new Map();
   let key = "";
   let value = null;
-  // The track the surface's stream belongs to. A new track must never inherit
-  // the previous cover's frames: the old loop kept painting over the new still
-  // artwork for as long as the fresh lookup and HLS fetch took.
+  // The track the surface's stream belongs to. A new track must never inherit the
+  // previous cover's frames, or they paint over the new still artwork for as long
+  // as the fresh lookup and HLS fetch take.
   let lastTrackId = "";
   let resolving = false;
   let retryAt = 0;
@@ -280,8 +280,8 @@
   function stopSurface(surface) {
     if (!surface) return;
     // Let fullscreen Kawarp drop this loop before its source disappears. On a
-    // track with no animated cover the surface is simply stopped, so without
-    // this the backdrop stayed on the previous album's frames indefinitely.
+    // track with no animated cover the surface is simply stopped, so without this
+    // the backdrop would stay on the previous album's frames.
     const bridge = window.__ymAuroraKawarp;
     if (bridge && typeof bridge.release === "function") {
       try { bridge.release(surface.video); } catch (_) {}
@@ -606,15 +606,12 @@
       failAt = 0;
     }
     // Run the placement check on the fast tick as well: the fullscreen pane
-    // appears a beat after the overlay opens, and waiting for the 1.2s sync
-    // would put the still cover back on screen for that beat — the exact flash
-    // this reparenting exists to remove. It is gated on the RESOLVED PARENT, not
-    // on present() itself: present() costs three document-wide queries plus a
-    // bridge call, and at 250ms that was the hottest idle loop in the add-on.
-    // A parent that has not changed cannot need a new placement, and a parent
-    // that has (overlay opening, its pane rendering,
-    // a YTM re-render of the square) fires on the next tick. Anything the gate
-    // skips is still picked up by sync() within 1.2s.
+    // appears a beat after the overlay opens, and waiting for the 1.2s sync would
+    // flash the still cover for that beat. It is gated on the RESOLVED PARENT,
+    // not on present() itself: present() costs three document-wide queries plus a
+    // bridge call, too much for an idle loop at 250ms. A parent that has not
+    // changed cannot need a new placement. Anything the gate skips is still
+    // picked up by sync() within 1.2s.
     if (value && value.url) {
       const surface = surfaces.get("art");
       if (!surface || !surface.host.isConnected || surfaceParent() !== lastPresentParent) {
@@ -623,7 +620,7 @@
     }
     if (!surfaces.size) return;
     const paused = playerPaused();
-    surfaces.forEach((surface, kind) => {
+    surfaces.forEach((surface) => {
       if (!surface.key) return;
       if (surface.rampRaf) return;
       try {
@@ -653,10 +650,10 @@
 
   // false = album audio, true = a real music video, null = unknown right now.
   function hasVideoNow() {
-    // In fullscreen YTM's <video> is REPARENTED into our pane, so the
-    // container-scoped selectors below stop matching and this used to answer
-    // "no video" — which let a previous track's animated cover sit on top of a
-    // music video. These two reads are the stable signal:
+  // In fullscreen YTM's <video> is REPARENTED into our pane, so the
+  // container-scoped selectors below stop matching, and a previous track's
+  // animated cover could sit on top of a music video. These two reads are the
+  // stable signal:
     //   1. the overlay's own class, set by the fullscreen code, and
     //   2. a <video> that is actually inside the media pane.
     const overlay = document.querySelector(".ym-sl-fs-overlay");
@@ -678,9 +675,7 @@
     const overlay = document.querySelector(".ym-sl-fs-overlay");
     if (overlay) {
       // The overlay's mere existence is the only test that matters here: every
-      // fullscreen layout keeps the media pane inside it, so the old
-      // stage/has-video clauses (and an isFullscreen() re-query of the same
-      // element) were all implied by `overlay`.
+      // fullscreen layout keeps the media pane inside it.
       const pane = overlay.querySelector(".ym-sl-fs-media");
       if (pane) return pane;
     }
@@ -691,9 +686,9 @@
     if (!enabled) return;
     if (Date.now() < failAt) return;
     // The URL belongs to the track that resolved it. A music video's byline is
-    // "artist • 704K views", which aaByline() rejects — without this guard the
-    // fast playback tick kept re-presenting the PREVIOUS track's artwork over
-    // the new video, because sync() had already bailed out on the bad byline.
+    // "artist • 704K views", which aaByline() rejects, so sync() bails out.
+    // Without this guard the fast playback tick would keep re-presenting the
+    // PREVIOUS track's artwork over the new video.
     if (!byline()) {
       const stale = surfaces.get("art");
       if (stale) stopSurface(stale);
@@ -710,12 +705,11 @@
       if (surface) stopSurface(surface);
       return;
     }
-    // ONE surface, MOVED between the page square and the fullscreen pane.
-    // Creating a second one per surface meant every fullscreen entry did a
-    // fresh playlist fetch plus a fresh MediaSource, which is the "still cover
-    // for a second, then the animation" on each entry. Reparenting keeps the
-    // same <video> and the same buffer, so the pane shows the animation on its
-    // first frame.
+    // ONE surface, MOVED between the page square and the fullscreen pane. A
+    // second one would need a fresh playlist fetch and MediaSource on every
+    // fullscreen entry, showing the still cover for a second first. Reparenting
+    // keeps the same <video> and the same buffer, so the pane shows the animation
+    // on its first frame.
     if (!surface) {
       ensureSurface("art", parent);
     } else if (surface.host.parentElement !== parent) {
@@ -777,7 +771,7 @@
     if (!data || typeof data !== "object" || data.id !== EXT_ID) return;
     // `ytmod-ext` is the host's ONLY disable signal: a settings envelope never
     // carries `enabled`, so without this branch the surfaces and both timers
-    // outlived the toggle.
+    // would outlive the toggle.
     if (data.type === "ytmod-ext") {
       if (data.action === "disable") teardown();
       return;

@@ -2,11 +2,6 @@
 
 :root {
   --mk-accent: #e01040;        /* primary accent: toggles, links, active states */
-  --mk-accent-soft: #ff4d6a;   /* bright accent / gradient start / hover */
-  --mk-accent-deep: #8e0b26;   /* gradient end / Themes category */
-  --mk-accent-dim: #c40b35;    /* accent variant */
-  --mk-accent-dark: #a30f2e;   /* deep accent (slider fill start) */
-  --mk-danger: #e5484d;        /* alarm red: Report / Send (filled, never ghost) */
 }
 
 @font-face {
@@ -46,10 +41,9 @@
    press and spring back on release.
 
    Deliberately in the ALWAYS-INJECTED content stylesheet rather than in the
-   Smooth Motion add-on: the user wants this "in general", i.e. with that add-on off.
-   The add-on's micro module also had to give up its player-bar transitions,
-   because its selectors are more specific and its plain .16s transition would
-   have won and silently killed the spring.
+   Smooth Motion add-on: the press must work with that add-on off. The add-on's
+   micro module must not set player-bar transitions of its own: its selectors
+   are more specific, so a plain transition would win and kill the spring.
 
    The BOUNCE is the asymmetry between two transitions: the press is a fast .1s
    ease-in down to the shrunk size, and the release falls back to a .34s
@@ -129,9 +123,8 @@ ytmusic-player-bar .ym-pb-btn:active,
   background: #15151b;
   color: #f3f3f5;
   text-align: center;
-  /* Spicy Lyrics family, same stack the report card uses. The panel already
-     loads it via the #ym-font stylesheet in buildMarketplace(), so this needs no
-     extra link; the rest of the stack is the fallback when that add-on is off. */
+  /* Spicy Lyrics family, loaded by the #ym-font stylesheet in content.js. The
+     rest of the stack is the fallback. */
   font-family: "SpicyLyrics", "Roboto", "YouTube Sans", system-ui, -apple-system, sans-serif;
   font-size: 14px;
   line-height: 1.55;
@@ -306,11 +299,9 @@ html.ym-yt-dark-bar ytmusic-app-layout #player-bar-background {
   backdrop-filter: blur(30px) saturate(1.45);
 }
 
-/* The shelf's hairline lives in its OWN rule, gated on the dividers lever. Left
-   inside the shelf block it depended on source order to lose against the
-   `border: 0` the divider rules write, and any later rule touching the same
-   element put the line back — which is what kept showing above the compact
-   player bar. */
+/* The shelf's hairline lives in its OWN rule, gated on the dividers lever, so
+   it never depends on source order to lose against the `border: 0` the divider
+   rules write. */
 html.ym-yt-dark-bar:not(.ym-yt-no-dividers) ytmusic-app-layout #player-bar-background {
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
@@ -381,7 +372,7 @@ html.ym-yt-custom-icons ytmusic-miniplayer .ym-pb-icon svg > :not([data-ym-part]
 }
 
 /* ---- fullscreen transport parity -----------------------------------------
-   The bar's shuffle and repeat now use the same geometry, loop animation and
+   The bar's shuffle and repeat use the same geometry, loop animation and
    repeat-one numeral as the fullscreen transport chip (see
    08-fullscreen-controls.jsfrag and 05-styles.jsfrag). These rules are gated on
    the custom-icon switch so YouTube's stock glyphs keep their own behaviour
@@ -615,8 +606,8 @@ html.ym-yt-dock ytmusic-player-bar:not(:where(#top-player-bar)) .middle-controls
   /* public-api.js pads this row by one extra button-track (96px) so the CENTRED
      title stays put when the right track widens for add-on buttons. The dock
      sizes the bar as 1fr | auto | 1fr and centres the transport itself, so that
-     padding is nothing but dead space at the left end of the bar — the gap 
-     saw. Here the song row starts at its own 16px margin instead. */
+     padding is nothing but dead space at the left end of the bar.
+     Here the song row starts at its own 16px margin instead. */
   padding-left: 0 !important;
 }
 
@@ -667,9 +658,9 @@ html.ym-yt-glass-chrome #mini-guide-background {
    rgba(255,255,255,.15), the side rail's right edge .15, the collapsed rail's
    right edge .1, the tab strip's bottom edge .1, and the player bar's top edge.
    `#nav-bar-divider` is a sixth: a separate fixed 1px strip pinned at
-   `top: var(--ytmusic-nav-bar-height)`, faded in on scroll. It was missed
-   because it is not the nav bar's border, and it is the line that survives
-   under the compact header. */
+   `top: var(--ytmusic-nav-bar-height)`, faded in on scroll. It
+   is not the nav bar's border, so it needs its own rule, and it is the line
+   that stays under the compact header. */
 html.ym-yt-no-dividers #nav-bar-background,
 html.ym-yt-no-dividers #nav-bar-divider,
 html.ym-yt-no-dividers #guide-wrapper,
@@ -688,18 +679,11 @@ html.ym-yt-no-dividers ytmusic-miniplayer {
   border: 0 !important;
 }
 
-/* Aurora Lyrics' own page backdrop frames the bar with a 1px top hairline and a
-   soft shadow. The hairline is a divider like the rest; the shadow is the same
-   edge seen blurred, so it goes too. Aurora Bloom freezes the bar behind its own
-   fixed frost layer, so that layer's border is the same line drawn somewhere
-   else. */
-html.ym-yt-no-dividers .ym-sl-page-bg-root #player-bar-background,
+/* Aurora Bloom freezes the bar behind its own fixed frost layer, so that layer's
+   border is the same line drawn somewhere else. The shadow is the same edge seen
+   blurred, so it goes too. */
 html.ym-yt-no-dividers .ym-dynamic-bar-blur {
   border-top: 0 !important;
-  box-shadow: none !important;
-}
-
-html.ym-yt-no-dividers .ym-sl-page-bg-root.ym-sl-topbar-scrolled #nav-bar-background {
   box-shadow: none !important;
 }
 
@@ -719,11 +703,10 @@ html.ym-yt-tight-home ytmusic-chip-cloud-chip-renderer {
   padding-top: 8px !important;
   padding-bottom: 8px !important;
 }
-/* Trimming only the chips did nothing once the chips were hidden: the band at
-   the top is the first shelf's own header, which carries 32px of padding above
-   the artist line for every shelf (measured: first title at y=110 with the nav
-   ending at 48). That is the "it doesn't tighten" the top of the page — so the
-   header padding is the lever, not just the chip row. */
+/* With the chips hidden, the band at the top is the first shelf's own header,
+   which carries 32px of padding above the artist line for every shelf (measured:
+   first title at y=110 with the nav ending at 48). So the header padding is the
+   lever, not just the chip row. */
 html.ym-yt-tight-home ytmusic-carousel-shelf-renderer #header-group {
   padding-top: 10px !important;
 }
@@ -744,7 +727,7 @@ html.ym-yt-no-captions ytmusic-carousel-shelf-renderer ytmusic-two-row-item-rend
    #items both sat at x=361 with 265px margins). Dropping the cap on #items lets
    the grid fill the pane — the columns re-flow, the cards keep their size.
 
-   ⭐ #header-group must NOT be decapped with it. Its width survives an `auto`
+   #header-group must NOT be decapped with it. Its width survives an `auto`
    override (it still measured 1478px), so killing its auto margins welds it to
    the LEFT edge of the shelf while the cards now start there too — the centred
    title lands 265px left of where it was (measured: 835 instead of 1100). The
@@ -830,7 +813,7 @@ html.library.ym-yt-lib-wide ytmusic-grid-renderer {
   margin-right: 0 !important;
 }
 /* The tab strip (x=333) and the sort row (x=361) are on the SAME 1478px measure
-   as the grid, and their edges are what the old grid edges lined up with. Widen
+   as the stock grid, and their edges line up with it. Widen
    the cards alone and the Library tab ends up 253px inboard of the first card
    while the sort pill floats 265px short of the last one — the home-shelf header
    problem again, just inverted. Both widen with the grid.

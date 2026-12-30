@@ -151,17 +151,14 @@
       }
       if (word.explicitPartOfWord != null) {
         word.isPartOfWord = /^(1|true|yes)$/i.test(word.explicitPartOfWord);
-        word.partOfWordExplicit = true;
       } else if (next) {
         const between = markup.slice(word.node.closeEnd, next.node.openStart);
         word.isPartOfWord = !/\s/.test(between);
         // INFERRED, not declared. The join only trusts explicit markers: the
         // inference says "no whitespace between the tags", which is also true
-        // for adjacent whole words and was merging entire lines.
-        word.partOfWordExplicit = false;
+        // for adjacent whole words and would merge entire lines.
       } else {
         word.isPartOfWord = false;
-        word.partOfWordExplicit = false;
       }
     }
     for (const word of words) {
@@ -180,7 +177,7 @@
   // Group spans by the line's OWN whitespace: a run of non-space characters is
   // one word, so "Un"+"der" merges and " con" starts a new word. This follows
   // the text instead of the tag adjacency (which is true for every adjacent
-  // span and was merging whole lines). Falls back to explicit markers when the
+  // span and would merge whole lines). Falls back to explicit markers when the
   // line has no usable word boundary (CJK, or a single word).
 
   // Each singer is named once, in the head, and the timed lines point at them
@@ -324,20 +321,16 @@
       if (!start && words.length) start = words[0].start;
       if (!end && words.length) end = words[words.length - 1].end;
 
-      // An x-bg wrapper usually carries NO timing of its own — the times live on
-      // its child spans. Resolving the window wrapper-first and falling back to
-      // the PARENT LINE put the background's window entirely BEFORE it played.
-      // Measured on a real file (glaive "60.000 ISK", L15): the line ran 46.448
-      // to 49.066 while its bg ran 49.176 to 51.876. So the bg line was Active
-      // while every one of its words was still NotSung, and Sung by the time they
-      // were due — the fill never ran and the vocal rendered dead (no fill at
-      // all). Upstream's order is children -> wrapper -> line; ours never
-      // consulted the children.
+      // An x-bg wrapper usually carries no timing of its own: the times live on
+      // its child spans. Resolve children first, then the wrapper, then the
+      // line, which is upstream's order. Falling straight back to the parent
+      // line can put the background's window entirely before it plays: in one
+      // real file the line ran 46.448 to 49.066 while its bg ran 49.176 to
+      // 51.876, so the fill never ran.
       //
-      // NOTE: untimed wrappers are not an exotic input — parseSpicyLyrics BELOW
-      // emits exactly this shape (`<span ttm:role="x-bg">` with the timing only on
-      // the child spans), so our own API round-trip manufactures it. The parser
-      // must therefore never rely on the wrapper's timing.
+      // parseSpicyLyrics below emits exactly this shape (`<span
+      // ttm:role="x-bg">` with the timing only on the child spans), so the
+      // parser must never rely on the wrapper's timing.
       const background = backgroundNodes
         .map((node) => {
           const rawBegin = node.attrs.begin || node.attrs["ttm:begin"];
@@ -373,20 +366,17 @@
         })
         .filter(Boolean);
 
-      // ⭐ Background vocals can start before, or run past, the lead line, and the
-      // lead's window has to COVER them or they get clipped. Every bg fill rule is
-      // gated on `.line.bg-line.Active`, so a bg that outlives its line would sit
-      // at WordNotSung for the whole of the line's window and Sung afterwards —
-      // never filled. Upstream widens the lead here for exactly this reason.
+      // Background vocals can start before, or run past, the lead line, and the
+      // lead's window has to COVER them or they get clipped. Every bg fill rule
+      // is gated on `.line.bg-line.Active`, so a bg that outlives its line
+      // would never be filled. Upstream widens the lead here for the same
+      // reason.
       //
-      // ⚠️ This makes the line's window OVERLAP its neighbour's — measured 494 ms
-      // on a real file. The renderer is fine with that (it states each line from
-      // its own times, so a widened line cannot suppress its neighbour), but the
-      // active-line lookup was NOT: it used to be a binary search, which is only
-      // valid on disjoint windows and would return the previous line, or -1
-      // ("no line playing", which dims the whole panel). findLineIndexAt is now a
-      // linear scan for exactly this reason — do NOT reintroduce a binary search
-      // over these windows.
+      // This makes the line's window OVERLAP its neighbour's (measured 494 ms
+      // on a real file). The renderer states each line from its own times, so
+      // that is fine there, but a binary search is only valid on disjoint
+      // windows. findLineIndexAt is a linear scan for this reason; do NOT turn
+      // it into a binary search.
       for (const bg of background) {
         if (bg.start < start) start = bg.start;
         if (bg.end > end) end = bg.end;
@@ -398,11 +388,10 @@
             .join("")
             .trim()
         : // No inner spans: a line-only body (lrc.red `lrc:timing="Line"`, plain
-          // TTML exports) carries its whole line as bare <p> text. Derive the text
-          // from the body so the line SURVIVES — otherwise empty plainText hits the
-          // `continue` below, the parse returns nothing, and loadTTML reports a
-          // failure. That is why lrc.red fetched line-level TTML and then silently
-          // fell through to the next source.
+          // TTML exports) carries its whole line as bare <p> text. Derive the
+          // text from the body so the line SURVIVES — otherwise empty plainText
+          // hits the `continue` below, the parse returns nothing, and loadTTML
+          // reports a failure.
           decodeEntities(leadBodyWithoutBackground(body, backgroundNodes).replace(/<[^>]*>/g, " "))
             .replace(/\s+/g, " ")
             .trim();
@@ -470,8 +459,8 @@
     }
 
     // Untimed lines (no <p> begin/end and no span timing, including the
-    // all-zero begin="00:00.000" end="00:00.000" form) were pinned to t=0 by
-    // the fallback above, so they all pile at the top of the panel and bury the
+    // all-zero begin="00:00.000" end="00:00.000" form) are pinned to t=0 by the
+    // fallback above, so they would pile at the top of the panel and bury the
     // synced lines underneath. Slide each one into the gap between the nearest
     // timed line before and after it so it sits roughly where it belongs in the
     // song.
@@ -491,10 +480,9 @@
             if (!parsed[i].positioned) untimed.push(i);
           }
           if (!untimed.length) continue;
-          // Trailing unsynced lines have no following timed line, so the old
-          // fixed 4s window packed a whole unsynced verse into four seconds
-          // (and into overlapping 1s windows). Give each line its own 1.5s
-          // slot instead, and never overlap two unsynced lines.
+          // Trailing unsynced lines have no following timed line. Give each its
+          // own 1.5s slot and never overlap two, so a whole unsynced verse is
+          // not packed into a few seconds.
           const trailing = nextTimedIdx >= parsed.length;
           const gap = trailing
             ? Math.max(4, untimed.length * 1.5)

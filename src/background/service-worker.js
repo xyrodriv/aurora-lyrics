@@ -2,18 +2,14 @@
  *
  * Why this exists: in MV3 a content script makes requests "on
  * behalf of the page origin", so it is bound by the page's CORS policy. Most
- * APIs we use send `Access-Control-Allow-Origin: *` (LRCLIB, Unison,
- * services) and work directly from the content script, so they need no
- * worker at all.
+ * APIs we use send `Access-Control-Allow-Origin: *` (LRCLIB, Unison) and work
+ * directly from the content script, so they need no worker at all.
  *
  * A worker runs on the EXTENSION origin and carries host_permissions, so it is
  * not subject to the page's CORS policy - which is why the one endpoint that
  * needs a POST with a JSON body goes through here.
  *
- * The general JSON-fetch proxy that used to sit beside this was built for
- * api.deezer.com, which sent no Allow-Origin header. That host permission is
- * gone, so the proxy went with it: this worker can now only
- * reach the reporting endpoint, by host AND path.
+ * This worker can only reach the reporting endpoint, by host AND path.
  */
 
 // Both hosts while old content scripts drain: the new API domain and the
@@ -27,8 +23,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type !== "ym-post-report") return false;
 
   // Reports and feedback: POST JSON to the ONE reporting endpoint, allow-listed
-  // by host AND path so this proxy can never be pointed anywhere else. The
-  // Discord token lives on the server; the extension never holds it.
+  // by host AND path so this proxy can never be pointed anywhere else.
   let url;
   try {
     url = new URL(String(message.url || ""));

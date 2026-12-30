@@ -174,11 +174,9 @@
     // interval, so the paths are otherwise left alone for the whole session.
     const playState = paused === true ? "play" : (paused === false ? "pause" : "");
     if (playState) setFullscreenPlayIcons(playState);
-    // NOTE: the edge Like / Dislike buttons are no longer
-    // re-pinned on this 500ms tick. Every chrome position is a fixed length now,
-    // so there is nothing to chase; re-pinning was itself a source of the
-    // "controls move a lot" behaviour. They are positioned once on entry and once
-    // per mode change (syncFsChromeStructure).
+    // The edge Like / Dislike buttons are not re-pinned on this tick: they are
+    // positioned once on entry and once per mode change
+    // (syncFsChromeStructure).
   }
 
   /* ---- shuffle / repeat mirroring -----------------------------------------
@@ -294,16 +292,14 @@
   }
 
   /* ---- fullscreen icon-pill chrome ----------------------------------------
-     Spicy Lyrics' own icon set, ported over from
-     src/components/Styling/Icons.ts so the no-video fullscreen row visually
-     matches Ableton-parity chrome and the transport buttons match the upstream
-     pill. Each icon is an array of {tag, attrs} parts so the builder can mix
-     rects and paths without any innerHTML / DOMParser (Trusted-Types-safe).
-     content.js svgIcon() lives in the isolated world and is NOT reachable
-     from this page-world add-on, so the builder is duplicated here to keep
-     the add-on self-contained. fill / stroke attrs are honoured per-part so
-     outline icons (NoFill) and solid icons (PrevTrack/Play/Pause) both work.
-     NO BACKTICKS IN THIS COMMENT BLOCK - it sits inside a template literal. */
+     Spicy Lyrics' own icon set, ported from its
+     src/components/Styling/Icons.ts. Each icon is an array of {tag, attrs}
+     parts so the builder can mix rects and paths without any innerHTML /
+     DOMParser (Trusted-Types-safe). content.js svgIcon() lives in the isolated
+     world and is NOT reachable from this page-world add-on, so the builder is
+     duplicated here to keep the add-on self-contained. fill / stroke attrs are
+     honoured per-part so outline icons (NoFill) and solid icons
+     (PrevTrack/Play/Pause) both work. */
   const FS_ICON_EXIT = [
     { tag: "path", attrs: { d: "M18 6 6 18", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } },
     { tag: "path", attrs: { d: "m6 6 12 12", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } },
@@ -474,7 +470,7 @@
   }
   // Two crossed rails with rounded open heads. The curves keep the crossing
   // legible at 20px, where a pair of straight diagonals read as an X; the open
-  // chevrons match Apple's transport instead of the old solid triangles.
+  // chevrons match Apple's transport.
   const FS_ICON_SHUFFLE = fsThickIcon([
     { tag: "path", attrs: { d: "M3 17h2.4c2.1 0 3.4-1.2 4.6-3l3.1-4c1.2-1.8 2.5-3 4.6-3H20" } },
     { tag: "path", attrs: { d: "M3 7h2.4c2.1 0 3.4 1.2 4.6 3l3.1 4c1.2 1.8 2.6 3 4.6 3H20" } },
@@ -591,19 +587,18 @@
   }
 
   /* ---- like / dislike buttons in fullscreen --------------------------------
-      Drop the YTM-native mirroring entirely. The old
-     build cloned YTM's icon and mirrored its like-status every 500ms, which
-     flickered and showed a permanently-filled thumb (YTM's aria-pressed is
-     unreliable). These buttons are now 100% OURS: our own glyph, our own state,
-     our own persistence. We STILL fire YTM's real rating (updateLikeStatus) as a
-     best-effort sync so the like persists to the YouTube account, but our visual
-     state is the sole source of truth and never reads YTM's renderer for display.
+     Do not mirror YTM's icon or like-status: its aria-pressed is unreliable, so
+     the thumb flickers or stays permanently filled. These buttons are 100%
+     OURS: our own glyph, our own state, our own persistence. We STILL fire
+     YTM's real rating (updateLikeStatus) as a best-effort sync so the like
+     persists to the YouTube account, but our visual state is the sole source of
+     truth and never reads YTM's renderer for display.
 
-     State lives in window.localStorage keyed by the current videoId (the `v` URL
-     param — available in the page world, unlike chrome.storage). On video change
-     the buttons re-seed from that saved map; a one-time seed from YTM's
-     like-status lets a like made on the native bar show up once. No per-tick YTM
-     reads, so no flicker. */
+     State lives in window.localStorage keyed by the current videoId (the `v`
+     URL param — available in the page world, unlike chrome.storage). On video
+     change the buttons re-seed from that saved map; a one-time seed from YTM's
+     like-status lets a like made on the native bar show up once. No per-tick
+     YTM reads, so no flicker. */
 
   const FS_RATINGS_KEY = "ytmod_spicy_lyrics_fs_ratings";
   let fsRatings = loadFsRatings();          // { [videoId]: "like" | "dislike" }
@@ -647,9 +642,8 @@
   // The buttons live in .ym-sl-fs-player-controls (inset:0 over the overlay,
   // z-index 21) rather than inside .ym-sl-fs-media. Two reasons:
   //   1. .ym-sl-fs-media is z-index 2 and .ym-sl-fs-lyrics is z-index 3, so a
-  //      button parented to the media is painted UNDER the lyrics pane and the
-  // dislike disappeared behind the lyrics in side layout (the report).
-  //      The controls layer is above everything.
+  //      button parented to the media is painted UNDER the lyrics pane in side
+  //      layout. The controls layer is above everything.
   //   2. The controls layer is a full-overlay layer, so we can compute BOTH the
   //      media's horizontal edges and the transport chip's vertical centre in
   //      the same coordinate space.
@@ -697,11 +691,10 @@
     // chip is faded out (opacity does not affect layout). Fall back to the
     // chip's own CSS bottom offset (46px) if it is not in the DOM yet.
     //
-    // ⭐ LAYOUT offsets, not getBoundingClientRect. The chip
-    // animates with a TRANSFORM during fullscreen entry and on track change, and
-    // a rect includes that transform — so measuring mid-animation pinned the
-    // buttons to a half-slid position ("sometimes random, sometimes lower") until
-    // something re-ran this several seconds later. offsetTop is transform-free.
+    // LAYOUT offsets, not getBoundingClientRect. The chip animates with a
+    // TRANSFORM during fullscreen entry and on track change, and a rect
+    // includes that transform — so measuring mid-animation would pin the
+    // buttons to a half-slid position. offsetTop is transform-free.
     const chip = layer.querySelector(".ym-sl-fs-play-chip");
     let top;
     if (chip) {
@@ -803,9 +796,9 @@
       } catch (_) { /* visual state is authoritative; ignore YTM sync failure */ }
       return;
     }
-    // New mini-player bar: the like-status renderer is gone, so the two real
-    // buttons are the only rating API left. Clicking one is the whole sync —
-    // our own state never reads back from YTM, so the buttons cannot fight it.
+    // The mini-player bar has no like-status renderer, so the two real buttons
+    // are the only rating API. Clicking one is the whole sync — our own state
+    // never reads back from YTM, so the buttons cannot fight it.
     const mini = document.querySelector("ytmusic-miniplayer");
     if (!mini) return;
     const like = mini.querySelector("button[aria-pressed][aria-label^='like' i]");
@@ -859,9 +852,6 @@
       applyFsRatingToButtons(videoId);
     }
   }
-  // (Like/Dislike handlers are defined above: clickFsRating() and
-  // refreshFsRatingState(). The old YTM-mirroring functions were removed
-  // — our buttons no longer read YTM's renderer for display.)
 
   /* ---- transient HUD for the arrow keys -----------------
      The keys are otherwise silent: a seek only moves the thumb and a volume
@@ -1218,10 +1208,10 @@
       },
       fsSvgIcon(FS_ICON_LAYOUT),
     );
-    // Options button: fullscreen now reuses the SAME tabbed
-    // options overlay as the normal panel (it is a <body> child floated at a higher
-    // z-index), so no duplicate FS overlay is needed. The overlay's Timing tab
-    // carries the offset; the fullscreen chrome only keeps the range + readout.
+    // Options button: fullscreen reuses the SAME tabbed options overlay as the
+    // normal panel (it is a <body> child floated at a higher z-index), so no
+    // duplicate FS overlay is needed. The overlay's Timing tab carries the
+    // offset; the fullscreen chrome only keeps the range + readout.
     fsOptionsButton = h(
       "button",
       {
@@ -1334,13 +1324,12 @@
       { tag: "path", attrs: { d: "M19.4 18.4a9 9 0 0 0 0-12.8", "stroke-width": "2.2", "stroke-linecap": "round" } },
     ]);
     volumeHighIcon.setAttribute("class", "ym-sl-fs-volume-icon");
-    // Only the slider remains interactive (the mute button was removed); the
-    // wrapper keeps the border-left divider and spacing beside the chip.
+    // Only the slider is interactive; the wrapper keeps the border-left divider
+    // and spacing beside the chip.
     const volumeGroup = h("div", { class: "ym-sl-fs-volume-group" }, volumeLowIcon, fsPlayerVolumeRange, volumeHighIcon);
     // Transport wrapped in its own group so the side layout can centre the
-    // TRANSPORT on the title. The wrapper is a plain 14px flex row, so every other
-    // layout is unchanged: the chip's own gap used to space these buttons, and now
-    // this gap does.
+    // TRANSPORT on the title. The wrapper is a plain 14px flex row, the same
+    // spacing as the chip's own gap.
     const transportGroup = h("div", { class: "ym-sl-fs-transport" }, shuffleButton, previousButton, playButton, nextButton, repeatButton);
     const playChip = h("div", { class: "ym-sl-fs-play-chip" }, transportGroup);
     fsTimeCurrent = h("span", { class: "ym-sl-fs-time", "data-time": "current", text: "0:00" });
@@ -1360,19 +1349,18 @@
     buildFsHits();
     // Like / Dislike live in the CONTROLS LAYER (z-index 21), NOT in the media.
     // The media is z-index 2 and the lyrics pane is z-index 3, so a button
-    // parented to the media was painted UNDER the lyrics and the dislike
-    // vanished behind them in side layout. The controls layer
-    // is above both; positionFsEdgeButtons() then pins them to the media's
-    // horizontal edges and the transport row's vertical centre.
+    // parented to the media is painted UNDER the lyrics in side layout. The
+    // controls layer is above both; positionFsEdgeButtons() then pins them to
+    // the media's horizontal edges and the transport row's vertical centre.
     fsPlayerControls.querySelectorAll(".ym-sl-fs-player-like--edge, .ym-sl-fs-player-dislike--edge")
       .forEach((n) => n.remove());
     fsPlayerControls.appendChild(likeButton);
     fsPlayerControls.appendChild(dislikeButton);
-    // Bootstrap transient: the media/lyrics panes settle from a
-    // stale side layout + stale art over ~1s while native fullscreen opens. Fade
-    // them in over the existing .35s opacity transition instead of snapping them
-    // on, so that flash is hidden behind the fade. The rating buttons live in the
-    // controls layer now, so this fade does not affect their positioning.
+    // Bootstrap transient: the media/lyrics panes settle from a stale side
+    // layout + stale art over ~1s while native fullscreen opens. Fade them in
+    // over the existing .35s opacity transition instead of snapping them on, so
+    // that flash is hidden behind the fade. The rating buttons live in the
+    // controls layer, so this fade does not affect their positioning.
     if (fsMediaHost) {
       // Route the entry through the same dissolve as a track change, but with the
       // "out" already considered finished so the fade-in starts immediately.
@@ -1395,15 +1383,13 @@
     // by the overlay being torn down.
     fsSeekDragging = false;
     fsSeekUserAt = 0;
-    // The ResizeObserver that re-pinned the edge buttons whenever the media
-    // resized is REMOVED. It fired repeatedly while the pane
-    // animated its width, which slid the buttons along with it — one of the
-    // clearest "controls move a lot" symptoms. Positions are static now.
+    // Do not re-pin the edge buttons from a ResizeObserver on the media: it
+    // fires repeatedly while the pane animates its width, which slides the
+    // buttons along with it.
     fsPlayerStateTimer = window.setInterval(refreshFullscreenPlayerState, 500);
     // Wrapped, not passed by reference: a listener receives the MouseEvent as
     // its first argument, and exitFullscreenMode() reads a truthy `immediate`
-    // as "skip the close animation". This is why the overlay used to vanish
-    // without its fade.
+    // as "skip the close animation".
     exit.addEventListener("click", () => exitFullscreenMode());
     previousButton.addEventListener("click", () => {
       clickPlayerButton("previous");
@@ -1443,10 +1429,10 @@
       // Shared with the overlay's arrow keys, so both paths clamp and paint alike.
       setFullscreenVolumePercent(v);
     }
-    // ---- drag affordances (the "for tmr" note) ----------------
-    // While a slider is dragged: hide the cursor (an accident liked), and
-    // on the seek bar show a time bubble above the thumb. The counter lets the
-    // two sliders nest without one drag's pointerup un-hiding the other's.
+    // ---- drag affordances ----------------
+    // While a slider is dragged: hide the cursor, and on the seek bar show a
+    // time bubble above the thumb. The counter lets the two sliders nest
+    // without one drag's pointerup un-hiding the other's.
     let fsDragCount = 0;
     function setDragCursor(on) {
       fsDragCount = Math.max(0, fsDragCount + (on ? 1 : -1));
@@ -1619,9 +1605,9 @@
      chrome auto-hides, the ring fades out and shrinks. Purely an affordance
      that the cursor is about to vanish. Any input hides it
      and restarts the countdown. */
-  // Movement must pause this long before the ring appears. Raised 260 -> 700
-  //: at 260ms it fired constantly during ordinary mouse use,
-  // which read as noise. 700ms only triggers on a genuine stop.
+  // Movement must pause this long before the ring appears. A shorter delay
+  // (260ms) fires constantly during ordinary mouse use; 700ms only triggers on
+  // a genuine stop.
   const FS_IDLE_RING_DELAY_MS = 700;
   const FS_IDLE_RING_FILL_MS = Math.max(400, FS_IDLE_HIDE_MS - FS_IDLE_RING_DELAY_MS);
   const FS_IDLE_RING_R = 15; // SVG radius inside a 36x36 viewBox
@@ -1791,11 +1777,11 @@
     // No pointer in the window: stop treating the last control it crossed as
     // hovered, otherwise the idle hide would defer forever after leaving there.
     fsHavePointer = false;
-    // A drag that ends on another monitor never delivers its mouseup here, which
-    // left fsPointerDown stuck true and made hideFsChrome reschedule itself
-    // forever instead of hiding the chrome. The pointer has left the window, so
-    // no button it is holding can matter to us any more — drop the flag and let
-    // the idle countdown run.
+    // A drag that ends on another monitor never delivers its mouseup here,
+    // which would leave fsPointerDown stuck true and make hideFsChrome
+    // reschedule itself forever instead of hiding the chrome. The pointer has
+    // left the window, so no button it is holding can matter to us any more —
+    // drop the flag and let the idle countdown run.
     if (fsPointerDown) {
       fsPointerDown = false;
       handleFsActivity();

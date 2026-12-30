@@ -1,12 +1,11 @@
   /* ===================== ALRC lyrics files ====================================
      ALRC v1 is the line-synced Aurora Lyrics File shared with the TTML editor.
-     The reference codec is:
-       aurora ttml editor/fork/src/modules/project/logic/alf-format.ts
-     Keep the rules in step with it: the [1] header, metadata only before the
-     first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an optional explicit end,
-     (bg) / (duet) flags, and the same end-inference order.
+     Keep the rules in step with the editor's codec: the [1] header, metadata
+     only before the first lyric, [mm:ss.cc] / [mm:ss.mmm] timestamps, an
+     optional explicit end, (bg) / (duet) flags, and the same end-inference
+     order.
 
-     This codec is read-only: ALRC export was withdrawn, so there is no writer.
+     This codec is read-only: there is no ALRC export, so there is no writer.
      Everything below is pure: no DOM, no bundle state. That keeps the codec
      testable on its own and stops a parser detail from depending on the panel. */
   const ALF_VERSION_LINE = "[1]";

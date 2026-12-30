@@ -74,10 +74,6 @@ const AVAILABLE = [
     jsUrl: chrome.runtime.getURL("src/extensions/collection-pages.js"),
     settings: [],
   },
-  // The Aurora CSS theme lived here. Its four player/chrome levers were
-  // YouTube Music tweaks rather than a look, so they moved to the YouTube page
-  // and then, with the type and the lyrics column, to the Apple Music card
-  // above.
   {
     id: "ytmod-dynamic",
     name: "Kawarp",
@@ -108,18 +104,13 @@ const AVAILABLE = [
       { key: "blurPasses", label: "Blur passes", min: 2, max: 8, step: 1, default: 8, display: "passes", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
       { key: "warpIntensity", label: "Warp intensity", min: 0.2, max: 1, step: 0.05, default: 0.60, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
       // Grain in Kawarp's final output pass. 0 turns it off; 0.1 is the shader's
-      // maximum. 0.05 is the value the backdrop used before it became adjustable.
+      // maximum.
       { key: "dithering", label: "Dithering", min: 0, max: 0.1, step: 0.01, default: 0.02, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "kawarp" } },
       { key: "skyDithering", label: "Dithering", min: 0, max: 0.1, step: 0.01, default: 0.03, display: "decimal", visibleWhen: { key: "backgroundStyle", value: "sky" } },
-      // Music videos already always use the Kawarp backdrop,
-      // so the old "Prefer Aurora Bloom for music videos" toggle was
-      // redundant and has been removed.
       // Never sample the live video; keep the backdrop on the track's cover
       // art even for music videos.
       { key: "kawarpCoverArtOnly", label: "Cover art only (ignore video)", type: "toggle", default: false },
-      // The Ambient add-on is this theme's other half: the same artwork, used
-      // to tint the player bar and the sliders. It ships ON, which is what
-      // Ambient's own default was.
+      // The same artwork tints the player bar and the sliders.
       { key: "artworkAccent", label: "Artwork glow and accent colour", type: "toggle", default: true },
       // Contrast applies to the Kawarp canvas AND the blurred image, like
       // brightness/saturation above. Keep it above the collapsible custom
@@ -143,8 +134,6 @@ const AVAILABLE = [
       { key: "customBgBlur", label: "Blur", min: 0, max: 60, step: 1, default: 24, display: "pixels", disabledWhen: "customBgKawarp" },
     ],
   },
-  // Ambient used to live here as its own card. It read the same artwork the
-  // backdrop does, so it is now a switch on Kawarp above. Its registry record is dropped by the orphan sweep at boot.
   {
     id: "ytmod-spicy-lyrics",
     name: "Aurora Lyrics",
@@ -152,14 +141,11 @@ const AVAILABLE = [
     category: "Extensions",
     stars: 5,
     tags: ["lyrics", "synced", "karaoke", "ttml"],
-    // Terms of Service s5: naming the upstream as a dependency is allowed
-    // ("uses or is built on Spicy Lyrics is fine"), but the listing must NOT
-    // read as Spicy Lyrics' own product. That is carried by the DISCLAIMER,
-    // which sits directly under the title, so the description no longer opens
-    // with a second "Unofficial." — plus a github link to
-    // THIS project rather than to Spikerko's repo, which would imply
-    // origin/endorsement.
-    // Rewritten in plain language: no renderer/API jargon.
+    // Terms of Service s5: naming the upstream as a dependency is allowed ("uses
+    // or is built on Spicy Lyrics is fine"), but the listing must NOT read as
+    // Spicy Lyrics' own product. The disclaimer under the title carries that, and
+    // the github link points to THIS project because Spikerko's repo would imply
+    // origin or endorsement.
     description: "Shows the lyrics of whatever you're playing, in time with the music — the words light up as they're sung. You can make the text bigger, change how it looks, and open a full-screen lyric view.",
     disclaimer: "Not affiliated with Spicy Lyrics · Unofficial",
     version: "0.2.0",
@@ -167,8 +153,7 @@ const AVAILABLE = [
     github: "https://github.com/xyrodriv/aurora-lyrics",
     jsUrl: chrome.runtime.getURL("src/extensions/aurora-lyrics.js"),
     settings: [
-      // Lyric size ceiling is 600%. Default back to 130% —
-        // 145% read too big; 130% is the intended look.
+      // The ceiling is 600%. 130% is the intended look; 145% reads too big.
       { key: "size", label: "Lyric size", min: 0.75, max: 6.0, step: 0.05, default: 1.30, display: "percent" },
       // On-device English translation of non-English lines (Chrome 138+ desktop).
       // ON by default. It may download a language pack, but
@@ -177,9 +162,9 @@ const AVAILABLE = [
       { key: "autoTranslate", label: "English translation of foreign lyrics", type: "toggle", default: true },
       { key: "legibilityBackdrop", label: "Dark shade behind lyrics", type: "toggle", default: false },
       // Fade the line that has just ended and recede it slightly, the way Apple
-      // Music and Spicy Lyrics do. ON by default; off leaves finished lines
-      // dim but in place. Spicy's version is fullscreen-only, while Aurora can
-      // apply it in the panel too because the setting belongs to the lyrics.
+      // Music and Spicy Lyrics do. Off leaves finished lines dim but in place.
+      // Spicy's version is fullscreen-only, while Aurora can apply it in the
+      // panel too because the setting belongs to the lyrics.
       { key: "fadePreviousLines", label: "Fade away previous lines", note: "Spicy Lyrics renderer", type: "toggle", default: false },
       { key: "fullscreenWide", label: "Wider fullscreen", note: "Bigger cover art, longer controls and thicker buttons.", type: "toggle", default: true },
       { key: "fullscreenLyricsGradient", label: "Fullscreen lyrics gradient", note: "Dims the backdrop for easier reading.", type: "toggle", default: true },
@@ -206,19 +191,17 @@ const AVAILABLE = [
       // Lyrics animates it open instead of snapping the list.
       // Both switches below belong to the Better Lyrics engine, not to a
       // particular way of slicing the track, so they show for either renderer:
-      // the word-by-word one and the line-by-line one. Wavy letters is ON, so
-      // the engine's letters carry their rise/fall by default.
+      // the word-by-word one and the line-by-line one.
       { key: "braccatoLetterWave", label: "Wavy letters", type: "toggle", default: false,
         visibleWhen: [
           { key: "wordRenderer", value: "braccato" },
           { key: "lineRenderer", value: "braccato" },
         ] },
-      // ON by default. It was shipped off while the halos were
-      // the suspected cost; A/B/A on the live page then measured glow-on FASTER
-      // than glow-off (109 vs 94 fps), i.e. the halo cost is inside the noise
-      // and the switch is a look preference, not a performance knob. Shown
-      // whenever a Braccato renderer owns the track, either the word-by-word one
-      // or the line-by-line one - both come out of the same engine.
+      // ON by default. The halo cost measured on the live page is inside the
+      // noise (109 fps with glow, 94 without), so this is a look preference, not
+      // a performance knob. Shown whenever a Braccato renderer owns the track,
+      // either the word-by-word one or the line-by-line one, because both come
+      // out of the same engine.
       { key: "braccatoGlow", label: "Glow on sung words", type: "toggle", default: true,
         visibleWhen: [
           { key: "wordRenderer", value: "braccato" },
@@ -241,20 +224,13 @@ const AVAILABLE = [
       // runs its own scroll plan from its tick.
       { key: "scrollLeadEnabled", label: "Start scrolling early", note: "Only for the Spicy Lyrics renderer", type: "toggle", default: false },
       { key: "scrollLeadMs", label: "Early scroll lead", min: 0, max: 800, step: 10, default: 250, display: "milliseconds" },
-      // NOTE: "Use the Spicy Lyrics font across YouTube Music" used to live here.
-      // It changes YouTube rather than the lyrics, so it now sits on the panel's
-      // own YouTube page (see YT_PREFS_KEY below) where it survives uninstalling
-      // this add-on.
       // NOTE: the MV blurred-backdrop brightness slider lives in AURORA BLOOM
       // (ytmod-dynamic), not here — that is where the backdrop controls live.
       // Aurora Lyrics reads it cross-add-on (see handleHostMessage).
-      // NOTE: "Vertical position" used to live here. It was removed as a setting
-      // — the slider is gone and aurora-lyrics.js pins
-      // the offset at its -80px default, so a value stored while the slider
-      // existed cannot keep shifting the lyrics with no UI left to undo it.
-      // NOTE: "Where lyrics come from" (source reordering) was removed. The resolver now uses a fixed priority: Aurora Community,
-      // then Spicy Lyrics, then Unison, with LRCLIB last. lrc.red was retired
-      // entirely on.
+      // NOTE: aurora-lyrics.js pins the vertical position at its -80px default,
+      // so a stored value cannot shift the lyrics with no UI to undo it.
+      // NOTE: lyric sources have a fixed priority: Aurora Community, then Spicy
+      // Lyrics, then Unison, with LRCLIB last.
     ],
   },
   {
@@ -268,10 +244,9 @@ const AVAILABLE = [
     version: "1.0.0",
     lastUpdated: "2026-09-28",
     jsUrl: chrome.runtime.getURL("src/extensions/smooth-motion.js"),
-    // Toggles removed. Aurora Flow is always on;
-    // every module (left panel reflow, search suggestions, page transitions,
-    // micro-interactions) is force-enabled inside smooth-motion.js, so the
-    // settings panel renders empty by design.
+    // Aurora Flow is always on; every module (left panel reflow, search
+    // suggestions, page transitions, micro-interactions) is force-enabled inside
+    // smooth-motion.js, so the settings panel renders empty by design.
     settings: [],
   },
   {
@@ -299,10 +274,9 @@ const AVAILABLE = [
     version: "1.0.0",
     lastUpdated: "2026-09-16",
     jsUrl: chrome.runtime.getURL("src/extensions/sleep-timer.js"),
-    // Settings removed: the add-on injects its own
-    // control panel at the bottom-right player bar, so duplicating them here was
-    // redundant. An empty array renders NO Settings section at all (same as
-    // Ambient); the add-on's own internal defaults still apply.
+    // The add-on has its own control panel in the player bar, so settings here
+    // would be duplicates. An empty array renders NO Settings section at all; the
+    // add-on's own internal defaults still apply.
     settings: [],
   },
   {
@@ -316,9 +290,9 @@ const AVAILABLE = [
     version: "2.0.0",
     lastUpdated: "2026-12-26",
     jsUrl: chrome.runtime.getURL("src/extensions/pip-lyrics.js"),
-    // Preview clip removed: it showed real lyric text, and
-    // redistributing copyrighted lyrics in the add-on art is avoidable risk.
-    // The preview slot falls back to the brand mark.
+    // No preview clip: it would show real lyric text, and redistributing
+    // copyrighted lyrics in the add-on art is avoidable risk. The preview slot
+    // falls back to the brand mark.
     // No options: the window follows the lyric settings of Aurora Lyrics itself.
     settings: [],
   },
@@ -347,23 +321,16 @@ const AVAILABLE = [
      The Snippets tab is just this category; nothing else special-cases it, so
      an empty category simply renders that tab's empty state.
 
-     History — two attempts, both built and both parked, so neither gets
-     re-tried from scratch:
+     Two ideas that do not work here:
 
-     1. "Dislike: keep the song playing". YTM rates AND advances
-        the queue in one motion, so keeping the song meant rating and then
-        jumping straight back. It worked, but the track visibly switched away
-        and back for a moment — too much churn for a regular user.
+     1. Keeping the song playing on dislike. YTM rates AND advances the queue
+        in one motion, so jumping back makes the track visibly switch away and
+        return.
 
-     2. "Song / Video toggle". YTM renders the premium Song/Video
-        switch and merely HIDES it, so revealing it worked, and the mechanism
-        turned out to be the redux action SET_PLAYBACK_CONTENT_MODE. But a free
-        account's player ignores that action, and the counterpart version's
-        video id is NOT anywhere in the page data (searched exhaustively), so
-        the switch cannot be completed without resolving the song/video pair
-        through the API.
-
-     Both were tried and reverted; this note is the record kept in the repo. */
+     2. Revealing YTM's hidden Song/Video switch. A free account's player
+        ignores the redux action SET_PLAYBACK_CONTENT_MODE, and the other
+        version's video id is NOT in the page data, so the pair would have to
+        be resolved through the API. */
   {
     id: "snippet-track-toast",
     name: "Track-change notification",
@@ -544,5 +511,5 @@ async function runSeed() {
   });
 }
 
-window.AURORA_ADDONS = { seedDefaults, DEFAULT_YT_PREFS, APPLE_THEME_ID, APPLE_THEME_NAME, AVAILABLE, defaultEnabledFor };
+window.AURORA_ADDONS = { seedDefaults, DEFAULT_YT_PREFS, APPLE_THEME_ID, AVAILABLE, defaultEnabledFor };
 })();

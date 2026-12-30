@@ -608,7 +608,7 @@ async function releases() {
   view.innerHTML =
     '<div class="timeline">' +
     releases
-      .map((r, index) => {
+      .map((r) => {
         const body = notes(r.features, "New features") + notes(r.improvements, "Improvements") + notes(r.fixes, "Fixes");
         const date = new Date(r.date + "T12:00:00");
         const stamp = isNaN(date)

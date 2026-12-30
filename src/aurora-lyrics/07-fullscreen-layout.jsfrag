@@ -8,24 +8,17 @@
   function findPlayerVideo() {
     // NEVER fall back to a document-wide `document.querySelector("video")`.
     // While fullscreen is open, YTM's video has been reparented into
-    // fsMediaHost — so both container selectors below stop matching, and that
-    // fallback picked up the FIRST <video> in the document instead. On the
-    // Chrome that is another extension's 720x960 element, which reports
-    // videoWidth > 0, so findPlayerVideo() claimed "a video is live" forever
-    // (the trace caught vids[0] as a chrome-extension: source
-    // alongside our own pane node at 0x0).
-    // Consequence of the false positive: syncFsVideoMode() never got past its
-    // `liveVideo && hasAttached` early return, so the MV -> cover-art detach
-    // never ran — no cover card, no Kawarp, and the band never re-anchored.
+    // fsMediaHost, so both container selectors below stop matching and that
+    // fallback would pick up another extension's <video>. With its videoWidth >
+    // 0, syncFsVideoMode() would never detach the MV for a cover-art track.
     // ORDER MATTERS: our own reparented node first (it is the only candidate
     // once it is outside ytmusic-player), then YTM's containers for the case
     // where we do not own a video yet (the cover -> MV attach path).
     // ONLY YTM's real player element counts. Other extensions inject their own
     // <video> inside ytmusic-player: Better Lyrics renders an animated cover in
-    // #song-image, and the old loose selector picked that first because it had
-    // 2160x2160 frames while YTM's own element stayed 0x0 on an audio track.
-    // That put the square cover into the music-video layout and pushed the
-    // controls past the bottom of the screen.
+    // #song-image with 2160x2160 frames, while YTM's own element stays 0x0 on
+    // an audio track. Picking it would put the square cover into the
+    // music-video layout.
     const saved = fsSavedVideo && fsSavedVideo.node;
     const video =
       (saved && saved.matches("video.html5-main-video") ? saved : null) ||
@@ -75,8 +68,8 @@
 
   function setFullscreenLyricsShadeTarget(target) {
     // Do not smooth this in JavaScript: the CSS opacity transition already
-    // provides the fade, and this layer now carries a backdrop blur whose
-    // strength must fade in lockstep with the black gradient.
+    // provides the fade, and this layer carries a backdrop blur whose strength
+    // must fade in lockstep with the black gradient.
     const next = Math.max(0, Math.min(1, target));
     if (next === fsLyricsShadeTarget) return;
     fsLyricsShadeTarget = next;
@@ -122,14 +115,13 @@
     // canvas, so do not keep copying decoded frames into a canvas nobody sees.
     if (fsLayoutMode === "hits") return;
     // Kawarp OWNS the backdrop while it is up, and the stylesheet hides this
-    // canvas behind it (.ym-sl-fs-has-kawarp .ym-sl-fs-bg-canvas: display none).
-    // Drawing into it anyway was the most expensive thing in portrait music
-    // video: assigning ctx.filter takes the 2D canvas off the GPU path, and
-    // drawImage(<video>) copies each decoded frame back out of GPU memory.
-    // Measured in a 1080x1920 window, same overlay, same lyrics, same canvas:
-    // 14.8 fps playing vs 121 fps paused, with 0.3ms of our own JS per frame.
-    // Every music video starts Kawarp from the live video, so this is the
-    // normal branch, not a fallback.
+    // canvas behind it (.ym-sl-fs-has-kawarp .ym-sl-fs-bg-canvas: display
+    // none). Drawing into it anyway is very expensive: assigning ctx.filter
+    // takes the 2D canvas off the GPU path, and drawImage(<video>) copies each
+    // decoded frame back out of GPU memory. Measured in a 1080x1920 window,
+    // same overlay, same lyrics, same canvas: 14.8 fps playing vs 121 fps
+    // paused, with 0.3ms of our own JS per frame. Every music video starts
+    // Kawarp from the live video, so this is the normal branch, not a fallback.
     if (fsKawarpActive) return;
     const now = performance.now();
     if (now - fsBgLastDrawAt < FS_BG_FRAME_INTERVAL_MS) return;
@@ -145,20 +137,18 @@
       const ar = v.videoWidth + " / " + v.videoHeight;
       if (fsOverlay.style.getPropertyValue("--ym-sl-fs-video-ar") !== ar) {
         fsOverlay.style.setProperty("--ym-sl-fs-video-ar", ar);
-        // ⭐ A plain NUMBER alongside the ratio. CSS can divide
-        // by a number but NOT by a "1920 / 960" token, so without this the chrome
-        // could not be anchored to the video's bottom edge — it had to be
-        // bottom-anchored to the viewport, which is why the gap under the video
-        // changed with its aspect ratio. The pane is 50% wide and centred, so its
-        // bottom edge is `50% + 25vw / ratio`.
+        // A plain NUMBER alongside the ratio. CSS can divide by a number but
+        // NOT by a "1920 / 960" token, so without this the chrome could not be
+        // anchored to the video's bottom edge. The pane is 50% wide and
+        // centred, so its bottom edge is `50% + 25vw / ratio`.
         if (v.videoWidth > 0 && v.videoHeight > 0) {
           fsOverlay.style.setProperty(
             "--ym-sl-fs-video-ratio",
             String(v.videoWidth / v.videoHeight)
           );
         }
-        // No re-measure here any more: the chrome positions are
-        // fixed lengths, so a new aspect ratio only resizes the pane itself.
+        // The chrome positions are fixed lengths, so a new aspect ratio only
+        // resizes the pane itself.
       }
     }
     const targetW = Math.max(2, Math.round(fsBgCanvas.clientWidth / 6));
@@ -169,14 +159,11 @@
     }
     try {
       // Bake the blur into the canvas instead of applying it with CSS. A
-      // stylesheet filter on a <canvas> was being silently dropped in the live
-      // build; ctx.filter is a canvas API and cannot be overridden by CSS, so
-      // the result is deterministic. Blurring a ~320x180 backing store costs
-      // almost nothing, and the upscale to fullscreen multiplies the radius:
-      // 10px here renders as roughly 70px of blur on a 1080p overlay (turned
-      // down from 18px / ~130px at the request — still clearly blurred but
-      // less heavy). Brightness is fixed at the shipped value; the hidden dev
-      // slider that used to feed it is gone.
+      // stylesheet filter on a <canvas> can be silently dropped; ctx.filter is
+      // a canvas API and cannot be overridden by CSS, so the result is
+      // deterministic. Blurring a ~320x180 backing store costs almost nothing,
+      // and the upscale to fullscreen multiplies the radius: 10px here renders
+      // as roughly 70px of blur on a 1080p overlay. Brightness is fixed.
       fsBgCtx.filter = "blur(10px) saturate(1.4) brightness(" + BACKDROP_BRIGHTNESS + ")";
       fsBgCtx.drawImage(v, 0, 0, targetW, targetH);
       fsBgCtx.filter = "none";
@@ -337,7 +324,7 @@
     syncFsChromeStructure();
     moveFsNextUpFrom(nextUpStart);
     if (fsLayoutSelect) {
-      // Now a button rather than a <select>, so the mode rides on the dataset
+      // A button rather than a <select>, so the mode rides on the dataset
       // instead of .value, and the tooltip is refreshed so the announced
       // "current - next" pair stays accurate after every switch.
       if (fsLayoutSelect.dataset.layoutMode !== fsLayoutMode) {
@@ -354,11 +341,10 @@
       } catch (_) {}
     }
     recomputeActiveOffsetMode(true);
-    // Switching layout resizes and moves the lyrics column with a CSS transition,
-    // so the old scrollTop no longer centres the active line — and nothing
-    // corrected it until the next line change happened to retarget the spring.
-    // Hence "the camera doesn't stay on the active line". The window keeps
-    // re-placing it for the length of the transition.
+    // Switching layout resizes and moves the lyrics column with a CSS
+    // transition, so the old scrollTop does not centre the active line until
+    // the next line change retargets the spring. The window keeps re-placing it
+    // for the length of the transition.
     if (braccatoOwnsTrack()) {
       braccatoRecoverScroll();
     } else {
@@ -403,17 +389,15 @@
 
   // Built once per fullscreen entry and parked inside the media host, so it
   // moves with the artwork for free — the hover box mirrors the cover's box
-  // (see the art-ui rules in 05-styles).
-  // The artwork's like affordance. It used to be Spicy's
-  // heart; it is a thumbs-up now, drawn in the same stroke language as the rest
-  // of the fullscreen icons - one silhouette path in a 24-unit box with round
-  // caps and joins - instead of a stack of 1000-unit ellipses.
+  // (see the art-ui rules in 05-styles). The artwork's like affordance is a
+  // thumbs-up, drawn in the same stroke language as the rest of the fullscreen
+  // icons - one silhouette path in a 24-unit box with round caps and joins.
   //
   // Two layers share the geometry: the stroke is the rest state, the fill group
-  // is the engaged state. That keeps the existing `.is-liked` opacity animation
-  // and the spring scale on the button completely untouched, while the glyph
-  // itself is new. Built with DOM calls, never innerHTML: YouTube Music enforces
-  // Trusted Types, so assigning markup aborts the whole fullscreen entry.
+  // is the engaged state. The `.is-liked` opacity animation and the button's
+  // spring scale work on top of both. Built with DOM calls, never innerHTML:
+  // YouTube Music enforces Trusted Types, so assigning markup aborts the whole
+  // fullscreen entry.
   const FS_ART_THUMB_PATH =
     "M5.8 20A1.8 1.8 0 0 1 4 18.2v-5.4A1.8 1.8 0 0 1 5.8 11h2.9l2.8-4.7a1.95 1.95 0 0 1 3.6 1.2l-.55 3.7h4.1a2 2 0 0 1 1.97 2.4l-1.02 4.3A2.55 2.55 0 0 1 16.97 20H5.8Z";
 
@@ -424,11 +408,10 @@
     svg.setAttribute("fill", "none");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
-    // The path only occupies about 16 of the 24 units, so it rendered smaller
-    // than the heart it replaced — that glyph filled its box edge to edge.
-    // Scaling the groups about the centre brings it up to the same presence
-    // without touching the geometry; the stroke is divided by the same factor
-    // so its optical weight stays put.
+    // The path only occupies about 16 of the 24 units, so it would render
+    // small. Scaling the groups about the centre makes it fill its box without
+    // touching the geometry; the stroke is divided by the same factor so its
+    // optical weight stays put.
     const ART_THUMB_SCALE = 1.35;
     const ART_THUMB_TRANSFORM =
       "translate(12 12) scale(" + ART_THUMB_SCALE + ") translate(-12 -12)";
@@ -439,7 +422,7 @@
     path.setAttribute("d", FS_ART_THUMB_PATH);
     path.setAttribute("stroke", "currentColor");
     // 0.6 / 1.35: the group scale multiplies the stroke, so this keeps the
-    // painted width the same as before the glyph was enlarged.
+    // painted width constant.
     path.setAttribute("stroke-width", "0.444");
     path.setAttribute("stroke-linecap", "round");
     path.setAttribute("stroke-linejoin", "round");
@@ -526,7 +509,7 @@
     stopFsStageAnimation();
     // Arm the values CSS owns (corners, mask alphas, veil) while the old values
     // are still computed. Adding this with the stage class in the same recalc
-    // left the first frame already at the end radius and full-strength mask.
+    // leaves the first frame already at the end radius and full-strength mask.
     if (animate) {
       fsOverlay.classList.add("ym-sl-fs-stage-anim");
       void fsOverlay.offsetWidth;
@@ -610,10 +593,9 @@
       saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
     }
     // NOT "important": an important inline declaration outranks a WAAPI
-    // animation, so the pane snapped straight to the end box and the tween was
-    // invisible (measured: every sampled frame already at 38,216 960x540).
-    // Inline beats the stylesheet anyway - none of these geometry rules use
-    // !important - and the animation outranks inline.
+    // animation, so the pane would snap straight to the end box and the tween
+    // would be invisible. Inline beats the stylesheet anyway - none of these
+    // geometry rules use !important - and the animation outranks inline.
     el.style.setProperty("right", "auto");
     el.style.setProperty("bottom", "auto");
     el.style.setProperty("max-height", "none");
@@ -657,13 +639,13 @@
     return restore;
   }
 
-  /* The dock is ONE box. Tweening the chip, scrubber and title separately left
-     the volume row and the titles' boxes at the new geometry on frame one, so
-     the rows arrived from different places and the slider "went down" on its
-     own. Animating the column itself keeps every row in its real flow: the box
-     slides from under the artwork to the stage corner while its width grows,
-     and the volume stretches with the rest of the row. This is a real layout
-     tween, not a transform ghost of the old frame. */
+  /* The dock is ONE box. Tweening the chip, scrubber and title separately
+     leaves the volume row and the titles' boxes at the new geometry on frame
+     one, so the rows arrive from different places. Animating the column itself
+     keeps every row in its real flow: the box slides from under the artwork to
+     the stage corner while its width grows, and the volume stretches with the
+     rest of the row. This is a real layout tween, not a transform ghost of the
+     old frame. */
   const FS_STAGE_CONTROL_PROPS = ["left", "top", "width", "right", "bottom", "max-width", "translate"];
 
   const FS_STAGE_ART_UI_PROPS = [
@@ -1002,11 +984,8 @@
   // it with the layout would move the gradient's dark end to the panel's other
   // edge on the first frame - at 44% of the screen, i.e. the middle - while the
   // panel is still opaque, which reads as the shadow jumping to the centre
-  // before it disappears. 120ms was meant to be "just past the 96ms fade-out",
-  // but measured live the fade still sits at 0.66 opacity at 120ms and only
-  // reaches 0 around 150ms - so the flip was teleporting a two-thirds visible
-  // band to the other half of the screen. 240ms clears the real fade with room
-  // for the frame budget.
+  // before it disappears. Measured live, the fade only reaches 0 around 150ms;
+  // 240ms clears the real fade with room for the frame budget.
   const FS_SHADE_SIDE_DELAY_MS = 240;
   function setFsShadeSide(side) {
     if (fsLyricsShade) fsLyricsShade.classList.toggle("ym-sl-fs-shade-left", side === "left");
@@ -1198,14 +1177,12 @@
   }
 
   // While the user is driving the seek bar the 500ms sync must not fight them.
-  // This used to key off `document.activeElement !== fsPlayerSeekRange`, but a
-  // range KEEPS focus after a click, so the guard never lifted: the thumb froze
-  // wherever it was clicked while --slider-fill (written outside the guard)
-  // kept advancing underneath it. Exactly the report - "the dot
-  // just stays there and doesnt follow the fill".
+  // Do not key this off `document.activeElement`: a range KEEPS focus after a
+  // click, so the thumb would freeze where it was clicked while --slider-fill
+  // keeps advancing underneath it.
   //
   // The timestamp alone is not enough: holding the pointer still for longer
-  // than the grace window let the tick take the fill back while the drag was
+  // than the grace window lets the tick take the fill back while the drag is
   // still down. Track the held drag explicitly, and keep the timestamp for the
   // seek commute after release.
   const FS_SEEK_USER_GRACE_MS = 1200;

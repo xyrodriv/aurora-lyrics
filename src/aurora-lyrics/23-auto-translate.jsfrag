@@ -614,15 +614,15 @@
     autoTranslateRefreshAmll();
     try { braccatoRefreshTranslations(); } catch (e) {}
     try {
-      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+      spicyLiveTranslationsChanged();
     } catch (e) {}
     atSetDebug(atWorkingSource + ":live");
   }
 
   /* ---- setup / status chip --------------------------------------------------
      Only shown when the browser wants a click (language pack download) or when
-     there is genuinely nothing to try. It sits where the old source chip does,
-     above the lyrics, and never blocks a line. */
+     there is genuinely nothing to try. It sits above the lyrics, and never
+     blocks a line. */
   // The chip carries its own X. A setup prompt is a suggestion, not a blocker,
   // so once the user closes it we stay quiet for this track instead of popping
   // it back on the next sync pass; autoTranslateShutdown re-arms it.
@@ -747,7 +747,7 @@
     atChipDismissed = false;
     atHideChip();
     try {
-      if (typeof spicyLiveTranslationsChanged === "function") spicyLiveTranslationsChanged();
+      spicyLiveTranslationsChanged();
     } catch (e) {}
     atSetDebug("");
     for (const promise of atTranslatorBySource.values()) {

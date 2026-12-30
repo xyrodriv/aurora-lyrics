@@ -38,7 +38,6 @@ const paths = {
   back: "M11 5L4 12L11 19M5 12H21",
   external: "M6 18L18 6M7 6H18V17",
   check: "M4 12L10 18L20 6",
-  plus: "M12 4V20M4 12H20",
   list: "M3 5H5M9 5H21M3 12H5M9 12H21M3 19H5M9 19H21",
   play: "M6 4V20L20 12Z",
   pause: "M7 5H9V19H7ZM15 5H17V19H15Z",
@@ -46,7 +45,6 @@ const paths = {
   next: "M5 5V19L17 12ZM19 5V19",
   music:
     "M9 17V5L20 3V15M9 9L20 7M9 17a3 2.5 0 1 1-6 0a3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0a3 2.5 0 1 1 6 0",
-  star: "M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z",
 };
 function icon(key) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths[key] + '"/></svg>';
@@ -79,8 +77,6 @@ function cover(ext) {
   }
   const [bg, style] = visuals[ext.id] || ["art", ""];
   const art = {
-    record: '<i class="vinyl"></i><i class="sleeve"></i>',
-    albums: '<i class="album"></i><i class="album"></i><i class="album"></i>',
     disc: '<div class="playlist-demo album-demo"><b></b><span><small>Album</small>Daylight</span><i></i><i></i></div>',
     playlist: '<div class="playlist-demo"><b></b><span><small>Playlist</small>After hours</span><i></i><i></i></div>',
     seek: '<div class="seek-demo"><b>We come alive <small>1:24</small></b><i></i></div>',
@@ -93,12 +89,7 @@ function cover(ext) {
       "</div>",
     queue:
       '<div class="mini"><i></i><span>Up next<br><small>Afterglow</small></span>' + icon("next") + "</div>",
-    center: '<div class="window"><i></i><i></i><i></i></div>',
     npv: '<div class="mini tall"><i></i>' + icon("prev") + icon("play") + icon("next") + "</div>",
-    motion:
-      '<div class="motion">' +
-      Array.from({ length: 12 }, (_, n) => '<i style="--n:' + n + '"></i>').join("") +
-      "</div>",
     waveform:
       '<div class="waveform">' +
       Array.from(
@@ -108,7 +99,7 @@ function cover(ext) {
       ).join("") +
       "</div>",
   };
-  const wash = ["record", "npv", "keys", "queue", "toast", "pip", "waveform", "timer"].includes(
+  const wash = ["npv", "keys", "queue", "toast", "pip", "waveform", "timer"].includes(
     style,
   )
     ? '<video class="wash" muted loop playsinline disablepictureinpicture preload="none" poster="art/kw-' +

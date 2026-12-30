@@ -229,8 +229,8 @@
   function whenYTMod(callback) {
     if (!active) return;
     if (window.YTMod && window.YTMod.player) return callback();
-    // ~40s, then stop. This used to re-arm forever, so a page where the panel
-    // never loads kept a 200ms timer alive for the life of the tab.
+    // ~40s, then stop, or a page where the panel never loads keeps a 200ms timer
+    // alive for the life of the tab.
     if (whenYTModTries++ >= 200) {
       alWarn("YTMod API never appeared; PiP Lyrics is not starting.");
       return;
@@ -1376,7 +1376,6 @@
     doc.body.appendChild(root);
 
     // ---- playback
-    const trackId = () => player()?.getTrack?.()?.videoId || "";
     const lyricMs = () => {
       const position = player()?.getPositionMs?.();
       if (!Number.isFinite(position)) return null;
@@ -2228,7 +2227,8 @@
         document.body.appendChild(overlay);
       }
       // remove() works on a detached panel too (isConnected would be false there
-      // and leave the view behind, so the panel came back still saying PiP is on).
+      // and leave the view behind, so the panel would come back still saying PiP
+      // is on).
       if (pipPanelView) pipPanelView.remove();
       pipPanelView = null;
     }

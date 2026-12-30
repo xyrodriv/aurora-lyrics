@@ -7,7 +7,7 @@
   // Always give it an attached anchor, even when YTM hides or rebuilds Lyrics.
   let spicyChallengeNote = null;
 
-  // The panel carries the state in a class. Testing it with :has() made every
+  // The panel carries the state in a class. Testing it with :has() makes every
   // element YouTube adds or removes restyle the page.
   function showSpicyChallenge(show) {
     spicyChallengeNote?.classList.toggle("hidden", !show);
@@ -148,15 +148,13 @@
 
      Observing `ytmusic-app` with `subtree: true` means the callback fires on
      EVERY mutation anywhere in the app, and during playback YTM mutates
-     constantly (progress bar, elapsed time, recommendations, queue). The old
-     callback ran `findTabBar()` — up to four document-wide querySelectors — on
-     every one of those, so its cost scaled with both YTM's mutation rate and its
-     growing DOM. That is a genuine contributor to "FPS falls the longer the
-     session runs", and unlike the animation-loop fix it is not bounded per song.
+     constantly (progress bar, elapsed time, recommendations, queue). Running
+     `findTabBar()` (up to four document-wide querySelectors) on every one of
+     those would scale with both YTM's mutation rate and its growing DOM.
 
-     Narrowing the observed root is NOT safe here: the re-render that removes the
-     tab is exactly the one we must not miss. So the coverage stays identical and
-     the callback is made cheap instead:
+     Narrowing the observed root is NOT safe here: the re-render that removes
+     the tab is exactly the one we must not miss. So the callback is made cheap
+     instead:
        1. Fast path — if our tab is still a direct child of the bar we mounted it
           into, nothing changed. One property read instead of four querySelectors.
           This is the overwhelmingly common case, so the steady-state cost is
@@ -170,7 +168,7 @@
       return false;
     }
     // Otherwise re-mount (initial mount, or YTM re-rendered the bar away). The
-    // Lyrics tab is YTM's OWN now, so there is no marker class to look for.
+    // Lyrics tab is YTM's OWN, so there is no marker class to look for.
     return true;
   }
   function runTabWatcher() {
@@ -516,13 +514,8 @@
       () => { copyCommunityOffsetDiagnostics(communityOffsetErrorCopy); }, " quiet");
 
     // Options is a pill beside the song-layout switcher, in the empty band
-    // above both panels. It used to be a hover-revealed row
-    // across the panel's own top edge, which only appeared for people who
-    // already knew to sweep the pointer there — went looking and
-    // found nothing. Here it is always on screen, on the left of a control
-    // that is also about the song view, and it cannot collide with the tab
-    // labels or push them aside. content.js builds the container; see
-    // mountOptionsPill().
+    // above both panels: always on screen, and it cannot collide with the tab
+    // labels. content.js builds the container; see mountOptionsPill().
     optionsButton = h("button", {
       class: "ym-sl-options-pill",
       type: "button",

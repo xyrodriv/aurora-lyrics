@@ -2,13 +2,10 @@
    ---------------------------------------------------------------------------
    What plays next, shown IN the player bar instead of floating over the page.
 
-   WHY IT MOVED: the old pill sat in the gutter above the bar
-   inside a translucent glass shell with a two-colour conic glow spinning on a
-   requestAnimationFrame loop — a repaint every ~42ms for as long as a track was
-   playing, and it still read as a badge stuck to the page rather than part of
-   the player. This version is a quiet row in the bar: no animation loop, no
-   backdrop-filter, no gradient, no shadow. The only motion is a 140ms opacity
-   crossfade when the NEXT track changes, and none at all under reduced motion.
+   WHY IT LOOKS LIKE THIS: a quiet row in the bar, with no animation loop, no
+   backdrop-filter, no gradient and no shadow, so it costs no repaints while a
+   track plays. The only motion is a 140ms opacity crossfade when the NEXT track
+   changes, and none at all under reduced motion.
 
    WHERE IT SITS — two seats, one preferred:
      1. LAST child of .middle-controls, the song row on the left end of the bar
@@ -37,7 +34,7 @@
    ~100px, so the chip drops to 34px, a 26px thumbnail and a slightly smaller
    title. One row of CSS under html.ym-yt-compact; nothing measured in JS.
 
-   WHERE THE DATA COMES FROM — verified live before writing the first version:
+   WHERE THE DATA COMES FROM (verified on the live page):
      document.querySelector("ytmusic-player-queue").data
    is the full queue model. The shared player reader handles plain tracks
    and Premium Song/Video wrappers.
@@ -51,8 +48,7 @@
        The shared reader uses the store's selectedItemIndex, like YouTube's own
        next button.
      - There is NO `video-id` attribute on the row and no `.title` element inside
-       it — the real class is `.song-title`. public-api.js's getNextTrack() DOM
-       fallback originally looked for `.title` and therefore never matched.
+       it — the real class is `.song-title`.
 
    After the last queue item the shared reader continues into the autoplay list,
    or back to the first item when repeat is set to all.

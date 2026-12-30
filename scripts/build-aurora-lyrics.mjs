@@ -64,9 +64,7 @@ if (process.argv.length > 3 || (process.argv.length === 3 && !check)) {
 // GUARD: 05-styles is ONE template literal, so a stray backtick anywhere in it
 // (a comment quoting a class name, a CSS value) closes the literal early and
 // reopens it later. The result is still valid JavaScript, so `node --check`
-// passes and the bundle builds — the CSS is just silently truncated. This is
-// house rule #1 in DEVELOPERS/IDEAS.txt; enforce it here instead of relying on
-// remembering to scan.
+// passes and the bundle builds — the CSS is just silently truncated.
 {
   const cssPath = path.join(sourceDir, "05-styles.jsfrag");
   const cssText = await readFile(cssPath, "utf8");
@@ -99,11 +97,10 @@ const source = Buffer.concat(await Promise.all(
 // static `import`/`export` anywhere makes the browser throw
 //   SyntaxError: Cannot use import statement outside a module
 // and the ENTIRE bundle fails to parse — no panel, no lyrics, nothing.
-// `node --check` does NOT catch this (Node 22 auto-detects ESM and is lenient),
-// which is exactly how `typeof import` shipped once: `import` is an always
-// reserved word, so `typeof import` parses as the start of an import
-// declaration. Compile with vm.Script instead — that is classic-script
-// semantics, the same grammar Chrome uses.
+// `node --check` does NOT catch this (Node 22 auto-detects ESM and is lenient).
+// Even `typeof import` triggers it: `import` is an always reserved word, so it
+// parses as the start of an import declaration. Compile with vm.Script instead,
+// which is classic-script semantics, the same grammar Chrome uses.
 {
   const vm = await import("node:vm");
   try {
@@ -124,7 +121,7 @@ const source = Buffer.concat(await Promise.all(
 // (obj.amllFoo = ...) must count as a definition. Strip comments first, string
 // aware so a // inside a quoted URL is not mistaken for one. Template literals
 // are skipped whole: their text is not executed, and a ${...} expression is not
-// scanned today (no fragment calls a helper from one).
+// scanned (no fragment calls a helper from one).
 function stripComments(text) {
   let out = "";
   let quote = "";
@@ -155,11 +152,9 @@ function stripComments(text) {
 }
 
 // GUARD: every amll* symbol a fragment CALLS must also be DEFINED somewhere in
-// the bundle. A scripted edit that removes a block can take a function with it
-// while leaving the bundle perfectly parseable - that is exactly how
-// amllStartOwnLoop() vanished in 0.6.0 and shipped as
-//   ReferenceError: amllStartOwnLoop is not defined
-// which silently disabled the whole AMLL path. vm.Script cannot catch this.
+// the bundle. An edit that removes a block can take a function with it while
+// leaving the bundle perfectly parseable; the ReferenceError at runtime then
+// silently disables the whole AMLL path. vm.Script cannot catch this.
 {
   const text = stripComments(source.toString("utf8"));
   const called = new Set();

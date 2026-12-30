@@ -27,11 +27,10 @@
   /* The Renderer settings choose an engine separately for word-synced and
    * line-synced tracks. Both use Spicy by default. See rendererChoiceForContent.
    *
-   * Two earlier attempts are gone and should not come back: (1) taking over the
-   * engine's line contents to get Spicy words inside AMLL's scroll, which could
-   * never be byte-identical to the Spicy renderer, and (2) grafting the Apple
-   * stack (per-line focus blur, scale, staggered rows) onto the Spicy side. Each
-   * renderer is left to do its own thing.
+   * Each renderer is left to do its own thing. Do not take over AMLL's line
+   * contents to get Spicy words inside its scroll, which can never be
+   * byte-identical to the Spicy renderer, and do not graft the Apple stack
+   * (per-line focus blur, scale, staggered rows) onto the Spicy side.
    *
    * `amllSpicyTrack` = "the built-in renderer owns the content currently loaded",
    * whatever the reason. It decides the LOOK too: the AMLL body class, the
@@ -133,8 +132,8 @@
 
      The engine may never have been started for the previous track (a word track
      that went to Spicy does not load it), so handing the next track to the
-     engine has to START it here — waiting for a settings change was the "stays
-     on Spicy until I toggle the mode" bug. */
+     engine has to START it here, or the track would stay on Spicy until a
+     settings change. */
 
   function amllApplyTrackRenderer(content) {
     const next = rendererChoiceForContent(content);
@@ -562,10 +561,10 @@
    actually runs. The engine declares
      transition: --bright-mask-alpha var(--mask-alpha-duration) ease-out, ...
    but an UNREGISTERED custom property cannot be animated, so the change is
-   instant. That is the "snap": when a line becomes active its alphas jump from
-   the dim base (.2) to bright/dim (1 / .4) in one frame instead of cross-fading
-   over the 0.3s the engine asks for. Registering them with @property makes the
-   transition real, so a line fades up as it takes over.
+   instant: when a line becomes active its alphas jump from the dim base (.2) to
+   bright/dim (1 / .4) in one frame instead of cross-fading over the 0.3s the
+   engine asks for. Registering them with @property makes the transition real,
+   so a line fades up as it takes over.
    initial-value matches the engine's own base so nothing changes before the
    engine sets anything. */
 @property --bright-mask-alpha {
@@ -873,13 +872,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
      renderer's pane is one (a real overflow box), which is why a middle click
      there and a mouse move scroll the lyrics; this engine has no scroll box at
      all — it moves its lines with transforms and listens for wheel. So the
-     gesture had nothing to drive here. Reproduce it: hold the middle button
+     gesture has nothing to drive here. Reproduce it: hold the middle button
      down and move the pointer, and every frame feeds the engine the wheel
      events a real wheel would, at a speed set by how far the pointer sits from
-     the press point. Releasing the middle button ends it at once (press-and-
-     hold, not Chrome's toggle — asked for the release to stop it), as does
-     any other press, a real wheel, Escape or losing the window. Links keep
-     their own middle-click (open in a new tab). */
+     the press point. Releasing the middle button ends it at once
+     (press-and-hold, not Chrome's toggle), as does any other press, a real
+     wheel, Escape or losing the window. Links keep their own middle-click (open
+     in a new tab). */
   let amllAuto = null;
 
   function amllStopAutoScroll() {
@@ -1023,7 +1022,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // chrome.runtime.getURL: this bundle runs in the page's MAIN world where
       // chrome.runtime is undefined, so getURL() throws "extension URL
       // unavailable" and the engine silently falls back to the built-in
-      // renderer — which looks like "same as before, just without the glow".
+      // renderer.
       if (!AMLL_CORE_URL) throw new Error("AMLL: module URL unavailable");
       const mod = await import(/* @vite-ignore */ AMLL_CORE_URL);
       if (!mod || typeof mod.LyricPlayer !== "function") {
@@ -1086,7 +1085,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       player.getElement().style.height = "100%";
       amllHost.appendChild(player.getElement());
       // amllPlayer must be assigned BEFORE the size seed: amllSeedEngineSize()
-      // bails on a missing player, so seeding first was a silent no-op.
+      // bails on a missing player, so seeding first is a silent no-op.
       amllPlayer = player;
       amllGradientMode = mod.LyricLineRenderMode.GRADIENT;
       // A view rebuild (engine config changes) discards every line element and
@@ -1109,7 +1108,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       // clientWidth when setLyricLines() runs, and a display:none host (or one
       // still hidden) measures 0 for all of them. A zero width degenerates the
       // karaoke mask gradient, so the text renders fully lit with no
-      // left-to-right sweep — the "no fill" bug.
+      // left-to-right sweep.
       amllShow();
       amllHideSkeleton();
       player.resume();
@@ -1593,14 +1592,14 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           const at = Number(ln.__ymSeekStartMs ?? ln.startTime);
           if (!Number.isFinite(at) || at < 0) return;
           // `at` is LYRIC time (amllLinesFromContent passes Aurora's raw line
-          // times straight through, and amllDrive feeds the engine pos - offset).
-          // The media has to travel `offset` ms past it to reach that lyric, so
-          // seeking to `at` alone landed the whole offset away from the line and
-          // read as "the line has no sync". Same rule as the panel's own line
-          // click in 17-lyric-events and the PiP's seekToLyricTime.
+          // times straight through, and amllDrive feeds the engine pos -
+          // offset). The media has to travel `offset` ms past it to reach that
+          // lyric, so seeking to `at` alone would land the whole offset away
+          // from the line. Same rule as the panel's own line click in
+          // 17-lyric-events and the PiP's seekToLyricTime.
           let seekTo = at;
           try {
-            if (typeof getOffsetForLine === "function") seekTo = at + getOffsetForLine(at);
+            seekTo = at + getOffsetForLine(at);
           } catch (err) {}
           seekTo = Math.max(0, seekTo);
           // Try every seek entry point we know of; YTMod.player.seek() is the
@@ -1662,8 +1661,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
   function amllMediaIsPlaying() {
     // YTMusic knows whether it is playing; time deltas lie during buffering and
-    // right after a seek, which used to leave the engine's own isPlaying flag
-    // stale and freeze the karaoke sweep mid-word.
+    // right after a seek, which can leave the engine's own isPlaying flag stale
+    // and freeze the karaoke sweep mid-word.
     try {
       if (typeof window !== "undefined" && window.YTMod && window.YTMod.player) {
         if (typeof window.YTMod.player.isPaused === "function") {
@@ -1674,14 +1673,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return null;
   }
 
-  /* The "Jump to current" pill only knew about the built-in scroll box: its
-     handler is wired to that element, so Apple-style lyrics could be scrolled
-     away with no way back until a line change happened to land inside the
-     engine's render buffer. The engine keeps the same state on
-     scrollState.isAutoAlignSuspended, and resetScroll() is its way home, so
-     mirror that onto the SAME button instead of adding a second one.
-     Reading the class back (rather than caching a flag) means anything else
-     that hides the pill on a track change is respected on the next frame. */
+  /* The "Jump to current" pill is wired to the built-in scroll box, so on its
+     own it offers no way back from scrolled Apple-style lyrics. The engine
+     keeps the same state on scrollState.isAutoAlignSuspended, and resetScroll()
+     is its way home, so mirror that onto the SAME button instead of adding a
+     second one. Reading the class back (rather than caching a flag) means
+     anything else that hides the pill on a track change is respected on the
+     next frame. */
   function amllSyncJumpButton() {
     if (!amllPlayer || !jumpButton) return;
     // The built-in renderer owns this track (word tracks pointed at Spicy, or

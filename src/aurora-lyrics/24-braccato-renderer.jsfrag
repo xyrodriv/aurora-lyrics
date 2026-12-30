@@ -17,17 +17,17 @@
    *
    * It also skips the drift reset once the line's WAAPI animation has finished.
    * A short last line followed by a long instrumental gap stays "active" until
-   * the end of the track; resetting it rebuilt the whole line every few frames
-   * (measured 777 element.animate() calls in 1.2 s, all cancelled and recreated).
-   * The lyrics stayed smooth because their animations run on the compositor,
-   * but the main thread was saturated and the rest of YouTube Music sat near
-   * 12 fps. With the guard the same passage holds ~60 fps and logs no resets.
+   * the end of the track; resetting it rebuilds the whole line every few frames
+   * (measured 777 element.animate() calls in 1.2 s) and saturates the main
+   * thread: the rest of YouTube Music sat near 12 fps, against ~60 fps with the
+   * guard.
    *
    * Every animation in the bundle goes through auroraAnimate(), which uses the
    * native animate() saved by content/amll-native-animation.js. YouTube Music's
-   * polyfill has no getComputedTiming(), so the engine's drift check threw on
-   * every tick while a line was active: the rest of the tick was skipped, an
-   * overlapping line never got its fill, and timing was never corrected.
+   * polyfill has no getComputedTiming(), so with it the engine's drift check
+   * throws on every tick while a line is active and the rest of the tick is
+   * skipped: an overlapping line never gets its fill, and timing is never
+   * corrected.
    */
   let braccatoRenderer = null;
   let braccatoMount = null;
@@ -46,9 +46,9 @@
   // Braccato's own stylesheet ships a perceptual lead: 150 ms for richsync
   // (word-by-word) and 115 ms for line-synced tracks. Aurora already shifts the
   // clock by the user's offset before calling tick(), so leaving that lead in
-  // place made Better Lyrics highlight ahead of Spicy and Apple. The engine's
-  // tick options SUBTRACT these trims, so passing the bundle defaults cancels
-  // its lead without touching the user's offset.
+  // place would make Better Lyrics highlight ahead of Spicy and Apple. The
+  // engine's tick options SUBTRACT these trims, so passing the bundle defaults
+  // cancels its lead without touching the user's offset.
   const BRACCATO_ENGINE_RICHSYNC_LEAD_S = 0.150;
   const BRACCATO_ENGINE_LINE_LEAD_S = 0.115;
 
@@ -84,13 +84,11 @@
     const scoped = clean.replace(/:root\b/g, "#ym-sl-panel");
     // The halo system keeps one copy of the line text per word for the WHOLE
     // song - 574 of them on a 50-line track - and each one carries its own
-    // text-shadow raster. Only the line being sung ever shows a halo; the engine
-    // holds every other one at opacity 0, so they are pure compositing cost.
-    // The engine already holds every idle halo at opacity 0, so hiding them costs
-    // nothing anyone can see. The active and animating lines keep theirs, so the
-    // glow on the sung word is untouched. (It was shipped on the strength of an
-    // fps reading that later A/B'd back to base - the rule is kept because it is
-    // free, not because it is a measured win.)
+    // text-shadow raster. Only the line being sung ever shows a halo; the
+    // engine holds every other one at opacity 0, so they are pure compositing
+    // cost. The engine already holds every idle halo at opacity 0, so hiding
+    // them costs nothing anyone can see. The active and animating lines keep
+    // theirs, so the glow on the sung word is untouched.
     const HALO_IDLE_CSS =
       "#ym-sl-panel .blyrics--line:not(.blyrics--active):not(.blyrics--animating) .blyrics-sweep-glow{display:none}";
     // The highlight copy of a word sits at opacity 0 until the word is sung, but its
@@ -242,9 +240,7 @@
         if (background) end = Math.max(end, braccatoMs(background.EndTime));
       });
 
-      const translated = typeof autoTranslateAmllText === "function"
-        ? autoTranslateAmllText(lineIndex, -1)
-        : "";
+      const translated = autoTranslateAmllText(lineIndex, -1);
       const lyric = {
         startTimeMs: start,
         durationMs: Math.max(0, end - start),
@@ -426,11 +422,10 @@
     return {
       isPlaying: playing,
       // Braccato's tick extrapolates from this against its own Date.now()
-      // clock. performance.now() is a different origin, so while playing it
-      // read as a position tens of years ahead and pinned the final line; while
-      // paused there is no extrapolation and the right line showed. Pass the
-      // moment the player clock was sampled rather than this call's time, so a
-      // slow frame is extrapolated over its real age instead of looking fresh.
+      // clock. performance.now() has a different origin, so it would read as a
+      // position tens of years ahead and pin the final line. Pass the moment
+      // the player clock was sampled rather than this call's time, so a slow
+      // frame is extrapolated over its real age instead of looking fresh.
       eventCreationTime: Number.isFinite(sampledAtMs) ? sampledAtMs : Date.now(),
       smoothScroll: currentSettings.smoothScrolling !== false,
       // The position handed in is already shifted by Aurora's offset.
@@ -597,19 +592,17 @@
   const BRACCATO_DRIVE_BUDGET_MS = 3.2;
   let braccatoTickCostMs = 0;
   let braccatoDriveSkipped = false;
-  // The tick is the single most expensive thing on the page, and it used to run on
-  // EVERY rAF - ~170 times a second on this display, against a 5.9 ms frame. The
-  // engine moves the sweep with compositor keyframes, so driving it at a fixed
-  // rate instead of once per frame changes nothing you can see: the highlight keeps interpolating
-  // on the compositor between drives. Proof it is the tick and not the paint: the
-  // live lyrics DOM cloned and frozen by hand runs 169 fps / 5.9 ms against 83 fps
-  // / 11.8 ms live, same 1,693 nodes, same CSS. 80 Hz because
-  // 90 is the wrong number on a 170 Hz panel: a tick every 11.1 ms is SHORTER than
-  // the 11.8 ms a tick-carrying frame takes, so it lands on about half the frames
-  // and the median frame stays at two vsyncs. At 80 Hz the tick is due every
-  // 12.5 ms, i.e. once per ~2.1 frames, so a clear majority of frames are free and
-  // the median drops back to one vsync. Lower still (60) frees more frames but
-  // coarsens the highlight; 80 is the compromise picked.
+  // The tick is the single most expensive thing on the page, so it does not run
+  // on every rAF. The engine moves the sweep with compositor keyframes, so the
+  // highlight keeps interpolating between drives. Measured on a 170 Hz panel
+  // (5.9 ms per frame): 83 fps with a tick on every frame, 169 fps with the
+  // same lyrics DOM frozen.
+  //
+  // 80 Hz because a tick-carrying frame takes ~11.8 ms: at 90 Hz the tick is
+  // due every 11.1 ms, so it lands on about half the frames and the median
+  // frame stays at two vsyncs. At 80 Hz it is due every 12.5 ms, most frames
+  // are free and the median drops back to one vsync. 60 Hz frees more frames
+  // but coarsens the highlight.
   const BRACCATO_DRIVE_INTERVAL_MS = 1000 / 80;
   let braccatoLastDriveAt = 0;
 

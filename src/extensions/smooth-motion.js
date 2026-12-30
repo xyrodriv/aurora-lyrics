@@ -26,7 +26,7 @@
  * Safety notes baked into the CSS:
  *   - Only composited-friendly props (opacity / transform) are animated, and
  *     never a transform on a scroll container, so sticky/scroll keep working.
- *   - No permanent will-change (that caused the panel perf regression once).
+ *   - No permanent will-change (it slows the lyrics panel down).
  *   - prefers-reduced-motion disables everything.
  */
 (function () {
@@ -72,21 +72,9 @@
        the ym-sm-guiding class, armed for ONE interaction and then removed — it is
        NEVER left on.
 
-       #player-page is deliberately NOT in this list any more. It is the element
-       the VIDEO lives in, and YTM owns both its left/width and the video's inline
-       size. It also already gives #player-page its own
-       "transition: transform .3s cubic-bezier(.2,0,.6,1)" plus
-       "will-change: transform" (both measured live) — and ours carried !important,
-       so we were silently REPLACING that transform transition with a layout one.
-
-       A live left/width transition on that element glides the box while the video
-       inside keeps its OLD size for the whole 0.3s: the container grows, the
-       content does not, and the page behind shows through the difference. That is
-       the "black space". It is not a rendering glitch — it is the container and
-       its content disagreeing about how big the container is.
-
-       So let the geometry SNAP (nothing measured ever moves) and animate the video
-       itself instead — a compositor-only FLIP. See the video-glide block below.
+       #player-page is deliberately NOT in this list: a transition on it alone
+       would glide the box while the video inside keeps its old size. It has its
+       own rule below that moves both together.
        NO BACKTICKS ANYWHERE IN THIS COMMENT BLOCK — this whole stylesheet is a JS
        template literal and a stray backtick terminates it early. */
     html.ym-sm-guide.ym-sm-guiding #content-wrapper {
@@ -153,27 +141,23 @@
     }
     /* The drawer's background AND its 1px right divider line live on
        #mini-guide-background (position:fixed, purely decorative). YTM snaps its
-       width 240px -> 72px carrying only an opacity transition, so that divider
-       jumped to the rail edge in one frame — a hard cut, and a second line
-       drawn right next to the panel's own. Give it a width transition for the
-       window so the background and its line glide in step with the collapse.
-       Safe: it is fixed and decorative, so animating its width reflows nothing
-       else on the page. */
+       width 240px -> 72px carrying only an opacity transition, so the divider
+       would jump to the rail edge in one frame, right next to the panel's own
+       line. Give it a width transition for the window so the background and its
+       line glide in step with the collapse. Safe: it is fixed and decorative, so
+       animating its width reflows nothing else on the page. */
     html.ym-sm-guide.ym-sm-guiding #mini-guide-background {
       transition: width var(--ym-sm-dur) var(--ym-sm-guide-ease),
                   opacity .2s linear !important;
     }
     /* Content motion — the main page content glides instead of snapping.
-       #player-page is position:fixed and YTM owns its left/width, which is why
-       it was left out entirely before: gliding the CONTAINER on its own is what
-       produced the "black space" — the box slides to its new size while the
-       video inside keeps its fixed inline width/height for the whole 0.3s, so
-       the page behind shows through the difference.
-       The way to get the glide WITHOUT the artefact is to move BOTH: the
-       container and the video's own inline geometry, on the same duration and
-       the same curve. The video is then resizing in step with the box it lives
-       in, so there is no gap for anything to show through — the artefact is
-       closed by construction rather than by refusing to animate at all.
+       #player-page is position:fixed and YTM owns its left/width. Gliding the
+       CONTAINER on its own would leave black space: the box slides to its new
+       size while the video inside keeps its fixed inline width/height for the
+       whole 0.3s, so the page behind shows through the difference.
+       So move BOTH: the container and the video's own inline geometry, on the
+       same duration and the same curve. The video then resizes in step with the
+       box it lives in, and there is no gap for anything to show through.
        The FLIP is suppressed for the length of this window (see applyFlip) so
        its inline transform cannot fight these transitions. */
     html.ym-sm-guide.ym-sm-guiding #player-page {
@@ -206,36 +190,21 @@
                   clip-path var(--ym-sm-dur) var(--ym-sm-guide-ease),
                   visibility 0s linear 0s !important;
     }
-    /* Collapse. The width is HELD at the expanded size for the length of the
-       window: YTM snaps the drawer to 72px in one frame (its inline
-       transition-duration:0ms), and a clip-path on a 72px box has nothing left
-       to collapse — the full panel is already gone by then, which is why a
-       fade on the snapped box reads as "it just disappears". Forcing the
-       expanded width back on for the interaction gives the clip a full 240px
-       panel to eat away from the right edge inward: that IS the visible
-       "collapsing to the left".
-       It is released together with .ym-sm-guiding, by which point the panel is
-       fully clipped and hidden, so the snap back to 72px is never seen. YTM's
-       expanded guide is 240px — the same constant the JS thresholds use
-       (offsetWidth < 120 means collapsed).
-
-       REVERTED: that width hold is what made the PAGE CONTENT hard-cut. YTM's
-       layout math reads the drawer's rendered width, so holding it at 240 for
-       the window left the content at the expanded offset and then snapped it
-       when the class was released. The drawer is now left to snap on its own
-       and the visible collapse is carried by a GHOST clone of the panel
-       (.ym-sm-guide-ghost / dropGuideGhost) — same look, zero layout cost. */
+    /* Collapse. YTM snaps the drawer to 72px in one frame (its inline
+       transition-duration:0ms), and it is left to snap. Do not hold the width at
+       240px here: YTM's layout math reads the drawer's rendered width, so the
+       page content would stay at the expanded offset and then hard-cut when the
+       class is released. The visible collapse is carried by a GHOST clone of the
+       panel (.ym-sm-guide-ghost / dropGuideGhost), at zero layout cost. */
     html.ym-sm-guide.ym-sm-guiding.ym-sm-guide-collapsed #guide {
       transition: opacity var(--ym-sm-dur) var(--ym-sm-guide-ease),
                   clip-path var(--ym-sm-dur) var(--ym-sm-guide-ease),
                   visibility 0s linear var(--ym-sm-dur) !important;
     }
-    /* The collapsed END STATE, on the persistent class. This used to hang off the
-       transient .ym-sm-guiding, which is dropped 380ms after the click — at which
-       point opacity snapped back to 1 and the panel flashed back into view until
-       YTM's own teardown got round to hiding it. That was the "panel opacity goes
-       down which is good, but briefly shows for a second then disappears".
-       .ym-sm-guide-collapsed is the class that outlives the interaction, so the
+    /* The collapsed END STATE, on the persistent class. The transient
+       .ym-sm-guiding is dropped 380ms after the click, so an end state hung off
+       it would snap opacity back to 1 and flash the panel until YTM's own
+       teardown hides it. .ym-sm-guide-collapsed outlives the interaction, so the
        end state belongs there; .ym-sm-guiding only supplies the TRANSITION
        between the two states, never a state of its own. */
     html.ym-sm-guide.ym-sm-guide-collapsed #guide {
@@ -253,11 +222,11 @@
     html.ym-sm-guide.ym-sm-guide-opening #guide {
       animation: ym-sm-guide-in var(--ym-sm-dur) var(--ym-sm-guide-ease) both;
     }
-    /* The clip now STARTS at the rail width (72px) instead of at zero.
+    /* The clip STARTS at the rail width (72px), not at zero.
        #mini-guide-background carries the panel's real 1px divider line and
        animates 72px -> 240px, so starting the clip at 72px makes the clip edge
-       and that divider travel as ONE line. Starting it at 0 left two edges at
-       different positions — the "duplicate line" on uncollapse. */
+       and that divider travel as ONE line. Starting it at 0 would leave two edges
+       at different positions, a duplicate line. */
     @keyframes ym-sm-guide-in {
       from { opacity: 0; clip-path: inset(0 calc(100% - 72px) 0 0); }
       to   { opacity: 1; clip-path: inset(0 0 0 0); }
@@ -418,20 +387,10 @@
     html.ym-sm-tabs ytd-comment-replies-renderer ytd-comment-view-model {
       animation: ym-sm-settle .22s var(--ym-sm-ease);
     }
-    /* The reply connector line was attempted here and REVERTED (r26). What the
-       investigation established, so it is not re-chased:
-         - the visible line is NOT .continuation: hiding that element changed
-           nothing on screen;
-         - at the line's own pixels elementsFromPoint returns div.thread-hitbox
-           topmost with EVERY element in the stack at background rgba(0,0,0,0),
-           which means a ::before/::after paints it — a pseudo cannot be
-           targeted, only scaled through its host;
-         - animating the host (.threadline / .thread-hitbox) drew nothing, and
-           the earlier .continuation attempt rested on its from keyframe
-           instead of progressing, which points at YTM re-stamping these nodes
-           (virtualised comment list) and defeating the animation.
-       A CSS animation on this 1px pseudo is not reliably reachable, so it was
-       dropped rather than chased. */
+    /* The reply connector line is not animated: a ::before/::after paints it, so
+       it can only be scaled through its host (.threadline / .thread-hitbox), and
+       animating the host draws nothing. YTM seems to re-stamp these nodes
+       (virtualised comment list), which defeats the animation. */
 
     /* 7. Like / Dislike flourish — the emoji burst on the state change.
        The press-shrink and its spring-back are deliberately NOT here: they are
@@ -606,8 +565,8 @@
     }
   `;
 
-  // Cap the wait: a page that never exposes the host API used to leave a 200ms
-  // poll running for the whole session. teardown() stops it outright.
+  // Cap the wait, or a page that never exposes the host API keeps a 200ms poll
+  // running for the whole session. teardown() stops it outright.
   let disposed = false;
   function whenYTMod(callback, tries) {
     if (disposed) return;
@@ -662,7 +621,7 @@
   function syncGuideState() {
     // Never resample mid-interaction. The drawer's width is only half-way there
     // during the slide, so a sync landing inside that window latches whatever it
-    // happened to catch — and now that the collapsed class also drives opacity, a
+    // happened to catch — and because the collapsed class also drives opacity, a
     // wrong latch would hide a panel that is actually open. While the window is
     // armed, the toggle path owns the class.
     if (guidingTimer) return;
@@ -685,9 +644,8 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // Arm the cosmetic guide transitions for ONE interaction, then remove them.
-  // The class now only drives the panel slide/fade and the browse-content offset
-  // — #player-page is deliberately NOT transitioned (see the CSS comment), so
-  // nothing that gets MEASURED is moving while this is armed.
+  // The class drives the panel slide/fade, the browse-content offset, and the
+  // glide of #player-page together with the video inside it (see the CSS).
   //
   // "opening" is the DIRECTION, and it travels as its own class rather than being
   // read back off ym-sm-guide-collapsed. onPointerDown flips that class in the
@@ -771,18 +729,17 @@
 
   /* ---- video re-fit glide (FLIP) -------------------------------------------
      Why the video is animated HERE instead of by a CSS transition on its
-     container — and why the container transition had to go.
+     container.
 
      #player-page is position:fixed and YTM owns its left/width. YTM also owns the
      <video>'s inline width/height/left/top, and it re-fits that size in response
      to a resize event. It does NOT re-fit from a ResizeObserver on the player,
      which is why a size computed mid-flight stays wrong until something else
-     forces another pass — the "it all resets when the next song plays".
+     forces another pass.
 
      So: let the geometry SNAP, let YTM re-fit against the settled box, then FLIP
      the video from its old box to its new one. A FLIP is a transform on an
-     element nothing measures, so no measurement can land inside it — the failure
-     mode the container transition had is structurally impossible here.
+     element nothing measures, so no measurement can land inside it.
 
      The observer watches the VIDEO, not the container. YTM re-fits for several
      reasons (guide toggle, devtools open, window resize, fullscreen enter/exit)
@@ -874,9 +831,7 @@
      two AFTER our capture-phase handler runs. So asking once on the next frame
      asks too early, and the video ends up fitted to a box that no longer exists.
      Measured live: 957x479 after a reload versus 850x425 after a guide toggle —
-     identical 2:1 aspect, a uniformly stale scale. That is exactly the reported
-     "the video still cuts off when you collapse the panel ... when you click the
-     panel again it does the fix, but then cuts the video again".
+     identical 2:1 aspect, a uniformly stale scale, and the video is cut off.
 
      So: watch #player-page and ask for the re-fit the moment its box STOPS
      moving, with a deadline as the fallback for a toggle that moves nothing at
@@ -932,12 +887,10 @@
     const collapsed = guide
       ? guide.offsetWidth < 120
       : root.classList.contains("ym-sm-guide-collapsed");
-    // DIRECTION FIX. "!collapsed" is the NEW collapsed state (used by the class
-    // toggle below); the "opening" direction is its INVERSE — this toggle OPENS
-    // the guide exactly when it is currently collapsed. Passing !collapsed here
-    // marked every collapse as an opening and every opening as a collapse, so
-    // the open-side rules (ym-sm-guide-in, and the rail ghost) never fired on a
-    // real open, and the open-side animation instead fought the collapse.
+    // "!collapsed" is the NEW collapsed state (used by the class toggle below);
+    // the "opening" direction is its INVERSE, because this toggle OPENS the guide
+    // exactly when it is currently collapsed. Passing !collapsed here would run
+    // the open-side rules on a collapse and the other way round.
     beginGuideMotion(collapsed);
     root.classList.toggle("ym-sm-guide-collapsed", !collapsed);
     lastGuideToggle = performance.now();
@@ -1068,7 +1021,7 @@
   // guide entries are custom elements, the top tabs are paper-tabs, and the
   // search dropdown's suggested searches are "ytmusic-search-suggestion", which
   // is NOT an anchor. Leaving a type out here silently disables the animation
-  // for that whole route (that is what broke suggested-search clicks).
+  // for that whole route.
   const NAV_TARGET_SEL = [
     "a[href]",
     "ytmusic-guide-entry-renderer",
@@ -1144,18 +1097,17 @@
   // instantly. Two problems to solve:
   //   OPEN: YTM paints the popup at full opacity for a frame BEFORE our async
   //     poll adds the animation class, so it reads as a flash of the final
-  // state (it looked like lag"). Fix: pre-hide it for one frame
+  //     state. Fix: pre-hide it for one frame
   //     (.ym-sm-menu-popup-pre -> opacity 0) synchronously in the capture
   //     click, then once visible swap to the fade+rise (.ym-sm-menu-popup-open).
   //   CLOSE: YTM removes the menu's content and collapses the popup to 0x0 in
   //     the same frame, so afterwards there is nothing left to fade. A clone
   //     cannot help either — cloneNode does NOT copy shadow DOM, and YTM's menu
-  //     items are custom elements, so a cloned menu renders as an EMPTY box
-  // (saw exactly that: a bare sliver, then nothing at all). Fix: swallow
-  //     the close click, fade the REAL popup's opacity to 0 with its content
-  //     still on screen, then re-dispatch the same (trusted) event so YTM does
-  //     its normal close. A safety net force-closes if YTM ignores the
-  //     re-dispatch, so the menu can never be left stuck open.
+  //     items are custom elements, so a cloned menu renders as an EMPTY box.
+  //     Fix: swallow the close click, fade the REAL popup's opacity to 0 with
+  //     its content still on screen, then re-dispatch the same (trusted) event
+  //     so YTM does its normal close. A safety net force-closes if YTM ignores
+  //     the re-dispatch, so the menu can never be left stuck open.
   const MENU_POPUP_OPEN_CLASS = "ym-sm-menu-popup-open";
   const MENU_POPUP_PRE_CLASS = "ym-sm-menu-popup-pre";
   let menuAnimPollRAF = 0;
@@ -1464,11 +1416,10 @@
   //
   // Armed from the ATTRIBUTE first and the click second.
   //
-  // The click alone was not enough, and the live page showed why: the song view
-  // opens from at least three places — the chevron, a card or row link, and a
-  // click on empty space in the player bar (which navigates without matching any
-  // of those selectors). Clicks that missed the selectors played YTM's slide
-  // untouched, so the module appeared to do nothing.
+  // The click alone is not enough: the song view opens from at least three places
+  // (the chevron, a card or row link, and a click on empty space in the player
+  // bar, which navigates without matching any of those selectors). A missed click
+  // would play YTM's slide untouched.
   //
   // player-page-open is the state YTM itself commits when the song view opens,
   // whatever opened it. A MutationObserver callback runs in the microtask after

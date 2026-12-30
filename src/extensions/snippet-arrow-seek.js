@@ -1,8 +1,6 @@
 /*
  * Snippet — "Arrow-key seeking".
  *
- * v0.1.0.
- *
  * WHY: YouTube Music does not let you scrub a song with the arrow
  * keys, even though every other player does. Left/Right currently do nothing on
  * the player page, so this claims them.

@@ -1,6 +1,5 @@
 /*
  * Aurora Lyrics content script for music.youtube.com. Add-ons are managed by the extension popup and page.
-
  *
  * TRUSTED TYPES: YouTube Music enforces a TrustedHTML policy that blocks EVERY
  * string-to-HTML/XML sink — innerHTML, insertAdjacentHTML, AND DOMParser for
@@ -15,7 +14,6 @@
   // site in DevTools instead of pointing at a wrapper.
   const AURORA_BADGE = "background:#dc2626;color:#fff;padding:1px 5px;border-radius:3px;font-weight:600";
   const alLog = console.log.bind(console, "%cAurora Lyrics", AURORA_BADGE);
-  const alDebug = console.debug.bind(console, "%cAurora Lyrics", AURORA_BADGE);
 
   /* ---- DOM helpers (Trusted-Types safe) ---- */
   const $ = (s, r) => (r || document).querySelector(s);
@@ -51,7 +49,6 @@
     svg.appendChild(p);
     return svg;
   }
-  const ICON_CLOSE = "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z";
   const ICON_CHEVRON = "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z";
 
   /* ---- storage (chrome.storage.local; async) ----
@@ -143,8 +140,7 @@
   // switch of its own (once installed it is always on), so a "disabled" record
   // would leave a row that still says Installed with nothing running; Low
   // UNINSTALLS it instead and remembers that it did, so Normal/Ultra puts it
-  // back and nothing the user removed themselves is ever reinstalled
-
+  // back and nothing the user removed themselves is ever reinstalled.
   const LOW_MODE_SUSPENDED = ["ytmod-smooth-motion"];
   const PERF_SUSPENDED_KEY = "ytmod_perf_suspended";
   let performanceMode = "ultra";
@@ -276,10 +272,8 @@
   for (const type of ["pointerdown", "pointerup", "pointercancel", "keydown", "keyup", "change"]) {
     document.addEventListener(type, saveGlobalTiming, true);
   }
-  // Audio reaction shipped its threshold at 50% and then 30% while it was being
-  // tuned; the final default is 65%. Profiles that enabled it before this
-  // change have one of those old defaults saved, so move that untouched old
-  // default once instead of leaving them on a value they never chose.
+  // Audio reaction shipped its threshold at 50%, then 30%, and now 65%. Profiles
+  // still on an old default move once, because they never chose that value.
   const KAWARP_AUDIO_DEFAULT_KEY = "ytmod_kawarp_audio_default_65";
   let kawarpAudioDefaultMigration = null;
   let extensionSettingsStore = null;
@@ -350,12 +344,11 @@
       return allowed.indexOf(chosen) !== -1 ? chosen : String(setting.default);
     }
     if (setting.type === "file") {
-      // ⭐ Boolean, NOT a number. Without this branch a file setting fell through
-      // to settingNumber(), which turns `false` into 0 and then clamps against
-      // undefined min/max — producing NaN. NaN is falsy, so the custom background
-      // switched itself off the moment settings were re-read (panel reopen, page
-      // reload), which looked like "it reverts to Kawarp".
-      // The blob itself lives in IndexedDB; this key only means "an image is set".
+      // Boolean, NOT a number. settingNumber() turns `false` into 0 and clamps it
+      // against undefined min/max, producing NaN. NaN is falsy, so the custom
+      // background would switch itself off whenever settings are re-read.
+      // The blob itself lives in IndexedDB; this key only means "an image is
+      // set".
       if (typeof value === "string") return !/^(false|0|off|no|)$/i.test(value.trim());
       return value === true || value === 1;
     }
@@ -523,17 +516,13 @@
   };
   // ---- Spicy Lyrics API cache -----------------------------------------------
   // The /v1/lyrics endpoint is rate-limited. Entries carry a 30-day `exp`
-  // (SPICY_CACHE_TTL_MS in the page script — the ToS s7 ceiling; upstream's
-  // 3-day window was dropped on purpose). This side only stores the object;
-  // expiry is enforced by the page script, which sweeps on every read. Stored
-  // as one object so
-  // a single read/write covers the whole cache; entries carry their own
-  // `exp` stamp and are dropped lazily on read.
+  // (SPICY_CACHE_TTL_MS in the page script, the ToS s7 ceiling). This side only
+  // stores the object; expiry is enforced by the page script, which sweeps on
+  // every read. Stored as one object so a single read/write covers the whole
+  // cache.
   const SPICY_CACHE_KEY = "ytmod_spicy_lyrics_cache";
-  // The cache is read at most once per page load, so a byte count here is cheap
-  // — and it was the only way to tell a genuinely empty cache apart from one
-  // that failed to load, which is what a "resolver ran but the API never fired"
-  // report looks like from the page world.
+  // The cache is read at most once per page load, so counting it here is cheap.
+  // The count tells a genuinely empty cache apart from one that failed to load.
   const getSpicyCache = async () => {
     const saved = await safeStorageGet(SPICY_CACHE_KEY, null);
     if (saved && typeof saved === "object" && !Array.isArray(saved)) {
@@ -701,7 +690,6 @@
   }
   const {
     APPLE_THEME_ID,
-    APPLE_THEME_NAME,
     AVAILABLE,
     defaultEnabledFor = (ext) => !ext || ext.defaultEnabled !== false,
   } = window.AURORA_ADDONS;
@@ -718,12 +706,10 @@
   //
   // It is FETCHED and injected as a <style>, not <link>ed. A <link> to a
   // chrome-extension:// URL is a cross-origin stylesheet request made by the
-  // page, and when that is refused the failure is silent: the element sits in
-  // the DOM, the file is served, and not one rule applies (the
-  // link was present and correct while #player-bar-background kept its 0px
-  // border). Fetching from the content script's own origin and writing the text
-  // into a <style> is the same path the base stylesheet already takes, and it is
-  // the one that demonstrably applies.
+  // page, and when that is refused the failure is silent: the element sits in the
+  // DOM, the file is served, and not one rule applies. Fetching from the content
+  // script's own origin and writing the text into a <style> is the same path the
+  // base stylesheet takes.
   function injectCSSFile(id, url) {
     if (!isBundledAsset(url)) {
       console.warn("[YTMod] refused a theme stylesheet outside the extension:", url);
@@ -855,12 +841,11 @@
         setTimeout(() => { try { node.remove(); } catch (e) {} }, 60);
       }
     }
-  }              // bumped on open; guards stale close/Send callbacks
-  const REPORT_DISCORD_URL = "https://discord.gg/wsZxTSnaMa";
+  }
 
   /* ===== custom background storage =====================
      A user-uploaded backdrop can be many megabytes, so it lives in IndexedDB —
-     localStorage has a ~5MB cap and syncs badly (rule 7 in DEVELOPERS/IDEAS).
+     localStorage has a ~5MB cap and syncs badly.
      One store, keyed by add-on id. Only the BLOB is stored; the settings row
      keeps a boolean so the extension knows one exists. */
   const BG_DB_NAME = "aurora-bg";
@@ -1145,12 +1130,6 @@
     (document.head || document.documentElement).appendChild(s);
   }
 
-  // Discord invite, rendered as a RAIL card above Home — the
-  // same styling as the add-on rows, so it reads as part of the rail rather than
-  // as a banner inside the home content. Reuses REPORT_DISCORD_URL so the invite
-  // lives in exactly one place.
-  const MK_DISCORD_PATH = "M20.317 4.369a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.249a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.036A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.331c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z";
-
   /* ===== player bar icons =================================
      YouTube Music draws its player bar from Material glyphs. These are ours, in
      the same thick rounded language as the fullscreen transport: solid heads and
@@ -1201,7 +1180,7 @@
       children: part.children,
     }));
   }
-  // Skip / play / pause now use the fullscreen transport's geometry verbatim.
+  // Skip / play / pause use the fullscreen transport's geometry verbatim.
   // The fullscreen icons live on a 35x20 (skip) or 18x20 (play) grid, so the
   // painter wraps them in a transform that fits that grid into YTM's 24x24 svg.
   // Keeping the wrapper separate means turning the switch off can restore the
@@ -1348,7 +1327,7 @@
     next: "translate(0 5.142857) scale(0.685714)",
     // Keep the transport's geometry, but don't let it fill the bar's taller
     // 40px play button: 0.84 gives the icon a 28px height, just above the
-    // 24px skips, instead of the old 40px slab.
+    // 24px skips.
     play: "translate(4.44 3.6) scale(0.84)",
     pause: "translate(4.44 3.6) scale(0.84)",
   };
@@ -1493,8 +1472,8 @@
   }
   // Prefer the button's label: YTM flips it in the same click task, so the
   // microtask repaint sees the new state. The media element can still report the
-  // old paused value for a frame, which used to leave the wrong icon until the
-  // next track if the repaint happened before playback actually changed.
+  // old paused value for a frame, which would leave the wrong icon until the next
+  // track.
   function ytPlayerPaused() {
     const bar = ytPlayerBar();
     const btn = bar && (bar.querySelector("yt-icon-button.play-pause-button") ||
@@ -1953,10 +1932,9 @@
     if (records.every((record) => record.attributeName === "d" &&
       (record.target.parentElement?.classList.contains("ym-sl-phone-transport-icon") ||
        record.target.classList.contains("ym-pb-play-morph")))) return;
-    // Repaint in the SAME microtask turn as YTM's DOM change. The old 60ms
-    // timeout let YouTube's stock glyph paint for a few frames before ours
-    // came back — the flash on play/pause and repeat. Microtasks run before
-    // the next paint, so the stock icon never gets a frame to show.
+    // Repaint in the SAME microtask turn as YTM's DOM change. Microtasks run
+    // before the next paint, so YouTube's stock glyph never gets a frame to show.
+    // A timeout would flash it on play/pause and repeat.
     ytIconTimer = 1;
     queueMicrotask(() => {
       ytIconTimer = 0;
@@ -2089,12 +2067,11 @@
   // shipped a different set, lands on the default rather than on no layout.
   const songLayoutNormalized = (value) =>
     SONG_LAYOUTS.some((layout) => layout.id === value) ? value : "default";
-  // Player-bar and chrome levers, carried over from the retired Aurora theme
-  //. Same contract as the rest of this page: a class on <html>
-  // and a switch that is off contributes no rules at all.
+  // Player-bar and chrome levers. Same contract as the rest of this page: a class
+  // on <html>, and a switch that is off contributes no rules at all.
   const YT_DARKBAR_CLASS = "ym-yt-dark-bar";
-  // The custom glyph set is a switch now. Off, the painter is
-  // stopped and the player bar keeps YouTube's own icons AND its own spacing.
+  // The custom glyph set. Off, the painter is stopped and the player bar keeps
+  // YouTube's own icons AND its own spacing.
   const YT_CUSTOMICONS_CLASS = "ym-yt-custom-icons";
   const YT_DOCK_CLASS = "ym-yt-dock";
   const YT_GLASSCHROME_CLASS = "ym-yt-glass-chrome";
@@ -2114,9 +2091,9 @@
   // The home/library/explore levers stay off: those pages are YouTube's own.
   const { DEFAULT_YT_PREFS } = window.AURORA_ADDONS;
   let ytPrefs = Object.assign({}, DEFAULT_YT_PREFS);
-  // Profiles saved before hold these values. Kept ONLY to recognise
-  // one that never touched a switch: it gets the new defaults, while anything
-  // customised is left alone (see loadYtPrefs). Never applied as a value.
+  // The defaults that older saved profiles hold. Kept ONLY to recognise one that
+  // never touched a switch: it gets the new defaults, while anything customised
+  // is left alone (see loadYtPrefs). Never applied as a value.
   const LEGACY_YT_PREFS = {
     font: false,
     scale: 1,
@@ -2379,10 +2356,8 @@
     const saved = await safeStorageGet(YT_PREFS_KEY, null);
     const defaultsRev = Number(await safeStorageGet(YT_DEFAULTS_REV_KEY, 0)) || 0;
     if (saved && typeof saved === "object" && !Array.isArray(saved)) {
-      // Read through the schema instead of naming the keys. The first three
-      // home switches were added to the page and to applyYtPrefs() but not
-      // here, so they painted the page and then came back Off on the next
-      // load; a schema pass cannot drift again.
+      // Read through the schema instead of naming the keys, so a new switch
+      // cannot be missed here and come back Off on the next load.
       const next = Object.assign({}, DEFAULT_YT_PREFS);
       for (const key of Object.keys(DEFAULT_YT_PREFS)) {
         if (key === "scale") next.scale = clampYtScale(saved.scale);
@@ -2390,10 +2365,9 @@
         else if (typeof saved[key] === "boolean") next[key] = saved[key];
       }
       ytPrefs = next;
-      // The shipped look changed on (every Apple Music switch on,
-      // glass chrome off, type at 120%). A profile still holding the old set
-      // exactly never chose any of it, so it moves to the new defaults; one
-      // customised switch keeps the whole set it was using. Runs once.
+      // A profile still holding the old defaults exactly never chose any of them,
+      // so it moves to the new ones; one customised switch keeps the whole set it
+      // was using. Runs once.
       if (defaultsRev < YT_DEFAULTS_REV && matchesLegacyYtPrefs(saved)) {
         ytPrefs = Object.assign({}, DEFAULT_YT_PREFS);
       }
@@ -2416,7 +2390,7 @@
   }
 
   // Dragging the size slider fires an input event per pixel; without this every
-  // one of them was a storage write.
+  // one of them would be a storage write.
   let ytSaveTimer = 0;
   function saveYtPrefs() {
     clearTimeout(ytSaveTimer);
@@ -2483,13 +2457,6 @@
         document.head.appendChild(style);
       }
     } catch (_) {}
-  }
-
-  const ICON_GITHUB =
-    "M12 2C6.48 2 2 6.48 2 12c0 4.42 2.87 8.17 6.84 9.5.5.09.66-.22.66-.48 0-.24-.01-.87-.01-1.7-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02.8-.22 1.65-.33 2.5-.34.85.01 1.7.12 2.5.34 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85 0 1.34-.01 2.42-.01 2.75 0 .27.16.58.67.48A10.02 10.02 0 0 0 22 12c0-5.52-4.48-10-10-10z"; // closing should feel snappy, not a mirror of the open
-
-  function reducedMotion() {
-    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
   /* ---- diagnostics for the toolbar popup -----------------------------------
@@ -2702,7 +2669,7 @@
      YTM always reopens on its default tab; it never restores the tab you were
      last on. This remembers the last tab you selected (Up next / Lyrics /
      Related / ...) in chrome.storage.local and re-selects it on each new video.
-     Intentionally NOT a snippet: wants this as general, always-on behaviour
+     Intentionally NOT a snippet: this is general, always-on behaviour
      with no toggle. The tab is matched by label first, then by index, so it
      survives the Lyrics tab mounting a beat after the page settles. */
   const LAST_TAB_KEY = "ytmod_last_watch_tab";
@@ -3121,8 +3088,7 @@
 
   /* A panel that was `display: none` has no previous rendered style, and a
      transition between "not rendered" and "rendered" is exactly the case
-     browsers skip — which is why a panel arriving from "cover art only" used to
-     snap in with no fade. A keyframe ANIMATION starts on the first frame the
+     browsers skip. A keyframe ANIMATION starts on the first frame the
      element is rendered, so the arrival is a real animation, not a transition. */
   function songLayoutPlayEnter(panels) {
     const list = panels.filter((panel) => panel && songLayoutVisible(panel));
@@ -3431,7 +3397,7 @@
       }
     }
     // Generic sweep for every OTHER row the catalog no longer knows. Deleting an
-    // add-on from AVAILABLE (as the discord-presence attempt was) leaves its
+    // add-on from AVAILABLE leaves its
     // installed record behind: applyExtension() bails on an unknown id so nothing
     // loads, the marketplace has no card to uninstall it from, and every count
     // (home "installed", the popup's add-on line) keeps including a phantom that

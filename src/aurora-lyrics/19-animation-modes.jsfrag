@@ -1,18 +1,18 @@
   /* ---- compositor hint management ------------------------------------------
      `will-change` is a promise about what is ABOUT to change, not a decoration.
-     Declared permanently in CSS it forced a promoted compositor layer per element
-     -- 70 lines + 571 words + every letter on one 3:28 track -- and nothing ever
-     demoted them, so layer count and GPU raster memory only grew as a session ran.
-     Because these elements also repaint every frame anyway (text-shadow glow,
-     background-image gradient stops), the promotion bought no repaint saving
-     either: worst of both worlds.
+     Declared permanently in CSS it forces a promoted compositor layer per
+     element (70 lines + 571 words + every letter on one 3:28 track) and nothing
+     ever demotes them, so layer count and GPU raster memory only grow as a
+     session runs. Because these elements also repaint every frame anyway
+     (text-shadow glow, background-image gradient stops), the promotion buys no
+     repaint saving either.
 
      So the hint is applied here, per element, only while its springs are awake,
      and dropped the moment it settles. In steady state a handful of elements on
      the active line carry it instead of the entire song. */
-  // The hint is declared PERMANENTLY in CSS now (see the .word/.letter rule).
-  // Toggling will-change per word made the background-clip:text layer churn, and
-  // the clip flickers dark every time that layer changes - so this is
+  // The hint is declared PERMANENTLY in CSS (see the .word/.letter rule).
+  // Toggling will-change per word makes the background-clip:text layer churn,
+  // and the clip flickers dark every time that layer changes - so this is
   // deliberately empty and setAnimatingHint() is effectively a no-op. Upstream
   // does the same (spicy-lyrics Mixed.css:37).
   const HINT_ON = "";
@@ -50,15 +50,15 @@
 
   /* ---- Simple lyrics (Apple Music style) ------------------------------------
      The gradient sweep is a CSS animation, so the JS only has to START it. This
-     runs on WORD STATE CHANGE ONLY — never per frame. That is the entire point of
-     the mode: the normal path rewrites --gradient-position for every word 60-170
-     times a second, and this replaces all of it with one style write per word per
-     state change.
-     Ported from upstream's Simple Lyrics Mode (LyricsAnimator.ts). Upstream's
-     Pre_ head-start animation on the FOLLOWING word is deliberately not ported —
-     the sweep already starts from the keyframe's own -27.5%, which reads fine, and
-     it would add a setTimeout per word for a detail nobody asked for. */
-  function animateWord(word, lineState, positionMs, deltaTime) {
+     runs on WORD STATE CHANGE ONLY — never per frame. That is the entire point
+     of the mode: the normal path rewrites --gradient-position for every word
+     60-170 times a second, and this replaces all of it with one style write per
+     word per state change. Ported from upstream's Simple Lyrics Mode
+     (LyricsAnimator.ts). Upstream's Pre_ head-start animation on the FOLLOWING
+     word is deliberately not ported — the sweep already starts from the
+     keyframe's own -27.5%, which reads fine, and it would add a setTimeout per
+     word for a small detail. */
+  function animateWord(word, positionMs, deltaTime) {
     const state = getState(positionMs, word.StartTime, word.EndTime);
     const progress = getProgress(positionMs, word.StartTime, word.EndTime);
     const stateChanged = word.LastState !== state;
@@ -143,25 +143,24 @@
 
     // A letter can only be moving while its word is active (or has just changed
     // state), so a word that is already at rest can skip the letter pass
-    // entirely instead of walking dozens of spans.
-    // Simple lyrics stubs the Scale/Glow springs, so `storeNeedsAnimation` reports
-    // false the moment they "settle" — but the word's gradient sweep still needs a
-    // per-frame write while the word is being sung. Keep Active words awake in
-    // this mode, or the gradient freezes at its state-flip value: that was the
-    // "flash of fill at the line end, then dim" saw. In normal
-    // mode the glow spring chases a progress-driven goal and never sleeps during
-    // a line, which is what kept these writes flowing before the stubs existed.
+    // entirely instead of walking dozens of spans. Simple lyrics stubs the
+    // Scale/Glow springs, so `storeNeedsAnimation` reports false the moment
+    // they "settle" — but the word's gradient sweep still needs a per-frame
+    // write while the word is being sung. Keep Active words awake in this mode,
+    // or the gradient freezes at its state-flip value. In normal mode the glow
+    // spring chases a progress-driven goal and never sleeps during a line, so
+    // these writes keep flowing.
     const selfAwake =
       stateChanged ||
       storeNeedsAnimation(word.AnimatorStore) ||
       (amllSimpleLookActive() && state === "Active");
     let lettersAwake = false;
     if (word.LetterGroup && (state === "Active" || selfAwake)) {
-      lettersAwake = animateLetters(word, state, lineState, positionMs, deltaTime);
+      lettersAwake = animateLetters(word, state, positionMs, deltaTime);
     }
     // Nothing on this word or any of its letters changed: skip the spring steps
     // and every style write. Rebuilding those strings for dozens of resting
-    // letter spans every frame was the single largest TTML cost.
+    // letter spans every frame is the single largest TTML cost.
     if (!selfAwake && !lettersAwake) {
       setAnimatingHint(word.HTMLElement, false);
       return;
@@ -177,8 +176,8 @@
     setStyleIfChanged(word.HTMLElement, "--ym-sl-base-scale", String(scale), 0.001);
     if (word.LetterGroup) {
       // The wrapper must stay inert: no gradient of its own (a wrapper gradient
-      // double/ghosts the active letters). Two constraints that caused the
-      // "long words are dim" bug:
+      // double/ghosts the active letters). Break either of these and long words
+      // vanish or go dim:
       //  1. Never set the wrapper's -webkit-text-fill-color to "transparent" —
       //     with background-clip:text on the wrapper it clips the child letters
       //     to the empty wrapper box and long words vanish. "inherit" is safe.
@@ -192,11 +191,10 @@
       setStyleIfChanged(word.HTMLElement, "color", "inherit");
     } else {
       setStyleIfChanged(word.HTMLElement, "--gradient-position", `${gradient}%`, 0.1);
-      // A LINE-TIMED word's glow IS the line-fill highlight; 50x peaks near
-      // 50% opacity at the glow's natural peak of 1.0. Background vocals used
-      // to get 60x and a wider radius, which read hotter than the lead row on a
-      // real track. They now use the lead word's own multiplier and radius, so
-      // bg vocals sit behind the main line instead of glowing over it.
+      // A LINE-TIMED word's glow IS the line-fill highlight; 50x peaks near 50%
+      // opacity at the glow's natural peak of 1.0. Background vocals use the
+      // lead word's own multiplier and radius, so bg vocals sit behind the main
+      // line instead of glowing over it.
       const glowMultiplier = word.LineTimed ? 50 : 35;
       // Line-timed words get a slightly wider glow to match the boosted opacity.
       setStyleIfChanged(
@@ -210,13 +208,11 @@
   }
 
   // Hot path: called for every candidate line on every animation frame, so it
-  // must not allocate. The previous Object.values(store).some(...) built a fresh
-  // array plus a closure per word (and per letter) per frame — thousands of
-  // short-lived allocations every second. That is steady garbage, and it is the
-  // mechanism behind "the longer the session runs, the lower the FPS": minor GCs
-  // get more frequent as the heap fills, so frame pacing degrades over time even
-  // though the per-song workload is identical. Direct property reads allocate
-  // nothing. Spring stores have a fixed known shape (see create*Springs).
+  // must not allocate. Object.values(store).some(...) would build a fresh array
+  // plus a closure per word (and per letter) per frame. That steady garbage
+  // makes minor GCs more frequent as the heap fills, so frame pacing degrades
+  // over a long session. Direct property reads allocate nothing. Spring stores
+  // have a fixed known shape (see create*Springs).
   function storeNeedsAnimation(store) {
     if (!store) return false;
     if (store.Scale && !store.Scale.CanSleep()) return true;
@@ -261,22 +257,22 @@
   }
 
   function applyAdaptiveSpacing(activeIndex, force) {
-    // Apple Music style lyrics skips the shrink pass entirely: its words rest at
-    // a static 0.95 scale, and this pass's inward pull read as "some rows are
-    // shifted to the right" on wrapped word-by-word lines. The
-    // reset is cheap per frame -- setStyleIfChanged's cache makes it a no-op
-    // once everything is back at 1 -- and it guarantees nothing stays
-    // half-squeezed from before the toggle was flipped.
+    // Apple Music style lyrics skips the shrink pass entirely: its words rest
+    // at a static 0.95 scale, and this pass's inward pull makes some rows look
+    // shifted to the right on wrapped word-by-word lines. The reset is cheap
+    // per frame -- setStyleIfChanged's cache makes it a no-op once everything
+    // is back at 1 -- and it guarantees nothing stays half-squeezed from before
+    // the toggle was flipped.
     if (amllSimpleLookActive()) {
       resetAdaptiveSpacing();
       return;
     }
     // Only recompute on a meaningful layout change (active-line change). The
     // geometry reads below force a synchronous layout flush (getComputedStyle +
-    // offset*). Running that on a timer every frame was a constant reflow and a
-    // major source of per-frame jank — the measured word geometry only changes
-    // when the active line moves, so gating on `force` removes the reflow
-    // without changing the spacing result.
+    // offset*). Running that every frame is a constant reflow and a major
+    // source of per-frame jank; the measured word geometry only changes when
+    // the active line moves, so gating on `force` removes the reflow without
+    // changing the spacing result.
     if (!force) return;
 
     const measuredLines = [];
@@ -370,38 +366,24 @@
     });
   }
 
-  // Which line is playing at `positionMs`, over the scroll-candidate lines.
-  // -1 during a gap between lines (an instrumental break), which callers must
+  // Which line is playing at `positionMs`, over the scroll-candidate lines. -1
+  // during a gap between lines (an instrumental break), which callers must
   // treat as "no line", not as "line 0".
   //
-  // ⭐⭐ THIS IS A LINEAR SCAN ON PURPOSE. It used to be a binary search, which
-  // is only valid when the windows are SORTED **AND DISJOINT** — and they are
-  // not disjoint. A lead line is widened to cover its background vocals (see the
-  // x-bg block in parseTTML), and a background vocal routinely runs PAST the end
-  // of its lead, so the widened lead reaches into the NEXT line's window
-  // (measured: 494 ms of overlap on a real file). Under overlap the comparison
-  // stops being monotonic across the array, so the search walks straight past a
-  // line that genuinely covers `positionMs` and returns -1 — "no line is
-  // playing", which drops every line to its NotSung/Sung opacity and dims the
-  // whole panel. That is the reported "line blinks / flashes dark". It can also
-  // return the PREVIOUS line, so the highlight lags by the overlap and then
-  // jumps.
-  //
-  // The candidates were also only sorted by StartTime BY ACCIDENT: the renderer
-  // pushes them in document order and never sorts. So the old search depended on
-  // two properties it was never given — a latent bug that the lead widening
-  // simply made reachable on ordinary files.
+  // THIS IS A LINEAR SCAN ON PURPOSE. A binary search is only valid when the
+  // windows are SORTED AND DISJOINT, and they are neither. The renderer pushes
+  // the candidates in document order, and a lead line is widened to cover its
+  // background vocals (see the x-bg block in parseTTML), so it can reach into
+  // the NEXT line's window (measured: 494 ms of overlap on a real file). A
+  // binary search would then miss the playing line and return -1, which dims
+  // the whole panel, or return the PREVIOUS line.
   //
   // Cost: one integer comparison per candidate, at most twice per frame,
-  // allocating nothing. A few hundred comparisons a frame is not measurable
-  // beside the per-word style writes this feeds.
+  // allocating nothing.
   //
   // Last match wins, so when two windows overlap the line that started most
   // recently is the active one.
   //
-  // Guard: a scratch harness (not kept in the repo) drives THIS function,
-  // sliced out of this file, over the windows the shipped parser
-  // produces — plus a synthetic overlap and a clamped-disjoint control.
   // A backwards jump in the playhead bigger than this is a seek or a repeat-one
   // restart, never playback drift. See the restart handling in animate().
   const PLAYHEAD_JUMP_MS = 2500;
@@ -419,7 +401,7 @@
   }
 
   // A finished line leaves no active window until the next lyric begins, so the
-  // normal target is -1 and the camera used to sit on the line that had just
+  // normal target is -1 and the camera would sit on the line that has just
   // faded. If the next lyric is still a real pause away, target it as soon as
   // the old line clears. When it starts almost immediately, let the normal
   // active-line move handle it once instead of pre-scrolling into a duplicate.
@@ -509,10 +491,11 @@
       lyricCullLines = lineElements.slice();
       // contain-intrinsic-size is the CONTENT box, while offsetHeight includes
       // the line's vertical padding (5.46px top/bottom on a live line) and
-      // border. Passing offsetHeight straight through made every skipped line
-      // ~11px TALLER than the real one, so the scroller snapped when the window
-      // moved past a line. Store offsetHeight minus that vertical box. Margins
-      // are outside the box and stay on the element, so they need no handling.
+      // border. Passing offsetHeight straight through would make every skipped
+      // line ~11px TALLER than the real one, so the scroller would snap when
+      // the window moves past a line. Store offsetHeight minus that vertical
+      // box. Margins are outside the box and stay on the element, so they need
+      // no handling.
       lyricCullHeights = lineElements.map((element) => {
         const box = getComputedStyle(element);
         const vertical = (parseFloat(box.paddingTop) || 0) +
@@ -559,7 +542,7 @@
     // NOTE: the AMLL engine is driven by its own loop (amllStartOwnLoop in
     // 22-amll-integration), not from here. animate() gates on
     // panelVisible/modelLines, and when that gate closes the engine stops being
-    // fed entirely - which froze the karaoke fill and parked the word
+    // fed entirely - which freezes the karaoke fill and parks the word
     // animations. Do not add an amllDrive() call back here.
     const now = performance.now();
     const deltaTime = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
@@ -586,9 +569,9 @@
     // Repeat one (or any real backwards seek) rewinds the song under the panel.
     // At the end of a track the scroll sits on the final lines, and the next
     // pass has NO active line until the first lyric starts, so the normal
-    // line-follow retarget has nothing to aim at — the panel used to sit at the
+    // line-follow retarget has nothing to aim at: the panel would sit at the
     // bottom for the whole intro and then sweep the entire song height once
-    // line 1 began. Place it on the new position immediately.
+    // line 1 begins. Place it on the new position immediately.
     if (
       lastLyricPositionMs >= 0 &&
       lyricPositionMs < lastLyricPositionMs - PLAYHEAD_JUMP_MS &&
@@ -616,10 +599,9 @@
       return;
     }
     // Apple Music drives its own engine and its own DOM. Running the built-in
-    // Spicy word/letter springs against the hidden Spicy model here was pure
-    // parallel work on every frame (and made AMLL slower than it needed to be).
-    // The shared surfaces above—active-line publication and fullscreen dimming—
-    // are already up to date by this point.
+    // Spicy word/letter springs against the hidden Spicy model here would be
+    // pure parallel work on every frame. The shared surfaces above—active-line
+    // publication and fullscreen dimming— are already up to date by this point.
     if (typeof rendererOwner !== "undefined" && rendererOwner === "amll") return;
     // The real Spicy renderer consumes this same playhead in its own iframe. The
     // shared active-line and fullscreen state above are already up to date, and
@@ -721,10 +703,10 @@
       }
       if (line.DotLine) {
         // MUST use lyricPositionMs, not the raw positionMs. Everything else in
-        // this loop measures against the offset-adjusted clock
-        // (lyricPositionMs = positionMs - offset), so using the raw position
-        // here made the dots bounce out and vanish at a time that ignored the
-        // sync offset - early or late by exactly the offset.
+        // this loop measures against the offset-adjusted clock (lyricPositionMs
+        // = positionMs - offset), so using the raw position here would make the
+        // dots bounce out and vanish at a time that ignored the sync offset -
+        // early or late by exactly the offset.
         const nearEnd = lyricPositionMs > line.EndTime - PRE_HIDDEN_DOT_LINE_MS;
         const playing = lineState === "Active" && !nearEnd;
         line.HTMLElement.classList.toggle("playing", playing);
@@ -738,36 +720,30 @@
       // Depth blur, the same model the Apple-Music engine uses for its stack
       // (resolveBlurLevel): a real gaussian blur, one pixel per line away from
       // the playing line, capped at 5px, and none on the line being sung or on
-      // an interlude's dots. The built-in renderer used to grow its unsung
-      // TEXT-SHADOW halo with distance instead, which read as a dirty haze
-      // around the words rather than as focus, so the halo is retired with the
-      // same write.
+      // an interlude's dots. The unsung TEXT-SHADOW halo is zeroed alongside
+      // it: growing that with distance reads as a dirty haze rather than as
+      // focus.
       //
       // Background vocals are ranked by the LEAD line they belong to, not by
       // their own slot: they are separate .line.bg-line entries pushed right
-      // after that lead, so their own index put them at distance 1 from the
-      // line being sung — blurred underneath the words the user was reading
+      // after that lead, so their own index would put them at distance 1 from
+      // the line being sung, blurred underneath the words being read.
       //
       // Two rules keep that ranking honest at a line boundary:
       //
       // 1. ANY line that is still being sung stays crisp, background vocals
       //    included. A bg phrase routinely runs past the start of the next lead
-      //    line, and ranking it purely by its lead blurred it mid-phrase while
-      //    it was still the thing playing.
+      //    line, and ranking it purely by its lead would blur it mid-phrase.
       // 2. The pass also runs when a line's OWN state flips, not only when the
-      //    active index moves. A line that stopped singing between two active
-      //    lines kept the "none" it was given while it was still singing, so
-      //    the last line of an overlapping block sat in focus — as sharp as the
-      //    line being read — until the reader reached the next line.
+      //    active index moves. Otherwise a line that stops singing between two
+      //    active lines keeps the "none" it was given while singing, and stays
+      //    in focus until the next line.
       //
       // Low performance mode keeps the same cue but caps the radius at 2px.
-      // It used to skip every row beyond the four nearest, which left the
-      // partially cut rows at the top and bottom sharp; when the song advanced
-      // one of those rows entered the four-row window and visibly popped into
-      // blur. Every non-focus row now gets the small blur, so the rack stays
-      // consistent all the way to both edges. The culling pass already removes
-      // rows far outside the paint window, so this does not grow the painted
-      // stack.
+      // Every non-focus row gets the small blur: skipping the far rows would
+      // make them visibly pop into blur as the song advances. The culling pass
+      // already removes rows far outside the paint window, so this does not
+      // grow the painted stack.
       if ((activeLineChanged || stateChanged || depthModeChanged) && activeIndex >= 0) {
         const anchorIndex = line.BGLine && Number.isInteger(line.LeadIndex) ? line.LeadIndex : index;
         const distance = Math.abs(anchorIndex - activeIndex);
@@ -785,10 +761,9 @@
       // whose state just changed, or a line already known to still be settling.
       // A resting neighbour is never woken by proximity — a line only starts
       // moving when its OWN state flips, at which point `stateChanged` is true
-      // and it enters `pendingAnimationLines` until its springs sleep. The old
-      // +/-6 window forced a full word/letter spring scan across 13 lines on
-      // every frame for no benefit, and that scan (not the animation) was the
-      // dominant per-frame cost.
+      // and it enters `pendingAnimationLines` until its springs sleep. Scanning
+      // a window of neighbours on every frame instead is the dominant per-frame
+      // cost, for no benefit.
       const shouldInspectAnimation =
         stateChanged ||
         lineState === "Active" ||
@@ -796,21 +771,16 @@
       const pendingAnimation = shouldInspectAnimation && lineNeedsAnimation(line);
       // Only run the per-word/letter animation for the actively-playing line,
       // lines whose state just changed, or lines whose springs are still
-      // settling. Previously this also ran for every line within ±4 of the
-      // active one on EVERY frame, which is the bulk of the per-frame cost and
-      // the source of the "laggier the longer the song plays" jank. Resting
-      // neighbours need no per-frame work — their classes were set when their
-      // state changed and their springs have already slept.
+      // settling. Resting neighbours need no per-frame work — their classes
+      // were set when their state changed and their springs have already slept.
       //
       // `pendingAnimation` must apply to EVERY line, including background-vocal
-      // lines and the imported-TTML fullscreen path. Two earlier guards dropped
-      // it: (1) the fsImportedPerformance branch animated only on
-      // `stateChanged || Active`, and (2) background lines were capped at
-      // `stateChanged || Active`. Both meant that the instant a line flipped
-      // Active -> Sung its springs were never stepped again, so words froze
-      // mid-motion with scale/glow stuck at their active values. This is cheap:
-      // a resting line's springs are asleep, so `pendingAnimation` is false and
-      // it costs nothing per frame — settling is a short, bounded window.
+      // lines and the imported-TTML fullscreen path. Capping any of them at
+      // `stateChanged || Active` would stop stepping the springs the instant a
+      // line flips Active -> Sung, freezing words mid-motion with scale/glow
+      // stuck at their active values. This is cheap: a resting line's springs
+      // are asleep, so `pendingAnimation` is false and it costs nothing per
+      // frame — settling is a short, bounded window.
       const shouldAnimateLine =
         lineState === "Active" || stateChanged || pendingAnimation;
       if (line.Syllables && line.Syllables.Lead && shouldAnimateLine) {
@@ -819,7 +789,7 @@
         // but do not repeatedly walk every background-vocal syllable/spring.
         const leadWords = line.Syllables.Lead;
         for (let wordIndex = 0; wordIndex < leadWords.length; wordIndex++) {
-          animateWord(leadWords[wordIndex], lineState, lyricPositionMs, deltaTime);
+          animateWord(leadWords[wordIndex], lyricPositionMs, deltaTime);
         }
       }
       // Membership in `pendingAnimationLines` means "this line may be holding
@@ -831,7 +801,7 @@
       if (shouldAnimateLine) {
         pendingAnimationLines.add(line);
         // Word transforms still use the short-lived hint; line brightness is
-        // painted in the gradient and no longer needs an opacity layer.
+        // painted in the gradient and needs no opacity layer.
         if (line.HTMLElement) line.HTMLElement.classList.add("ym-sl-animating");
       } else if (pendingAnimationLines.delete(line)) {
         // The line has settled: release the compositor hints set while it was
@@ -867,8 +837,7 @@
     const positionSampledAt = Date.now();
     // Number.isFinite, NOT "!= null". A media element's currentTime reports NaN
     // in transient states (seeking, metadata not loaded yet, track change), and
-    // NaN != null is TRUE - so the old guard let NaN straight through. A single
-    // NaN frame poisons the whole render:
+    // NaN != null is TRUE. A single NaN frame poisons the whole render:
     //   getState(NaN, ...)    -> every comparison against NaN is false, so it
     //                            answers "Active" for EVERY word, and
     //   getProgress(NaN, ...) -> falls through to clamp(NaN) = NaN, so
@@ -881,18 +850,15 @@
     // transparent for one frame: the black flicker. It lands hardest on the
     // active line and on bg words because those have their text-shadow faded to
     // 0, leaving nothing to cover the hole. Skipping the frame is the fix; the
-    // springs simply advance on the next good frame. (some lines just
-    // flicker black for a very very short time".)
+    // springs simply advance on the next good frame.
     if (Number.isFinite(position)) {
       animate(position, positionSampledAt);
     }
   }
 
-  // Track + offset housekeeping used to run inside tick(), so two document-wide
-  // querySelectorAll passes per second executed in the same rAF callback as the
-  // animation and competed with it for the frame budget -- any slowdown surfaced
-  // as panel stutter while the rest of the page stayed smooth. None of it needs
-  // frame accuracy, so it runs on its own timer and leaves the frame loop alone.
+  // Track + offset housekeeping runs on its own timer, not inside tick(): its
+  // two document-wide querySelectorAll passes per second would compete with the
+  // animation for the frame budget, and none of it needs frame accuracy.
   const HOUSEKEEPING_MS = 500;
   let housekeepingTimer = 0;
   /* ---- music-video off-sync notice -----------------------------------------

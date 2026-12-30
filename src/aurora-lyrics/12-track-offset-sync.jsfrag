@@ -4,11 +4,10 @@
     const trackEl = document.getElementById("ym-sl-track");
     if (trackEl) trackEl.textContent = label;
     refreshFsTitle();
-    // Decide the media MODE first, on the track change itself. It used to run
-    // only from the 2s fullscreen tick, so a cover <-> music-video skip could
-    // take up to two seconds to switch — the delay reported.
-    // syncFsVideoMode() is cheap and self-guarding: it early-returns unless the
-    // intent actually differs from what is attached.
+    // Decide the media MODE first, on the track change itself. Leaving it to
+    // the 2s fullscreen tick would delay a cover <-> music-video switch by up
+    // to two seconds. syncFsVideoMode() is cheap and self-guarding: it
+    // early-returns unless the intent actually differs from what is attached.
     if (fsActive) syncFsVideoMode();
     // Reconcile the fullscreen media on the track change itself instead of
     // waiting up to 2s for the refresh tick. The tick still covers the case
@@ -265,7 +264,6 @@
     if (save) {
       communityOffsetManual = true;
       communityOffsetNotice = "";
-      communityOffsetNoticeError = false;
     }
     const key = currentTrackKey || getTrackKey(getCurrentTrack());
     if (save && key) {
@@ -484,11 +482,9 @@
     communityOffsetTrackKey = key;
     communityOffsetData = { video: null, song: null };
     communityOffsetManual = false;
-    communityOffsetLoadError = false;
     communityOffsetErrorInfo = null;
     communityOffsetBusy = false;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetLoading = !!videoId;
     renderCommunityOffsetUI();
     if (!videoId) return;
@@ -500,14 +496,12 @@
       if (currentTrackKey && key !== currentTrackKey) return;
       communityOffsetLoading = false;
       if (!response.ok || !body || !body.ok) {
-        communityOffsetLoadError = true;
         const detail = body && body.error ? ` (${body.error})` : "";
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "load");
         alWarn(`shared offset check failed for ${videoId}: HTTP ${response.status}${detail}.`, url);
         renderCommunityOffsetUI();
         return;
       }
-      communityOffsetLoadError = false;
       communityOffsetErrorInfo = null;
       const offsets = body.data && body.data.offsets;
       const sharedCount = (offsets && offsets.video ? 1 : 0) + (offsets && offsets.song ? 1 : 0);
@@ -523,7 +517,6 @@
     }).catch((error) => {
       if (requestId !== communityOffsetRequestSeq) return;
       communityOffsetLoading = false;
-      communityOffsetLoadError = true;
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "load");
       alWarn(
         `shared offset check failed for ${videoId}: ${error && error.name ? error.name + " — " : ""}${error && error.message ? error.message : error}`,
@@ -554,13 +547,11 @@
     if (communityOffsetBusy) return false;
     if (currentProvider === "Aurora Community") {
       communityOffsetNotice = "Aurora Community lyrics use local-only offsets.";
-      communityOffsetNoticeError = false;
       renderCommunityOffsetUI();
       return false;
     }
     if (communityOffsetTrackHasNoVideo()) {
       communityOffsetNotice = "Offsets are only for music videos.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
@@ -568,21 +559,18 @@
     const key = currentTrackKey || getTrackKey(track);
     if (!track || !track.videoId || !key) {
       communityOffsetNotice = "Play a song first.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
     if (communityOffsetLoading) return false;
     if (currentCommunityOffset()) {
       communityOffsetNotice = "This track already has a shared offset.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
     const offsetMs = getActiveOffsetMs();
     if (offsetMs === 0) {
       communityOffsetNotice = "Set an offset in Timing first, then share it.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return false;
     }
@@ -599,7 +587,6 @@
       : (communityOffsetName ? communityOffsetName.value.trim().slice(0, 24) : "");
     communityOffsetBusy = true;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
     const url = AURORA_COMMUNITY_API + "/v1/offset";
@@ -622,13 +609,11 @@
         if (shared.mode === "video" || shared.mode === "song") communityOffsetData[shared.mode] = shared;
         communityOffsetNotice = "Someone already shared an offset for this track. " +
           (shared.username || "Anonymous") + " can undo it.";
-        communityOffsetNoticeError = true;
         return;
       }
       if (!response.ok || !body || !body.ok) {
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "post");
         communityOffsetNotice = communityOffsetErrorInfo.message;
-        communityOffsetNoticeError = true;
         return;
       }
       const offset = body.data && body.data.offset;
@@ -637,7 +622,6 @@
         communityOffsetErrorInfo.message = "The server did not return the shared offset.";
         communityOffsetErrorInfo.retryable = true;
         communityOffsetNotice = communityOffsetErrorInfo.message;
-        communityOffsetNoticeError = true;
         return;
       }
       communityOffsetData[offset.mode] = offset;
@@ -647,14 +631,11 @@
         persistCommunityOffsetTokens();
       }
       communityOffsetManual = false;
-      communityOffsetLoadError = false;
       communityOffsetErrorInfo = null;
       communityOffsetNotice = "";
-      communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "post");
       communityOffsetNotice = "Could not reach the community server. Try again.";
-      communityOffsetNoticeError = true;
       communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset post failed:", error && error.message);
     } finally {
@@ -670,13 +651,11 @@
     const ownerToken = communityOffsetTokens[offset.id];
     if (!ownerToken) {
       communityOffsetNotice = "This browser does not have the owner token for that offset.";
-      communityOffsetNoticeError = true;
       renderCommunityOffsetUI();
       return;
     }
     communityOffsetBusy = true;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
     const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id);
@@ -690,7 +669,6 @@
         persistCommunityOffsetTokens();
         communityOffsetData[offset.mode] = null;
         communityOffsetNotice = "That shared offset was already removed.";
-        communityOffsetNoticeError = false;
         return;
       }
       // Only `forbidden` means the token is wrong. The origin gate also answers
@@ -700,7 +678,6 @@
         delete communityOffsetTokens[offset.id];
         persistCommunityOffsetTokens();
         communityOffsetNotice = "This browser's owner token was rejected. Only the person who shared it can undo it.";
-        communityOffsetNoticeError = true;
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
         communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
@@ -708,7 +685,6 @@
       if (!response.ok || !body || !body.ok) {
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "undo");
         communityOffsetNotice = communityOffsetErrorText(body, "Could not undo the shared offset.");
-        communityOffsetNoticeError = true;
         communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
       }
@@ -717,11 +693,9 @@
       communityOffsetData[offset.mode] = null;
       communityOffsetErrorInfo = null;
       communityOffsetNotice = "Your shared offset was removed.";
-      communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "undo");
       communityOffsetNotice = "Could not reach the community server. Try again.";
-      communityOffsetNoticeError = true;
       communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset undo failed:", error && error.message);
     } finally {
@@ -744,7 +718,6 @@
     } catch (_) {}
     communityOffsetBusy = true;
     communityOffsetNotice = "";
-    communityOffsetNoticeError = false;
     communityOffsetErrorInfo = null;
     renderCommunityOffsetUI();
     const url = AURORA_COMMUNITY_API + "/v1/offset/" + encodeURIComponent(offset.id) + "/report";
@@ -762,13 +735,11 @@
         persistCommunityOffsetTokens();
         communityOffsetData[offset.mode] = null;
         communityOffsetNotice = "That shared offset was already removed.";
-        communityOffsetNoticeError = false;
         return;
       }
       if (!response.ok || !body || !body.ok) {
         communityOffsetErrorInfo = communityOffsetFailureInfo(response, body, url, null, "report");
         communityOffsetNotice = communityOffsetErrorText(body, "Could not send the report. Try again.");
-        communityOffsetNoticeError = true;
         communityOffsetErrorInfo.message = communityOffsetNotice;
         return;
       }
@@ -778,11 +749,9 @@
       communityOffsetNotice = duplicate
         ? "You already reported this offset. The moderators have it."
         : "Report sent to the moderators. Thanks.";
-      communityOffsetNoticeError = false;
     } catch (error) {
       communityOffsetErrorInfo = communityOffsetFailureInfo(null, null, url, error, "report");
       communityOffsetNotice = "Could not reach the community server. Try again.";
-      communityOffsetNoticeError = true;
       communityOffsetErrorInfo.message = communityOffsetNotice;
       alWarn("community offset report failed:", error && error.message);
     } finally {
@@ -1285,9 +1254,9 @@
   function showLyricsMessage(message, requestVideo = "") {
     emptyRequestVideo = requestVideo;
     refreshEmptyRequest();
-    // A message means the lookup is OVER, so the fullscreen loading spinner has to
-    // come down with it. It used to keep spinning over a "No lyrics found." panel
-    // forever, because only the success paths ever called hideFsSpinner()
+    // A message means the lookup is OVER, so the fullscreen loading spinner has
+    // to come down with it, or it would keep spinning over a "No lyrics found."
+    // panel.
     hideFsSpinner();
     // Same for the AMLL loading skeleton: a message is a terminal state, so no
     // shimmer may be left behind. A genuine "no lyrics" / "didn't load" also has
@@ -1378,8 +1347,8 @@
       empty.append(heading, actions, details);
     } else {
       empty.appendChild(h("div", { class: "ym-sl-empty-msg", text: message }));
-      // Keep the old non-terminal escape hatch: a message can still be a track
-      // with no lookup result yet, and Search is the useful next step there.
+      // Not always terminal: a message can still be a track with no lookup
+      // result yet, and Search is the useful next step there.
       empty.appendChild(h("div", {
         class: "ym-sl-empty-body",
         text: "Search LRCLIB to pull in synced lyrics for this track.",

@@ -72,33 +72,31 @@
     }
   }
 
-  // Natural cubic spline — byte-for-byte the interpolation the `cubic-spline`
-  // npm package (v3.0.3, MIT, (c) 2014 Morgan Herlocker) performs, which is what
-  // upstream Spicy Lyrics imports at LyricsAnimator.ts:2. Vendored rather than
-  // bundled so the extension stays a single trusted-types-safe asset with no
-  // runtime dependency loading. Verified against the real package to 0.00e+0
-  // over every upstream range (see .scratch/verify-natural.mjs).
+  // Natural cubic spline, byte-for-byte the interpolation the `cubic-spline`
+  // npm package (v3.0.3, MIT, (c) 2014 Morgan Herlocker) performs, which is
+  // what upstream Spicy Lyrics imports at LyricsAnimator.ts:2. Vendored rather
+  // than bundled so the extension stays a single trusted-types-safe asset with
+  // no runtime dependency loading. Checked against the real package to 0.00e+0
+  // over every upstream range.
   //
-  // This REPLACED a Catmull-Rom / finite-difference Hermite implementation that
-  // looked equivalent — same control points, same shape — but is a genuinely
-  // different curve. A natural cubic spline OVERSHOOTS its own control points on
-  // a sharp kink; Catmull-Rom does not. Measured:
+  // Do not swap in a Catmull-Rom / finite-difference Hermite spline: with the
+  // same control points it is a different curve. A natural cubic spline
+  // OVERSHOOTS its own control points on a sharp kink; Catmull-Rom does not.
+  // Measured peaks:
   //
-  //   range              old Catmull-Rom      new natural         what it changed
-  //   Scale              1.0509 @ t=0.718     1.0536 @ t=0.615    shrink starts 10% sooner
-  //   LetterScale        1.1752 @ t=0.706     1.1940 @ t=0.573    shrink starts 13% sooner
-  //   YOffset           -0.01667 @ t=0.901   -0.03722 @ t=0.600    2.23x deeper rise
-  //   LetterYOffset     -0.01786 @ t=0.901   -0.04000 @ t=0.599    2.24x deeper rise
-  //   Glow               1.1611 @ t=0.356     1.4330 @ t=0.340    1.23x brighter
+  //   range              Catmull-Rom          natural
+  //   Scale              1.0509 @ t=0.718     1.0536 @ t=0.615
+  //   LetterScale        1.1752 @ t=0.706     1.1940 @ t=0.573
+  //   YOffset           -0.01667 @ t=0.901   -0.03722 @ t=0.600
+  //   LetterYOffset     -0.01786 @ t=0.901   -0.04000 @ t=0.599
+  //   Glow               1.1611 @ t=0.356     1.4330 @ t=0.340
   //
-  // The YOffset row rises only slightly: -1/60 is only a
-  // CONTROL POINT, the real curve reaches -0.0372. Equally important, the peak
-  // TIME moves 0.901 -> 0.600, so the old curve held the word flat for 90% of its
-  // life and then twitched at the very end — which is why it read as "just zooms
-  // in". And the Scale row's earlier peak is literally "make it go smaller when
-  // it's close to ending".
+  // The YOffset CONTROL POINT is only -1/60, but the real curve reaches
+  // -0.0372, and its peak at t=0.600 lets the word rise through its life
+  // instead of twitching at the very end.
   //
-  // Solve the tangents ONCE in the constructor: at() is called per word per frame.
+  // Solve the tangents ONCE in the constructor: at() is called per word per
+  // frame.
   class Spline {
     constructor(points) {
       const sorted = points.slice().sort((a, b) => a.Time - b.Time);
@@ -197,44 +195,35 @@
   const ScaleSpline = getSpline([
     { Time: 0, Value: 0.95 }, { Time: 0.7, Value: 1.0505 }, { Time: 1, Value: 1 },
   ]);
-  // LetterScale / YOffset / LetterYOffset / DotOpacity each have a SIMPLE-LYRICS
-  // variant upstream, so they are `let` and get re-pointed when the mode changes
-  // (see applySimpleLyricsSplines). Simple mode's whole point is GENTLER CURVES:
-  // the letter scale peaks at 1.07 instead of 1.175, and the line Y offset becomes
-  // a straight drift to -0.033 instead of a dip-and-return: the word rises
-  // smoothly instead of bouncing.
-  // Our 0 resting value is kept in BOTH variants — it is the twice-confirmed fix
-  // for the "word glitches slightly down as it starts" bug documented below, and
-  // it is independent of which curve set is active.
+  // LetterScale / YOffset / LetterYOffset / DotOpacity each have a
+  // SIMPLE-LYRICS variant upstream, so they are `let` and get re-pointed when
+  // the mode changes (see applySimpleLyricsSplines). Simple mode's whole point
+  // is GENTLER CURVES: the letter scale peaks at 1.07 instead of 1.175, and the
+  // line Y offset becomes a straight drift to -0.033 instead of a
+  // dip-and-return: the word rises smoothly instead of bouncing. Our 0 resting
+  // value is kept in BOTH variants: it stops a word dipping as it starts (see
+  // below) and is independent of which curve set is active.
   const LETTER_SCALE_RANGE = [
     { Time: 0, Value: 0.95 }, { Time: 0.7, Value: 1.175 }, { Time: 1, Value: 1 },
   ];
   const SIMPLE_LETTER_SCALE_RANGE = [
     { Time: 0, Value: 0.95 }, { Time: 0.7, Value: 1.045 }, { Time: 1, Value: 1 },
   ];
-  // Resting Y offset is 0, NOT upstream's +1/100. This is a deliberate, twice-
-  // confirmed divergence — do not "restore parity" here a third time.
+  // Resting Y offset is 0, NOT upstream's +1/100. This is a deliberate
+  // divergence; do not "restore parity" here.
   //
-  // WHY the non-zero resting value is a visible BUG and not just a sub-pixel
-  // offset: a word's springs are created LAZILY, the first time it is animated,
-  // with `SetGoal(..., true)` — and `replacePosition: true` SNAPS the spring to
-  // the new value. There is no spring resting at +1/100 beforehand, so the word
-  // is sitting at its natural position (translateY 0) and then JUMPS DOWN by 1%
-  // of the font size (0.48px at 48px) the instant it first animates. That is a
-  // step discontinuity: as soon as a word starts,
-  // it kinda glitches and goes very slightly down."
+  // A word's springs are created LAZILY, the first time it is animated, with
+  // `SetGoal(..., true)`, and `replacePosition: true` SNAPS the spring to the
+  // new value. With a resting value of +1/100 the word would sit at its natural
+  // position (translateY 0) and then JUMP DOWN by 1% of the font size (0.48px
+  // at 48px) the instant it first animates.
   //
-  // With Time:0 = 0 the snap is a no-op, so the word simply begins at rest and
-  // rises. That also makes the end pose consistent: both endpoints are 0, so a
-  // fully sung word settles exactly where an unsung one sits.
+  // With Time:0 = 0 the snap is a no-op, so the word begins at rest and rises,
+  // and a fully sung word settles exactly where an unsung one sits.
   //
-  // COST: none that matters. The dip is actually DEEPER without the offset
-  // (-0.03901 vs upstream's -0.03722) because the natural spline has to travel
-  // from 0 instead of from +0.01. Only the travel measured from the resting pose
-  // is smaller (1.87px vs 2.27px at 48px), and 1.87px is still 2.34x the 0.80px
-  // this whole exercise started from.
-  //
-  // The 0.9 overshoot and the 1.0 settle are byte-identical to upstream; only the
+  // The dip is slightly DEEPER without the offset (-0.03901 vs upstream's
+  // -0.03722) because the natural spline travels from 0 instead of +0.01. The
+  // 0.9 overshoot and the 1.0 settle are byte-identical to upstream; only the
   // Time:0 control point differs.
   const Y_OFFSET_RANGE = [
     { Time: 0, Value: 0 }, { Time: 0.9, Value: -(1 / 60) }, { Time: 1, Value: 0 },
@@ -294,24 +283,20 @@
   // animateLetters() for why we deliberately do NOT apply it. The value is not
   // bound to a name here because this build never reads it; 18-animation.jsfrag
   // documents the one-line swap (`GlowSpline.at(0.2)`) for an A/B.
-  // (Was documented as ~1.07 before the spline fix; the corrected
-  // curve moves it to 1.21, which is 18.5px blur / 224% opacity, not less.)
 
-  // Simple lyrics (Apple Music style): upstream STUBS the Scale and Glow springs
-  // out in this mode. createWordSprings and createDotSprings both return no-ops
-  // for them and keep only the positional spring. That is exactly what removes the
-  // per-word ZOOM and the wavy GLOW while leaving the smooth rise intact
-  // (words longer than a second still zoom and glow).
-  // The LETTER springs are deliberately NOT stubbed — upstream leaves those alone
-  // and only gives them the gentler Simple splines.
-  // The stubs RETURN THE RESTING VALUE rather than undefined: our animator feeds
-  // the results straight into --ym-sl-base-scale and --text-shadow-opacity, so a
-  // bare no-return would write NaN into both.
-  // The stub must satisfy the FULL spring contract: storeNeedsAnimation() calls
-  // CanSleep() on every channel, and a stub without it threw a TypeError on every
-  // frame — which aborted animate() right after the scroll step. That was the
-  // whole "it scrolls but nothing animates or highlights once the toggle is on"
-  // symptom. CanSleep returns TRUE: a stub is always settled.
+  // Simple lyrics (Apple Music style): upstream STUBS the Scale and Glow
+  // springs out in this mode. createWordSprings and createDotSprings both
+  // return no-ops for them and keep only the positional spring. That is exactly
+  // what removes the per-word ZOOM and the wavy GLOW while leaving the smooth
+  // rise intact (words longer than a second still zoom and glow). The LETTER
+  // springs are deliberately NOT stubbed — upstream leaves those alone and only
+  // gives them the gentler Simple splines. The stubs RETURN THE RESTING VALUE
+  // rather than undefined: our animator feeds the results straight into
+  // --ym-sl-base-scale and --text-shadow-opacity, so a bare no-return would
+  // write NaN into both. The stub must satisfy the FULL spring contract:
+  // storeNeedsAnimation() calls CanSleep() on every channel, and a stub without
+  // it throws a TypeError on every frame, which aborts animate() right after
+  // the scroll step. CanSleep returns TRUE: a stub is always settled.
   const simpleSpring = (resting) => ({
     Step: () => resting,
     SetGoal: () => {},
@@ -366,10 +351,10 @@
   function createDotSprings() {
     if (amllSimpleLookActive()) {
       return {
-        // Scale stays REAL in Simple mode: the dots' entrance zoom (0.75 -> 1) is
-        // how they arrive, and stubbing it made them hard-pop in with no
-        // animation at all: they snap in abruptly. The bounce this mode removes is the WORD karaoke, not the dots'
-        // arrival. YOffset/Glow stay stubbed -- the dots must not drift.
+        // Scale stays REAL in Simple mode: the dots' entrance zoom (0.75 -> 1)
+        // is how they arrive, and stubbing it makes them snap in abruptly. The
+        // bounce this mode removes is the WORD karaoke, not the dots' arrival.
+        // YOffset/Glow stay stubbed -- the dots must not drift.
         Scale: new Spring(DotScaleSpline.at(0), 0.7, 0.6),
         YOffset: simpleSpring(DotYOffsetSpline.at(0)),
         Glow: simpleSpring(DotGlowSpline.at(0)),
@@ -410,13 +395,13 @@
   }
 
   // `compareValue` is the number behind a value whose string cannot be parsed —
-  // specifically `translate3d(0, calc(var(--DefaultLyricsSize) * 0.037), 0)`, which
-  // starts with "translate3d(" so parseFloat returns NaN and the write degrades to an
-  // exact string comparison. That string embeds a FULL-PRECISION spring value which
-  // changes every frame, so the transform was rewritten (and a fresh string allocated)
-  // every frame for every awake word and letter, and `epsilon` did nothing at all.
-  // Callers that build such a string pass the underlying number here.
-  // (Upstream Spicy Lyrics fixed the same thing in 6.3.98 the same way.)
+  // specifically `translate3d(0, calc(var(--DefaultLyricsSize) * 0.037), 0)`,
+  // which starts with "translate3d(" so parseFloat returns NaN and the write
+  // degrades to an exact string comparison. That string embeds a FULL-PRECISION
+  // spring value which changes every frame, so without this the transform is
+  // rewritten (and a fresh string allocated) every frame for every awake word
+  // and letter, and `epsilon` does nothing. Callers that build such a string
+  // pass the underlying number here. (Upstream Spicy Lyrics does the same.)
   function setStyleIfChanged(element, property, value, epsilon, compareValue) {
     const previous = element.__ymSpicyStyleCache || (element.__ymSpicyStyleCache = {});
     const old = previous[property];
@@ -511,10 +496,10 @@
     return !!(value && typeof value === "object" && value.manual === true && value.data);
   }
 
-  // LRCLIB now guarantees a Lyricsfile on every record. Auto entries saved
-  // before that change only hold an LRC and would keep word-sync invisible for
-  // recently played tracks; drop them so they are fetched again. Manual picks
-  // are the user's only copy, so they are never pruned here.
+  // LRCLIB guarantees a Lyricsfile on every record. Auto entries saved before
+  // it did only hold an LRC and would keep word-sync invisible for recently
+  // played tracks; drop them so they are fetched again. Manual picks are the
+  // user's only copy, so they are never pruned here.
   {
     let pruned = false;
     for (const [key, value] of [...persistentLyricsCache]) {

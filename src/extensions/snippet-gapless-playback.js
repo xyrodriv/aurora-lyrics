@@ -15,7 +15,6 @@
  *   2. a second injection cannot double-patch or leak a second AudioContext —
  *      there is no `__ym_*_loaded__` guard here, only content.js's applied[];
  *   3. the trim paths are silent-safe: they must never clip a real attack.
- * Reviewed by reading only. Nothing in this file has been exercised in a browser.
  *
  * Runs in the page world (injected as <script src>), so it can read YTM's player
  * and receive settings over window.postMessage like the other add-ons.

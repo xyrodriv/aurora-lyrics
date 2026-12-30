@@ -10,7 +10,7 @@
   // effect (a sync can be pulled at any time, with no removal notice), so it is
   // a CEILING, not a target. We sit at exactly the cap: long enough that a
   // replay almost never re-fetches, and never past the point where a withdrawn
-  // sync stops propagating. (Was 3 days — upstream's window — until this cap.)
+  // sync stops propagating.
   //
   // Storage is chrome.storage.local (bridged through window.YTMod) rather than
   // localStorage: the localStorage lyrics cache is capped at 15 entries and is
@@ -18,25 +18,12 @@
   const SPICY_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days — ToS s7 cap.
   // Bump whenever the stored ENTRY SHAPE or the parsing that fills it changes.
   // `sweepSpicyCache` drops anything whose `v` differs, so a bump clears the
-  // whole cache on the next page load. v2 added the Line-body parser and the
-  // rule that only `lyrics_not_found` may write a negative entry.
+  // whole cache on the next page load.
   //
-  // v3 — the cached value is the TTML STRING that `parseSpicyLyrics` SERIALIZES
-  // from the API's JSON, so it is only ever as current as the serializer that
-  // wrote it. `parseSpicyLyrics` is new (it does not exist in any backup older
-  // than), so every entry predating it was produced by a different
-  // code path and carries a SHAPE WE NO LONGER EMIT — most visibly, one span
-  // per LINE instead of one per syllable, which the renderer then fills as a
-  // single unit. Symptom: "the lyrics are line by line, not word by word"
-  // on a track whose API body is `Type: "Syllable"` with real per-word times.
-  // Re-serializing on read would avoid this class entirely; until then, bump.
-  //
-  // v4 — the cached `attribution` SHAPE changed: it used to be the flattened
-  // uploader ({ id, username, avatar, url, songwriters }) and is now
-  // { source, provider, uploader, maker, songwriters }. ⚠️ Anything written
-  // between the v3 bump and this one is tagged v3 but holds the OLD shape, so
-  // it would never be swept AND would render no credit at all. Hence v4, not
-  // "v3 is already new enough".
+  // The cached value is the TTML STRING that `parseSpicyLyrics` SERIALIZES from
+  // the API's JSON plus its `attribution` object ({ source, provider, uploader,
+  // maker, songwriters }), so it is only ever as current as the code that wrote
+  // it: a stale entry can lose its word timing or render no credit.
   const SPICY_CACHE_VERSION = 4;
   const SPICY_CACHE_LIMIT = 80;
   // Negative results expire far sooner than positive ones: "this song has no
@@ -47,7 +34,7 @@
 
   // LRCLIB is CORS-open, so the page world can call it directly. That matters
   // for cancellation: the content-script bridge cannot carry an AbortSignal
-  // across the world boundary, so a skipped track used to leave the request
+  // across the world boundary, so a skipped track would leave the request
   // running. Every caller passes its own controller signal.
   async function fetchLrclibJson(url, signal) {
     try {
@@ -144,7 +131,7 @@
     }, 1500);
   }
 
-  // A reload inside the debounce window used to drop the newest TTML. Flush on
+  // A reload inside the debounce window would drop the newest TTML. Flush on
   // page hide as well; storage writes are independent of the document lifetime.
   if (typeof window.addEventListener === "function") {
     window.addEventListener("pagehide", () => { flushSpicyCache(); });
@@ -183,11 +170,9 @@
   //
   // Bumping SPICY_CACHE_VERSION is supposed to invalidate the whole cache when
   // this file's parsing changes — but the cache lives in chrome.storage.local
-  // and SURVIVES a code edit, so the two got out of step: a version bump ships
-  // the new parser, yet `sp:` entries the old parser wrote keep short-circuiting
-  // the API call forever. That is what made a fixed Line-body parser still show
-  // "no synced lyrics" for a track it could now render. Resolver entries (`r:*`)
-  // are NOT touched — they record a stable fact that spending a search
+  // and SURVIVES a code update, so without this sweep `sp:` entries an older
+  // parser wrote would keep short-circuiting the API call. Resolver entries
+  // (`r:*`) are NOT touched — they record a stable fact that spending a search
   // round-trip would only re-learn.
   function invalidateStaleSpicyEntries() {
     if (!spicyCache) return 0;
@@ -349,9 +334,9 @@
 
   /* Uploader-styled titles carry distribution labels that are not part of the
      song's name. Strip those, but ONLY those: "(u want it)" is the title, and
-     "(feat. blackbear)" is a different recording from the solo cut. The old
-     rule dropped every bracket, which turned "tell me (u want it)" into
-     "tell me" and matched the wrong song. */
+     "(feat. blackbear)" is a different recording from the solo cut. Dropping
+     every bracket would turn "tell me (u want it)" into "tell me" and match the
+     wrong song. */
   const TITLE_NOISE_WORDS = new Set([
     "official", "music", "video", "audio", "lyric", "lyrics", "visualizer",
     "visualiser", "amv", "mv", "hd", "hq", "4k", "8k", "explicit", "clean",
@@ -396,9 +381,7 @@
   // The Spicy Lyrics API is keyed by a Spotify track id, which YouTube Music
   // does not expose. The bundled client SDK's search answers that question
   // directly: give it the title, artist, album and duration and it returns
-  // ranked Spotify tracks with a `tier` saying how well each one matches. This
-  // replaced the old metadata-mapping ladder: one search instead of up to
-  // twelve, and no second catalogue to keep in sync.
+  // ranked Spotify tracks with a `tier` saying how well each one matches.
   //
   // Tier behaviour, measured live: `exact` requires the duration within about
   // 3s; a 4-10s drift is still `likely`; past that every result becomes
@@ -545,12 +528,9 @@
   async function resolveSpotifyId(track, controller, key, options = null) {
     const prefetching = !!(options && options.prefetch);
     const cacheKey = spicyCacheKeyFor(track, "");
-    // Only HITS are cached. A miss used to be recorded for 12 hours and then
-    // short-circuit this function, which meant a Spotify mapping the
-    // user added afterwards stayed invisible for half a day — the mapping is
-    // exactly what these lookups exist to find, and it can change at any time
-    // without our knowing. A lookup that fails now simply fails
-    // again next time; the search is one request per play, not a loop.
+    // Only HITS are cached: a Spotify mapping can be added at any time without
+    // our knowing, and a cached miss would hide it. A lookup that fails simply
+    // fails again next time; the search is one request per play, not a loop.
     if (cacheKey) {
       const cached = await getSpicyCacheEntry(`r:${cacheKey}`);
       if (cached && cached.spotifyId) {
@@ -683,9 +663,8 @@
   //   and a line-level StartTime/EndTime, with **no Syllables array at all**.
   //   underscores' "Music" is served this way: 59 lines, zero syllables.
   //
-  // Reading only the syllable shape silently discarded every Line-type body,
-  // and because the caller then cached that emptiness as a 12h negative, those
-  // songs looked permanently lyric-less. Both shapes are read here now.
+  // Both shapes must be read: handling only syllables would discard every
+  // Line-type body and make those songs look lyric-less.
   function parseSpicyLyrics(body) {
     if (!body || !Array.isArray(body.Content) || !body.Content.length) return null;
     const fst = (v) => (typeof v === "number" && isFinite(v)) ? v : null;
@@ -775,17 +754,14 @@
   // Community rows are keyed by the exact YouTube video id. Positive results
   // live for 30 days; a test row's server-supplied cacheTtlSeconds is shorter.
   const COMMUNITY_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-  // Bump this whenever the cache shape or a matching rule changes. Older entries
-  // are dropped on load; v8 drops stale community entries from before the cache
-  // controls covered this store. v7 carries maker profile URLs into self-upload
-  // credits, and v5 lacks the upload id used for views.
+  // Bump this whenever the cache shape or a matching rule changes. Older
+  // entries are dropped on load.
   const COMMUNITY_CACHE_VERSION = 8;
   // Negative entries are short: a newly approved upload should reach someone
   // who previously missed the track without making them wait long.
   const COMMUNITY_CACHE_NEGATIVE_TTL_MS = 2 * 60 * 1000;
   const COMMUNITY_CACHE_LIMIT = 80;
-  // A cold Worker isolate can spend a couple of seconds on the D1 schema
-  // check before the public lookup runs. Give the active track enough room to
+  // The API can be slow on a cold start. Give the active track enough room to
   // finish instead of aborting a request that is about to return its TTML. The
   // next-track prefetch stays short because a miss there is harmless.
   const COMMUNITY_REQUEST_TIMEOUT_MS = 6000;
@@ -799,10 +775,10 @@
   let communityCacheEpoch = 0;
 
   // A prefetched lower-priority result must not outlive a Community TTML that
-  // was written after it. This is the exact A -> B -> A bypass: prefetch had
-  // already chosen Spicy, then the durable Community row existed but the
-  // prefetched entry was consumed first. Keep the prefetch map in sync by the
-  // video id carried on each entry (added in 15-prefetch-search).
+  // was written after it. On an A -> B -> A skip, prefetch may already have
+  // chosen Spicy, and that entry would be consumed first. Keep the prefetch map
+  // in sync by the video id carried on each entry (added in
+  // 15-prefetch-search).
   function dropPrefetchedForVideo(videoId) {
     if (!videoId) return;
     for (const [key, entry] of prefetchedLyrics) {
@@ -817,8 +793,7 @@
     if (track && track.videoId) return String(track.videoId);
     // Only the track currently on screen may inherit the watch URL's id. A
     // prefetched next track must never be cached under the current video.
-    if (track && currentTrackKey && typeof getTrackKey === "function"
-      && getTrackKey(track) !== currentTrackKey) return "";
+    if (track && currentTrackKey && getTrackKey(track) !== currentTrackKey) return "";
     try {
       return new URL(window.location.href).searchParams.get("v") || "";
     } catch (_) {
@@ -828,7 +803,7 @@
 
   function dropPrefetchedForTrack(track) {
     if (!track) return;
-    const key = typeof getTrackKey === "function" ? getTrackKey(track) : "";
+    const key = getTrackKey(track);
     if (key) prefetchedLyrics.delete(key);
     const videoId = trackVideoId(track);
     if (videoId) dropPrefetchedForVideo(videoId);
@@ -921,8 +896,8 @@
     }).catch(() => {});
   }
 
-  // The settings cache controls used to clear only Spicy Lyrics. Community
-  // entries are a separate storage key, so they survived a purge for 30 days.
+  // Community entries are a separate storage key, so the settings cache
+  // controls count and clear them on their own.
   async function communityCacheEntryCount() {
     const cache = await loadCommunityCache();
     const now = Date.now();
@@ -1149,7 +1124,7 @@
   }
 
   async function clearUnisonCacheForTrack(track) {
-    const cacheKeys = unisonCacheKeysFor(track, typeof getTrackKey === "function" ? getTrackKey(track) : "");
+    const cacheKeys = unisonCacheKeysFor(track, getTrackKey(track));
     if (!cacheKeys.length) return 0;
     dropPrefetchedForTrack(track);
     const cache = await loadUnisonCache();
@@ -1320,7 +1295,7 @@
         credentials: "omit",
         signal,
         // The API sends a five-minute public cache header. Reuse it instead of
-        // forcing every track change through a fresh Worker/D1 lookup.
+        // forcing every track change through a fresh request.
         cache: "default",
       });
     } catch (error) {
@@ -1413,9 +1388,8 @@
     }
     alLog(`querying Spicy SDK for ${spotifyId}`);
 
-    // Every exit from here on logs. Several silent `return null` paths in the
-    // old HTTP implementation made a resolved id followed by nothing look like
-    // "the request never happened". Keep one logger for every branch.
+    // Every exit from here on logs: a silent `return null` would make a
+    // resolved id followed by nothing look like "the request never happened".
     const bail = (why) => {
       alWarn(`giving up on ${spotifyId} — ${why}`);
       return null;
@@ -1458,7 +1432,7 @@
        `cached.hit === false` and the SDK is never asked again, so a hiccup or
        a parser gap becomes a permanent "this song has no synced lyrics".
 
-       A negative entry may now only be written for `lyrics_not_found`.
+       A negative entry may only be written for `lyrics_not_found`.
     --------------------------------------------------------------------- */
     const parsed = parseSpicyLyrics(body);
     if (!parsed) {
@@ -1838,9 +1812,9 @@
           throw error;
         }
         // Prefer a synced match; fall back to a plain (unsynced) match so the
-        // panel shows lyrics automatically instead of "No lyrics found"
-        //. Both are scored against the current track on the
-        // same search response — no second request.
+        // panel shows lyrics automatically instead of "No lyrics found". Both
+        // are scored against the current track on the same search response — no
+        // second request.
         data = selectLRCLIBResult(searchResponse.data, track)
           || selectLRCLIBPlainResult(searchResponse.data, track) || data;
       }
@@ -1953,9 +1927,8 @@
             return false;
           }
           if (stale()) {
-            // Silence here was a real dead end: the TTML was fetched and parsed,
-            // then dropped on the floor with no output, which reads as "the fetch
-            // failed".
+            // Log this case: the TTML was fetched and parsed but not used, and
+            // silence would read as "the fetch failed".
             alWarn(`discarding the Spicy result — ${
               controller.signal.aborted ? "request aborted" : "a newer lyrics request superseded this one"}.`);
             return true;
@@ -2076,7 +2049,6 @@
     // wins when it has the track. Spicy is next; if it only has line-level
     // timing, the spicy runner holds it while Unison gets one word-level check.
     // Unison line-level or a miss falls back to Spicy. LRCLIB is last.
-    // lrc.red was retired, so it is no longer in the list.
     const order = ["community", "spicy", "unison", "lrclib"];
     for (const id of order) {
       if (id === "community" && videoStart && key === displayKey) continue;

@@ -96,11 +96,6 @@ a.btn, a.name { text-decoration: none; }
   outline: 2px solid #e01040;
   outline-offset: 2px;
 }
-/* -- status pill ----------------------------------------------------------
-   Removed: a green "connected" badge read as a dashboard control when the popup
-   is only a snapshot. The rules are gone with the element, and popup.js no
-   longer calls setStatus(). */
-
 /* -- now playing ----------------------------------------------------------- */
 .now {
   display: flex;
@@ -793,10 +788,6 @@ a.btn, a.name { text-decoration: none; }
   font-size: .92em;
 }
 .wn-empty { margin: 0; font-size: 12px; color: var(--dim); }
-
-/* A catalogue row that is not installed yet: dim, but still switchable. */
-.addon.not-installed .addon-name { color: var(--muted); }
-.addon.not-installed .switch { opacity: .75; }
 
 /* -- earlier releases ------------------------------------------------------ */
 /* Collapsed to one line each, so the newest release keeps the room. */

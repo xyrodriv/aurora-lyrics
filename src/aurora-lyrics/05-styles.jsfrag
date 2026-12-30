@@ -77,235 +77,6 @@
       container-name: ym-sl-credit-rail;
       isolation: isolate;
     }
-    /* Page-wide background styling moved to the Dynamic theme. */
-    /* Disabled history (page background now lives in the Dynamic theme).
-    .ym-sl-page-bg-root {
-      isolation: isolate !important;
-      background: transparent !important;
-      --ytmusic-app-background: transparent !important;
-      --ytmusic-player-page-background: transparent !important;
-      --ytmusic-player-bar-background: transparent !important;
-      --ytmusic-nav-bar-background: transparent !important;
-      --ytmusic-general-background-a: transparent !important;
-      --ytmusic-general-background-b: transparent !important;
-      --ytmusic-general-background-c: transparent !important;
-      --ytmusic-general-background-d: transparent !important;
-    }
-    html.ym-sl-page-bg-active,
-    body.ym-sl-page-bg-active {
-      background: transparent !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-page-bg-needs-position {
-      position: relative !important;
-    }
-    .ym-sl-page-bg-host {
-      position: fixed !important;
-      inset: 0 !important;
-      z-index: 0 !important;
-      display: block;
-      overflow: hidden;
-      pointer-events: none;
-      background: #0f0f0f;
-    }
-    .ym-sl-page-bg-host .ym-sl-kawarp-bg {
-      transform: none;
-      -webkit-mask-image: none;
-      mask-image: none;
-      filter: saturate(1.7) brightness(.78);
-    }
-    .ym-sl-page-bg-host .ym-sl-kawarp-bg.ready { opacity: .88; }
-    .ym-sl-page-bg-host .ym-sl-kawarp-shade {
-      background:
-        linear-gradient(
-          180deg,
-          rgba(5,5,8,.28),
-          rgba(5,5,8,.1) 28%,
-          rgba(5,5,8,.1) 72%,
-          rgba(5,5,8,.32)
-        );
-    }
-    .ym-sl-page-divider {
-      position: absolute;
-      top: 84px;
-      bottom: 72px;
-      left: 68%;
-      width: 1px;
-      z-index: 2;
-      background: linear-gradient(
-        180deg,
-        transparent,
-        rgba(255,255,255,.38) 12%,
-        rgba(255,255,255,.38) 88%,
-        transparent
-      );
-      box-shadow: 0 0 8px rgba(255,255,255,.1);
-      opacity: .56;
-    }
-    .ym-sl-page-bg-root ytmusic-app-layout,
-    .ym-sl-page-bg-root ytmusic-nav-bar,
-    .ym-sl-page-bg-root ytmusic-player-page,
-    .ym-sl-page-bg-root ytmusic-watch-page,
-    .ym-sl-page-bg-root ytmusic-player-bar,
-    .ym-sl-page-bg-root ytmusic-guide-renderer,
-    .ym-sl-page-bg-root ytmusic-left-nav-bar,
-    .ym-sl-page-bg-root #layout,
-    .ym-sl-page-bg-root #nav-bar,
-    .ym-sl-page-bg-root #nav-bar-background,
-    .ym-sl-page-bg-root #guide,
-    .ym-sl-page-bg-root #guide-spacer,
-    .ym-sl-page-bg-root #mini-guide,
-    .ym-sl-page-bg-root #mini-guide-background,
-    .ym-sl-page-bg-root #guide-wrapper,
-    .ym-sl-page-bg-root #left-content,
-    .ym-sl-page-bg-root #player-bar {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root #player-bar-background {
-      background: rgba(6,6,10,.22) !important;
-      background-color: rgba(6,6,10,.22) !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      border-top: 1px solid rgba(255,255,255,.1);
-      box-shadow: 0 -10px 30px rgba(0,0,0,.12);
-    }
-    .ym-sl-page-bg-root.ym-sl-topbar-scrolled #nav-bar-background {
-      background: rgba(6,6,10,.22) !important;
-      background-color: rgba(6,6,10,.22) !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      backdrop-filter: blur(28px) saturate(1.45) brightness(.94);
-      border-bottom: 1px solid rgba(255,255,255,.1);
-      box-shadow: 0 10px 30px rgba(0,0,0,.12);
-    }
-    .ym-sl-page-bg-root ytmusic-nav-bar::before,
-    .ym-sl-page-bg-root ytmusic-nav-bar::after,
-    .ym-sl-page-bg-root ytmusic-guide-renderer::before,
-    .ym-sl-page-bg-root ytmusic-guide-renderer::after,
-    .ym-sl-page-bg-root ytmusic-player-bar::before,
-    .ym-sl-page-bg-root ytmusic-player-bar::after {
-      background: transparent !important;
-    }
-    .ym-sl-page-bg-root ytmusic-player-page .html5-video-container,
-    .ym-sl-page-bg-root ytmusic-player-page video.html5-main-video {
-      border: 1px solid rgba(255,255,255,.18);
-      border-radius: 2px;
-      box-shadow:
-        0 0 0 1px rgba(0,0,0,.28),
-        0 18px 42px rgba(0,0,0,.38);
-    }
-    .ym-sl-page-bg-root.ym-sl-song-mode {
-      --ym-sl-left-rail-width: 245px;
-    }
-    .ym-sl-page-bg-root.ym-sl-song-mode
-      :is(ytmusic-guide-renderer, ytmusic-left-nav-bar, #guide-wrapper, #guide, #left-content) {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(ytmusic-guide-renderer, ytmusic-left-nav-bar, #guide-wrapper, #guide, #left-content) {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(
-        ytmusic-browse-response,
-        ytmusic-homepage,
-        ytmusic-browse-page,
-        ytmusic-section-list-renderer,
-        ytmusic-carousel-shelf-renderer,
-        ytmusic-shelf-renderer,
-        ytmusic-music-shelf-renderer,
-        ytmusic-grid-renderer,
-        #page-manager,
-        #main-panel,
-        #content,
-        #content-page,
-        #browse-page,
-        #home-page,
-        #contents
-      ) {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(ytmusic-fullbleed-thumbnail-renderer, ytmusic-fullbleed-thumbnail-renderer img) {
-      opacity: 0 !important;
-      visibility: hidden !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-browse-response > *,
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-section-list-renderer > #contents,
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-section-list-renderer > #contents > * {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(
-        ytmusic-browse-response,
-        ytmusic-homepage,
-        ytmusic-section-list-renderer,
-        ytmusic-carousel-shelf-renderer,
-        ytmusic-shelf-renderer,
-        ytmusic-music-shelf-renderer
-      )::before,
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      :is(
-        ytmusic-browse-response,
-        ytmusic-homepage,
-        ytmusic-section-list-renderer,
-        ytmusic-carousel-shelf-renderer,
-        ytmusic-shelf-renderer,
-        ytmusic-music-shelf-renderer
-      )::after {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode .ym-sl-kawarp-shade {
-      background: rgba(5,5,8,.16);
-    }
-    .ym-sl-page-bg-root:not(.ym-sl-song-mode) .ym-sl-page-divider {
-      display: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      ytmusic-search-page > ytmusic-tabbed-search-results-renderer > ytmusic-tabs {
-      background: rgba(6,6,10,.18) !important;
-      background-color: rgba(6,6,10,.18) !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: blur(24px) saturate(1.35);
-      backdrop-filter: blur(24px) saturate(1.35);
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode
-      ytmusic-search-page > ytmusic-tabbed-search-results-renderer > ytmusic-tabs > #tabs {
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-      -webkit-backdrop-filter: none !important;
-      backdrop-filter: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-song-mode ytmusic-player-bar {
-      left: var(--ym-sl-left-rail-width) !important;
-      right: 0 !important;
-      width: auto !important;
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    .ym-sl-page-bg-root.ym-sl-home-mode ytmusic-player-bar {
-      left: 0 !important;
-      right: 0 !important;
-      width: auto !important;
-      background: transparent !important;
-      background-color: transparent !important;
-      background-image: none !important;
-    }
-    */
     .ym-sl-native-hidden { display: none !important; }
     /* When Aurora's panel owns the Lyrics tab: hide EVERY native child of
        #tab-renderer — including ones YTM adds LATER, like the "Lyrics not
@@ -320,68 +91,9 @@
     }
     .ym-sl-panel.hidden { display: none !important; }
     .ym-sl-panel.drag { outline: 2px dashed rgba(255,255,255,.6); outline-offset: -4px; }
-    /* Disabled history (the pre-Dynamic page Kawarp layer), kept for reference.
-    .ym-sl-kawarp-bg {
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-      display: block;
-      width: 100%;
-      height: 100%;
-      opacity: 0;
-      pointer-events: none;
-      transform: scaleX(1.08);
-      transform-origin: center center;
-      filter: saturate(1.7) brightness(.72);
-      -webkit-mask-image: linear-gradient(
-        90deg,
-        transparent 0%,
-        rgba(0,0,0,.5) 3%,
-        #000 9%,
-        #000 91%,
-        rgba(0,0,0,.5) 97%,
-        transparent 100%
-      );
-      mask-image: linear-gradient(
-        90deg,
-        transparent 0%,
-        rgba(0,0,0,.5) 3%,
-        #000 9%,
-        #000 91%,
-        rgba(0,0,0,.5) 97%,
-        transparent 100%
-      );
-      transition: opacity .65s ease;
-    }
-    .ym-sl-kawarp-bg.ready { opacity: .98; }
-    .ym-sl-kawarp-shade {
-      position: absolute;
-      inset: 0;
-      z-index: 1;
-      background:
-        linear-gradient(
-          90deg,
-          rgba(5,5,8,.26) 0%,
-          rgba(5,5,8,.07) 9%,
-          rgba(5,5,8,.07) 91%,
-          rgba(5,5,8,.26) 100%
-        ),
-        linear-gradient(
-          180deg,
-          rgba(5,5,8,.14),
-          transparent 26%,
-          transparent 72%,
-          rgba(5,5,8,.24)
-        );
-      pointer-events: none;
-    }
-    */
     /* Options: a pill beside content.js's song-layout switcher, in the empty
-       band above both panels. It replaces the hover-revealed
-       row that used to live on the panel's own top edge, where nobody who had
-       not already found it would look. Every metric is the layout button's own
-       (styles.css: .ym-song-layout-btn) so the pair reads as one control group
-       instead of two different systems sitting next to each other. */
+       band above both panels. Every metric is the layout button's own
+       (styles.css: .ym-song-layout-btn) so the pair reads as one control group. */
     .ym-sl-options-pill {
       display: flex;
       align-items: center;
@@ -409,156 +121,13 @@
       outline: 2px solid rgba(255, 255, 255, .6);
       outline-offset: 2px;
     }
-    .ym-sl-fs-options-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 14px 16px;
-      cursor: grab;
-      user-select: none;
-      touch-action: none;
-      background: transparent;
-      border-bottom: 1px solid rgba(255,255,255,.08);
-    }
-    .ym-sl-fs-options-header:active { cursor: grabbing; }
-    .ym-sl-fs-options-title {
-      font-size: 15px;
-      font-weight: 600;
-      letter-spacing: -.01em;
-      color: #f4f1ee;
-    }
-    .ym-sl-fs-options-close {
-      appearance: none;
-      background: transparent;
-      border: 0;
-      padding: 0 4px;
-      font: inherit;
-      font-size: 20px;
-      line-height: 1;
-      color: rgba(255,255,255,.7);
-      cursor: pointer;
-    }
-    .ym-sl-fs-options-close:hover { color: #fff; }
-    .ym-sl-fs-options-body {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 16px;
-      padding: 18px;
-    }
-    .ym-sl-community-offset-initial {
-      line-height: 1;
-    }
-    /* Divider + section title separate the lyrics controls (track, offset)
-       from the TTML import controls (mode, upload). */
-    .ym-sl-options-divider {
-      appearance: none;
-      height: 1px;
-      width: calc(100% + 36px);
-      margin: 2px -18px 0;
-      border: 0;
-      background: rgba(255,255,255,.1);
-    }
-    .ym-sl-options-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .ym-sl-options-row-actions {
-      flex-wrap: wrap;
-      row-gap: 8px;
-    }
-    .ym-sl-options-row .ym-sl-import {
-      flex: 0 0 auto;
-    }
-    .ym-sl-options-rail {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      flex: 0 0 126px;
-      width: 126px;
-      padding: 12px 9px;
-      border-right: 1px solid rgba(255,255,255,.08);
-      background: rgba(255,255,255,.035);
-    }
-    /* Custom dropdown: styled button + popup menu instead of a
-       native <select>, matching the frosted panel. */
-    .ym-sl-select { position: relative; }
-    .ym-sl-select-button {
-      appearance: none;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 128px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(255,255,255,.18);
-      background: rgba(255,255,255,.08);
-      color: #fff;
-      font: inherit;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .ym-sl-select-button:hover { background: rgba(255,255,255,.13); }
-    .ym-sl-select.open .ym-sl-select-button { border-color: rgba(255,255,255,.35); }
-    .ym-sl-select-label { flex: 1 1 auto; white-space: nowrap; }
-    .ym-sl-select-caret {
-      flex: 0 0 auto;
-      width: 0;
-      height: 0;
-      margin-left: auto;
-      border-left: 4px solid transparent;
-      border-right: 4px solid transparent;
-      border-top: 5px solid rgba(255,255,255,.6);
-      transition: transform .2s ease, border-top-color .2s ease;
-    }
-    .ym-sl-select.open .ym-sl-select-caret {
-      transform: rotate(180deg);
-      border-top-color: #fff;
-    }
-    .ym-sl-select-menu {
-      position: absolute;
-      top: calc(100% + 6px);
-      left: 0;
-      z-index: 2147483100;
-      min-width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      padding: 6px;
-      border-radius: 12px;
-      border: 1px solid rgba(255,255,255,.14);
-      background: rgba(22,24,30,.92);
-      -webkit-backdrop-filter: blur(18px) saturate(1.6);
-      backdrop-filter: blur(18px) saturate(1.6);
-      box-shadow: 0 22px 55px -22px rgba(0,0,0,.75);
-    }
-    .ym-sl-select-menu.hidden { display: none; }
-    .ym-sl-select-option {
-      padding: 8px 10px;
-      border-radius: 8px;
-      font-size: 13px;
-      color: rgba(255,255,255,.82);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .ym-sl-select-option:hover { background: rgba(255,255,255,.08); color: #fff; }
-    .ym-sl-select-option.selected { background: rgba(255,255,255,.14); color: #fff; font-weight: 600; }
     /* Fullscreen overlay is always block; media + lyrics are absolute so
        layout changes (side / background / lyrics-only) animate via CSS
        transitions instead of snapping. */
-    /* ⭐ STATIC CHROME MODEL.
-       The title / transport chip / scrubber used to be positioned from
-       --ym-sl-fs-band-top and --ym-sl-fs-title-h, both measured in JS off the
-       media pane's live rect and both transitioned over .35s. That made the
-       whole stack chase the media: every aspect-ratio change, every art swap and
-       every video-metadata arrival moved the anchor, so the controls drifted and
-       then settled ("moves a lot, then goes back to normal").
-       The band vars, their @property registrations and the transition on them
-       are GONE. Every chrome position is now a fixed CSS length below, identical
-       on every track. Nothing measures the media to place the controls any more.
-       Animations are being rebuilt from this static base. */
+    /* STATIC CHROME MODEL. The title, transport chip and scrubber sit at fixed
+       CSS lengths, identical on every track. Never position them from the media
+       pane's measured rect: every aspect-ratio change, art swap and metadata
+       arrival would move the controls. */
     .ym-sl-fs-overlay {
       position: fixed;
       inset: 0;
@@ -596,11 +165,11 @@
         padding .45s cubic-bezier(.22, .61, .36, 1);
       /* No permanent will-change: the fullscreen overlay can stay open for hours. */
     }
-    /*: on entry the layout is applied while this class is present,
-       so the panes jump straight to their final geometry instead of sliding in
-       from the CSS default (the "side layout" cover-art flash). buildFullscreen
-       Controls drops the class via a double-rAF once the overlay has painted, so
-       layout cycling on the cycle button still animates normally. */
+    /* On entry the layout is applied while this class is present, so the panes
+       jump straight to their final geometry instead of sliding in from the CSS
+       default. buildFullscreenControls drops the class via a double-rAF once
+       the overlay has painted, so layout cycling on the cycle button still
+       animates normally. */
     .ym-sl-fs-overlay.ym-sl-fs-no-anim .ym-sl-fs-media,
     .ym-sl-fs-overlay.ym-sl-fs-no-anim .ym-sl-fs-lyrics {
       transition: none;
@@ -616,8 +185,8 @@
       opacity: 0 !important;
     }
     /* Hide the lyrics CONTENT, never the host: the Search sheet is a child of
-       #ym-sl-panel, so fading the host made the sheet open inside an opacity:0,
-       pointer-events:none subtree - invisible and unclickable. */
+       #ym-sl-panel, so fading the host would make the sheet open inside an
+       opacity:0, pointer-events:none subtree - invisible and unclickable. */
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .LyricsContainer,
     .ym-sl-fs-overlay.ym-sl-fs-no-lyrics .ym-sl-fs-lyrics .LyricsContent {
       opacity: 0 !important;
@@ -675,10 +244,10 @@
     }
     /* The way out, bottom-right: one pill, no loud fill, always above the
        backdrop. It fades in rather than appears: display:none cannot animate,
-       so the pill used to pop into place on the first frame of the slide. It is
-       rendered (and out of the a11y tree) all the time and only changes opacity.
-       Search sits on the left and Request on the right when the track can be
-       requested; both are icon-only with a tooltip. */
+       so the pill would pop into place on the first frame of the slide. It is
+       rendered (and out of the a11y tree) all the time and only changes
+       opacity. Search sits on the left and Request on the right when the track
+       can be requested; both are icon-only with a tooltip. */
     .ym-sl-fs-av {
       --av-size: clamp(36px, 3.2vw, 44px);
       position: absolute;
@@ -829,9 +398,9 @@
       visibility: hidden;
       pointer-events: none;
       transform: translateY(6px);
-      /* visibility last: at 0s the pill was yanked out of the a11y tree on
-         frame one and its .3s fade ran invisibly - the old pop, moved. Keep
-         it painted for the fade, then hand it over. */
+      /* visibility last: at 0s the pill would leave the a11y tree on frame one
+         and its .3s fade would run invisibly. Keep it painted for the fade,
+         then hand it over. */
       transition-delay: 0s, 0s, .3s;
     }
     .ym-sl-fs-cta-btn {
@@ -949,10 +518,10 @@
       mask-image: none !important;
     }
     /* The sheet is a descendant of .ym-sl-fs-lyrics (z-index 3), so its own
-       z-index 30 was trapped in that stacking context and it painted UNDER the
-       transport layer (z-index 21). Lift the host for as long as the sheet is
-       open - the lyrics content is hidden in this state, so nothing else moves
-       with it. */
+       z-index 30 is trapped in that stacking context and it would paint UNDER
+       the transport layer (z-index 21). Lift the host for as long as the sheet
+       is open - the lyrics content is hidden in this state, so nothing else
+       moves with it. */
     .ym-sl-fs-overlay.ym-sl-fs-search-open .ym-sl-fs-lyrics {
       z-index: 25;
     }
@@ -985,28 +554,24 @@
       /* 52.5% hugs the media column: its box is 2% + 50% wide at EVERY video
          aspect ratio (aspect-ratio only drives the height, and max-height
          clamps that instead of the width), so the pane's right edge is a flat
-         52% and 0.5% (~10px at 1920) is the whole safety margin. The lyrics
-         can therefore never sit on top of the video, no matter what the video
-         is shaped like — that is the "push it right if it would overlap"
-         requirement, guaranteed by construction rather than measured.
-         If the media column moves, this number moves with it (51% + 50%).
-         The visible air between the two is the left padding below (asked
-         for the words to sit near the video with a little space). */
+         52% and 0.5% (~10px at 1920) is the whole safety margin. The lyrics can
+         therefore never sit on top of the video, no matter what the video is
+         shaped like: that is guaranteed by construction rather than measured.
+         If the media column moves, this number moves with it (51% + 50%). The
+         visible air between the two is the left padding below. */
       left: 52.5%;
-      /* Runs to the right edge, exactly as the old 57.4% / 42.6% pair did, so
-         the wider pane only buys space for the words instead of leaving a
-         dead strip at the screen edge. */
+      /* Runs to the right edge, so the wider pane only buys space for the words
+         instead of leaving a dead strip at the screen edge. */
       width: 47.5%;
-      /* No vertical inset. The pane used to start 84px inside
-         the screen, so the scrollport ended on a padded edge and a line leaving
-         it read as chopped off rather than as leaving the monitor. With the
-         inset gone the words run edge to edge and the mask does the fading. */
+      /* No vertical inset: with one, a line leaving the scrollport reads as
+         chopped off rather than as leaving the monitor. The words run edge to
+         edge and the mask does the fading. */
       padding: 0 clamp(24px, 4vw, 72px);
       box-sizing: border-box;
     }
     /* Music videos only: the words start just past the video's own edge instead
-       of the standard 4vw inset, which is what put the old 176px void there.
-       Scoped to has-video so cover art keeps its 4vw text inset. */
+       of the standard 4vw inset, which would leave a 176px void there. Scoped
+       to has-video so cover art keeps its 4vw text inset. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics {
       padding-left: clamp(18px, 2vw, 36px);
     }
@@ -1066,20 +631,18 @@
        backdrop-filter is a render surface that has to be re-rasterized whenever
        anything underneath changes, and in the video background layout what is
        underneath is a live 24fps picture - so this single rule is the most
-       expensive effect left in fullscreen (see DEVELOPERS/RENDERING-CPU-VS-GPU.txt,
-       "backdrop-filter (GPU, but expensive)"). The black gradient is what carries
+       expensive effect left in fullscreen. The black gradient is what carries
        readability; the frost is the part that costs. */
     body.ym-sl-perf-low .ym-sl-fs-lyrics-shade {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
-    /* Low mode had the right idea for every mode. The shade is a full-column
-       backdrop-filter, so it has to re-blur its backdrop whenever that backdrop
-       changes - and in fullscreen the backdrop is the Kawarp canvas, which is
-       an ANIMATED surface (fed by the live video on a music video). Measured
-       on the reference machine, dropping it moved the median frame from 23.3ms
-       to 17.7ms. The black gradient is what carries readability; the frost is
-       the part that costs, so it only survives over a still backdrop. */
+    /* The shade is a full-column backdrop-filter, so it has to re-blur its
+       backdrop whenever that backdrop changes - and in fullscreen the backdrop
+       is the Kawarp canvas, which is an ANIMATED surface (fed by the live video
+       on a music video). Measured, dropping it moved the median frame from
+       23.3ms to 17.7ms. The black gradient is what carries readability; the
+       frost is the part that costs, so it only survives over a still backdrop. */
     .ym-sl-fs-overlay.ym-sl-fs-has-kawarp .ym-sl-fs-lyrics-shade,
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-lyrics-shade {
       -webkit-backdrop-filter: none;
@@ -1100,15 +663,12 @@
        but their placement follows the selected layout. */
     /* ===== fullscreen playback chrome: floating play chip + bottom scrubber =====
        The container is a full-overlay layer (inset: 0) and the chip and
-       scrubber are positioned absolutely inside it. It MUST be full size, not
-       a zero-height anchor pinned to the bottom: an absolutely-positioned
-       child resolves top against its containing block, so with the old
-       inset: auto 0 0 0 anchor a top of 775px put the chip at y=1855, off
-       the bottom of the screen — out of view.
-       Full size also keeps every existing bottom value resolving to the same
-       pixel, since the container's bottom edge was already the overlay's.
-       pointer-events stays none so the layer never blocks the lyrics; the chip
-       and scrubber re-enable it for themselves. */
+       scrubber are positioned absolutely inside it. It MUST be full size, not a
+       zero-height anchor pinned to the bottom: an absolutely-positioned child
+       resolves top against its containing block, so a top value would put the
+       chip off the bottom of the screen. pointer-events stays none so the layer
+       never blocks the lyrics; the chip and scrubber re-enable it for
+       themselves. */
     .ym-sl-fs-player-controls {
       position: absolute;
       inset: 0;
@@ -1141,19 +701,12 @@
     }
     /* Floating play chip (prev / play / next + volume), centered just above the
        scrubber.
-       NO SURFACE AT ALL (then x3): the border was
-       removed, then the inset shadows, then the fill was cut from 7% to 2.5%
-       (measured: the 7% fill read as a hard 49 -> 66 step, and
-       0.93*49 + 0.07*255 = 63.6 pinned it exactly on the fill). At 2.5% the
-       step is still ~8/255 against a bright backdrop, which is still visible,
-       because ANY fill over a backdrop IS an edge - there is no alpha that
-       shows a surface without also showing its boundary. So the fill, the
-       backdrop filter and the drop shadow are all gone. The transport buttons
-       keep their own circles, so the group still reads as controls; only the
-       container outline disappears.
-       If a surface is ever wanted back, the two options that do not draw a
-       line are a radial-gradient fill that fades to zero AT the box edge
-       (radial-gradient(closest-side, ...)) or a dark scrim - not a flat tint. */
+       NO SURFACE AT ALL: no fill, backdrop filter, border or shadow. ANY fill
+       over a backdrop IS an edge (even a 2.5% tint is a visible ~8/255 step),
+       so no alpha shows a surface without also showing its boundary.
+       If a surface is ever wanted, the two options that do not draw a line are
+       a radial-gradient fill that fades to zero AT the box edge
+       (radial-gradient(closest-side, ...)) or a dark scrim, not a flat tint. */
     .ym-sl-fs-play-chip {
       position: absolute;
       left: 50%;
@@ -1177,18 +730,14 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
-    /* The three transport buttons as one group. Spaced 14px to match the chip's
-       own gap, so wrapping them changed nothing visually — it exists so the side
-       layout can centre THIS group on the title. */
+    /* The three transport buttons as one group, spaced 14px to match the chip's
+       own gap. It exists so the side layout can centre THIS group on the title. */
     .ym-sl-fs-transport {
       display: flex;
       align-items: center;
       gap: 14px;
     }
-    .ym-sl-fs-options-button {
-      white-space: nowrap;
-    }
-    /* Volume: a thin bar beside the chip (the mute button was removed) */
+    /* Volume: a thin bar beside the chip */
     .ym-sl-fs-volume-group {
       display: flex;
       align-items: center;
@@ -1242,11 +791,11 @@
       min-width: 38px;
       color: rgba(255,255,255,.82);
       /* SpicyLyrics, same family the credit and the lyrics themselves use, so the
-         progress readouts are part of the composition rather than browser chrome
-. Written as longhands instead of the font shorthand:
-         the shorthand RESETS font-variant-numeric, which would drop the
-         tabular-nums below and make the clock twitch as the digits change.
-         600 maps to the bundled LyricsSemibold face. */
+                  progress readouts are part of the composition rather than browser
+                  chrome. Written as longhands instead of the font shorthand: the
+                  shorthand RESETS font-variant-numeric, which would drop the
+                  tabular-nums below and make the clock twitch as the digits change. 600
+                  maps to the bundled LyricsSemibold face. */
       font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
         "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
         BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
@@ -1320,9 +869,8 @@
     .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-moz-range-track { height: 9px; }
     .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-moz-range-progress { height: 9px; }
     .ym-sl-fs-scrubber:hover .ym-sl-fs-player-seek::-webkit-slider-thumb { margin-top: -1.5px; }
-    /* Slider drag state (the "for tmr" note): while a slider is
-       being dragged the cursor hides — an accident found and liked. Scoped
-       to the overlay so the rest of the page keeps its normal cursor. */
+    /* Slider drag state: while a slider is being dragged the cursor hides.
+       Scoped to the overlay so the rest of the page keeps its normal cursor. */
     .ym-sl-fs-overlay.ym-sl-fs-dragging,
     .ym-sl-fs-overlay.ym-sl-fs-dragging * {
       cursor: none !important;
@@ -1434,13 +982,13 @@
       transition: opacity .2s ease;
       pointer-events: none;
     }
-    /* Grow the volume track in thickness on hover, matching the seek bar (3px -> 9px).
-       The knob shows on hover and for KEYBOARD focus only (:focus-visible) — the
-       plain :focus trigger is gone: pointerdown calls .focus(), which used to fade
-       the knob in right as the drag hid the cursor, reading as a random circle
-       animation. While a slider is being dragged the knob is
-       suppressed outright: the moving fill edge is the indicator, and with the
-       cursor hidden a fading-in circle reads as a glitch. */
+    /* Grow the volume track in thickness on hover, matching the seek bar (3px
+       -> 9px). The knob shows on hover and for KEYBOARD focus only
+       (:focus-visible). pointerdown calls .focus(), so plain :focus would fade
+       the knob in right as the drag hides the cursor. While a slider is being
+       dragged the knob is suppressed outright: the moving fill edge is the
+       indicator, and with the cursor hidden a fading-in circle reads as a
+       glitch. */
     .ym-sl-fs-volume-group:hover .ym-sl-fs-player-volume::before,
     .ym-sl-fs-volume-group:hover .ym-sl-fs-volume-fill { height: 9px; }
     .ym-sl-fs-volume-group:hover .ym-sl-fs-volume-knob,
@@ -1454,12 +1002,9 @@
       height: 14px; border-radius: 999px;
       box-shadow: 0 0 0 2px rgba(255,255,255,.55);
     }
-    /* NO SURFACE: the transport buttons float on the backdrop
-       without a background, border or shadow. The translucent fill was the
-       last layer of chrome - removed so they read as icons, not as buttons
-       with skins. The hit target keeps its circular min-width/min-height.
-       Bumped up a size (34->40, play 50->56) so they sit comfortably as the
-       only thing in the row. */
+    /* NO SURFACE: the transport buttons float on the backdrop without a
+       background, border or shadow, so they read as icons. The hit target keeps
+       its circular min-width/min-height. */
     .ym-sl-fs-player-controls button {
       display: inline-flex;
       align-items: center;
@@ -1513,9 +1058,8 @@
       transform: scale(.92);
     }
     .ym-sl-fs-player-controls button:active { transform: scale(.92); }
-    /* Prev / Next flank the play button and wants them BIGGER than the
-       40px shuffle/repeat pair, but still smaller than play. Play/pause is the
-       primary control so it stays the largest. */
+    /* Prev / Next flank the play button: BIGGER than the 40px shuffle/repeat
+       pair, but still smaller than play, which is the primary control. */
     .ym-sl-fs-player-controls .ym-sl-fs-player-prev,
     .ym-sl-fs-player-controls .ym-sl-fs-player-next {
       width: 48px;
@@ -1545,8 +1089,7 @@
     /* Spicy transport glyphs. Prev / Next use a 35x20 viewBox (a wide double
        triangle) and Play / Pause a narrow one, so each is sized on its own
        instead of inheriting a single font-size. pointer-events:none keeps the
-       button itself the only hit target. Sizes bumped to match the larger
-       hit targets. */
+       button itself the only hit target. */
     .ym-sl-fs-player-controls button svg {
       width: 22px;
       height: 22px;
@@ -1612,8 +1155,8 @@
       transform: translateZ(0);
     }
     /* Shuffle / repeat are redrawn as thick strokes, so they need a little more
-       room than the old solid 22px glyphs to carry the same weight beside the
-       prev/next triangles and the play button. */
+       room than solid 22px glyphs to carry the same weight beside the prev/next
+       triangles and the play button. */
     .ym-sl-fs-player-controls .ym-sl-fs-player-shuffle svg,
     .ym-sl-fs-player-controls .ym-sl-fs-player-repeat svg {
       width: 26px;
@@ -1760,8 +1303,8 @@
     .ym-sl-fs-player-controls .ym-sl-fs-player-repeat.active:hover {
       background: none;
     }
-    /* YTM-style "engaged" dot under the icon. With no fill on the buttons now,
-       the active state was only a faint whitening of the glyph (.88 -> #fff),
+    /* YTM-style "engaged" dot under the icon. With no fill on the buttons, the
+       active state alone is only a faint whitening of the glyph (.88 -> #fff),
        which reads as "no change". This dot is the unambiguous ON signal for
        shuffle and for repeat-all (repeat-one already carries the "1" in its
        glyph, so it needs no extra cue). The dot is always present but
@@ -1906,11 +1449,9 @@
       pointer-events: auto;
       transform: translateY(0);
     }
-    /* Idle state: after a couple of seconds without input, hide the pointer in
-       EVERY layout, and hide the hover controls in EVERY layout too: Side / Lyrics Only used to keep the chrome,
-       but the EXIT + LAYOUT buttons need to clear on idle there as well; they
-       were the only chrome that stayed). The play chip and scrubber still stay
-       put in those layouts (see the end-of-sheet block). Placed AFTER the
+    /* Idle state: after a couple of seconds without input, hide the pointer and
+       the hover controls in EVERY layout. The play chip and scrubber stay put
+       in Side / Lyrics Only (see the end-of-sheet block). Placed AFTER the
        :hover rule above so it wins on equal specificity. Any input clears it. */
     .ym-sl-fs-overlay.ym-sl-fs-idle,
     .ym-sl-fs-overlay.ym-sl-fs-idle * {
@@ -2125,11 +1666,10 @@
       font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
         "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
         BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-      /* NO shadow. The credit sits in the dark band UNDER the
-         media - over the overlay's own backdrop, never over the video itself -
-         so it does not need one, and even the tight 3px version read as a smudge
-         behind the text. It had already been cut down once, from an 18px blurred
-         layer that read as a dark BACKDROP on bright art. */
+      /* NO shadow. The credit sits in the dark band UNDER the media - over the
+         overlay's own backdrop, never over the video itself - so it does not
+         need one, and even a tight 3px shadow reads as a smudge behind the
+         text. */
       text-shadow: none;
       opacity: 1;
       transform: translateX(-50%);
@@ -2156,10 +1696,9 @@
        TITLE'S weight and brightness rather than the track's default 400/.82, so
        the year reads as the end of the title instead of a second, dimmer label.
        The bullet is full white and only a touch larger than the digits - enough
-       to separate them, not enough to become a shape of its own.        Read from the
-       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up. The
-       label is stable now; on tracks with no album year the bullet and year are
-       hidden. */
+       to separate them, not enough to become a shape of its own. Read from the
+       player-bar byline - see syncFsTitleYear() in 11-fullscreen-next-up. On
+       tracks with no album year the bullet and year are hidden. */
     .ym-sl-fs-title-year-sep {
       margin: 0 .3em;
       font-size: .78em;
@@ -2248,10 +1787,6 @@
       display: inline-block;
       white-space: nowrap;
       will-change: transform;
-    }
-    @keyframes ym-sl-fs-writers-in {
-      from { opacity: 0; }
-      to { opacity: var(--ym-sl-fs-writers-opacity, 1); }
     }
     .ym-sl-fs-title-writers-track.is-scrolling {
       animation: ym-sl-fs-writers-scroll var(--ym-sl-fs-writers-duration, 22s)
@@ -2342,9 +1877,9 @@
       right: auto;
       bottom: auto;
     }
-    /* Anchored by its TOP edge now, so the extra rows have to unfurl downward
-       and the scale has to grow out of the top-left corner rather than the
-       bottom one it was written for. */
+    /* Anchored by its TOP edge, so the extra rows have to unfurl downward and
+       the scale has to grow out of the top-left corner rather than the bottom
+       one. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup-row ~ .ym-sl-fs-nextup-row {
       transform-origin: top left;
     }
@@ -2359,9 +1894,9 @@
     }
     /* The resting row's content is pushed to the panel's RIGHT edge (see
        syncFsNextUpShift), which is correct for a bottom-right corner and wrong
-       for a top-left one: the track ended up floating out in the middle of the
-       screen instead of hugging the edge the panel is anchored to. The shift is
-       an inline variable on the panel, so it is overridden on the CHILDREN that
+       for a top-left one: the track would float out in the middle of the screen
+       instead of hugging the edge the panel is anchored to. The shift is an
+       inline variable on the panel, so it is overridden on the CHILDREN that
        read it - inheritance loses to any declaration on the element itself.
        syncFsNextUpShift keeps publishing its number; this just ignores it. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-mode-background) .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
@@ -2385,9 +1920,8 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-fs-nextup :is(.ym-sl-fs-nextup-thumb, .ym-sl-fs-nextup-meta) {
       --ym-sl-fs-nu-shift: 0px;
     }
-    /* Next-up rows are display-only (click-to-jump abandoned): strip
-       any UA chrome so they keep the box the old rows had. margin is deliberately
-       NOT reset - the row rule below supplies margin-top: 10px. */
+    /* Next-up rows are display-only: strip any UA chrome. margin is
+       deliberately NOT reset - the row rule below supplies margin-top: 10px. */
     .ym-sl-fs-nextup-row {
       -webkit-appearance: none;
       appearance: none;
@@ -2400,10 +1934,8 @@
       width: 100%;
     }
 
-    /* "See all" queue-panel CSS removed with the panel itself
-       (click-to-jump was abandoned). The Next up list above is display-only.
-       No "Next up" heading any more: the thumbs read as the queue on their own,
-       and the label was just chrome in the corner of the screen.
+    /* The Next up list is display-only and has no heading: the thumbs read as
+       the queue on their own.
 
        RESTING vs HOVER. At rest the row's CONTENT is shifted right by the
        panel's spare width, so the track title ends at the panel's right edge -
@@ -2579,16 +2111,14 @@
       flex-direction: column;
       align-items: stretch;
       /* No uniform gap: the transport chip owns the space BELOW it (see its
-         margin-bottom) so it can be optically centred between the seek bar and
-         the volume. The scrubber's time row sits ABOVE the chip and adds height
-         on that side, so a symmetric 12px gap left the transport ~12px low
-. gap:0 + chip margin-bottom:24px keeps the same total
-         stack height while equalising the two distances. */
+                  margin-bottom) so it can be optically centred between the seek bar and
+                  the volume. The scrubber's time row sits ABOVE the chip and adds height
+                  on that side, so a symmetric 12px gap would leave the transport ~12px
+                  low. gap:0 + chip margin-bottom:24px keeps the same total stack height
+                  while equalising the two distances. */
       gap: 0;
-      /* STATIC: pinned to the bottom of the overlay instead of
-         being stacked off the measured band + title height. 18px matches the
-         old gap to the scrubber, so the column composition is unchanged — it
-         just no longer moves when the artwork changes size. */
+      /* Pinned to the bottom of the overlay, so it does not move when the
+         artwork changes size. */
       /* Anchored to the ARTWORK's bottom edge, not the overlay's.
          The art is 54vh tall, centred in a pane that stops 218px above the bottom
          and nudged down 4vh, so its bottom edge is at
@@ -2694,17 +2224,14 @@
       min-width: 0;
     }
     /* Track changes fade/scroll the whole credit; see refreshFsTitle(). */
-    /* Long-title marquee + edge fade. Long artist + title
-       strings used to wrap to two lines. The inner wrapper is forced
-       to one line with white-space:nowrap; the container clips and
-       edge-fades when overflow is detected. The marquee is a ping-pong
-       with two 3s pauses: pause at the LEFT, scroll to show the END at
-       the RIGHT, pause there, scroll back to LEFT, repeat. Shift =
-       -(textWidth - containerWidth) puts the END of the text right at
-       the container's right edge so the right fade can take it out
-       smoothly. Duration stays a flat 12s so the scroll speed scales
-       naturally with how much the title overflows; preferred a
-       constant-pause feel over a constant-speed scroll. */
+    /* Long-title marquee + edge fade. The inner wrapper is forced to one line
+       with white-space:nowrap; the container clips and edge-fades when overflow
+       is detected. The marquee is a ping-pong with two 3s pauses: pause at the
+       LEFT, scroll to show the END at the RIGHT, pause there, scroll back to
+       LEFT, repeat. Shift = -(textWidth - containerWidth) puts the END of the
+       text right at the container's right edge so the right fade can take it
+       out smoothly. Duration stays a flat 12s so the scroll speed scales
+       naturally with how much the title overflows. */
     .ym-sl-fs-title {
       overflow: hidden;
     }
@@ -2738,16 +2265,16 @@
       100%      { transform: translateX(0); }
     }
     /* ===== fullscreen loading spinner =====================================
-       Only appears when a track change runs past FS_SPINNER_DELAY_MS (2s).
-       It stretches over whichever host it was placed in at show time (see
+       Only appears when a track change runs past FS_SPINNER_DELAY_MS (2s). It
+       stretches over whichever host it was placed in at show time (see
        fsSpinnerTargetHost()): the lyrics column when the lyrics are the thing
        loading, or the media pane when the VIDEO is the sole thing still
        buffering. inset: 0 fills that host, so it follows the host's geometry
        (layout mode + video aspect ratio) with no extra math. Icon is Spicy
-       Lyrics' own; the spin is slowed to 1.4s from their 0.8s by request.
-       Fades in and out via the opacity transition below. Deliberately no
-       backdrop: any fill is an edge (see the play chip note), so legibility
-       comes from a drop shadow instead. */
+       Lyrics' own; the spin is slowed to 1.4s from their 0.8s. Fades in and out
+       via the opacity transition below. Deliberately no backdrop: any fill is
+       an edge (see the play chip note), so legibility comes from a drop shadow
+       instead. */
     .ym-sl-fs-spinner {
       position: absolute;
       inset: 0;
@@ -2780,34 +2307,20 @@
     /* ===== bottom stack: title -> transport chip -> scrubber pill =========
        BOTH variants put the title under the media and the chrome under the
        title, and BOTH align horizontally to the media pane instead of the
-       overlay centre. reported the group sitting in the middle of the screen
-       while the cover art was off to the left - the earlier pass
-       only applied the pane alignment to the music-video branch, which is why
-       the no-video case stayed centred.
-       The title keeps its translateX(-50%)
-       centring, so only the left value changes.
-       The title anchors to the pane's MIDPOINT, NOT a hard 29%. 29% was the
-       midpoint of the OLD pane (left: 4% + 50% / 2); the pane has since moved to
-       left: 2%, and the stale anchor left the title ~2% (38px at 1920) to the
-       RIGHT of the video - and of the transport, which IS centred on the pane
-       , putting the title visibly off-centre. Deriving it
-       from the published pane box keeps it centred for any pane width.
+       overlay centre. The title keeps its translateX(-50%) centring, so only
+       the left value changes: it anchors to the pane's MIDPOINT, which keeps it
+       centred over the transport.
        The chip is deliberately NOT listed here: it anchors to the pane's own
-       left/width further down (.ym-sl-fs-play-chip), which already outranked
+       left/width further down (.ym-sl-fs-play-chip), which already outranks
        this rule. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-title {
-      /* 27% = the midpoint of the fixed 2% / 50% media column (2 + 50/2).
-         STATIC — it used to be derived from the measured pane
-         box, so it re-centred itself whenever the pane's reported width moved. */
+      /* 27% = the midpoint of the fixed 2% / 50% media column (2 + 50/2). */
       left: 27%;
       max-width: 50%;
     }
-    /* No-video: hero title, cover art sits directly above it.
-       210px clears the bottom-anchored control column (seek row + transport +
-       volume, height is content-driven) and keeps the art -> title gap at ~64px.
-       Tuned DOWN from 190px + a 14px column in one pass for "slightly more
-       compact": title up 20, column up 10, transport->volume
-       gap 24 -> 16. These three numbers are the whole vertical rhythm. */
+    /* No-video: hero title, cover art sits directly above it. 210px clears the
+       bottom-anchored control column (seek row + transport + volume, height is
+       content-driven) and keeps the art -> title gap at ~64px. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-title {
       bottom: 210px;
       font-size: 42px;
@@ -2826,10 +2339,8 @@
       letter-spacing: 0;
     }
     @media (max-height: 700px) {
-      /* Same stacking ORDER as the full-size rules above (title, then chip, then
-         scrubber), just compressed. The previous values were written for the old
-         measured band, where the chip sat below the title by construction — kept
-         as-is they overlapped once the positions became fixed. */
+      /* Same stacking ORDER as the full-size rules above (title, then chip,
+         then scrubber), just compressed. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video) .ym-sl-fs-title {
         bottom: 176px;
         font-size: 32px;
@@ -2871,18 +2382,17 @@
       height: 100% !important;
       max-width: none !important;
       max-height: none !important;
-      /* Fill the media pane edge-to-edge so the 16:9 video never leaves the
-         two horizontal black bars reported. The video is
-         cropped instead of letterboxed - matches what Ableton / Spicy do for
-         their fullscreen MV pane, and the host already has rounded corners
-         so the cropped edges look intentional rather than truncated. */
+      /* Fill the media pane edge-to-edge so a 16:9 video never leaves two
+         horizontal black bars. The video is cropped instead of letterboxed, and
+         the host's rounded corners make the cropped edges look intentional
+         rather than truncated. */
       object-fit: cover !important;
       border-radius: 14px;
       background: transparent;
       /* No drop shadow: .ym-sl-fs-media has overflow:hidden and the pane's
-         bottom edge IS the video's bottom edge, so the shadow was cut off dead
-         straight under the media. The blurred ambient backdrop
-         already separates the frame from its surroundings. */
+         bottom edge IS the video's bottom edge, so a shadow would be cut off
+         dead straight under the media. The blurred ambient backdrop already
+         separates the frame from its surroundings. */
       box-shadow: none;
     }
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > video {
@@ -2896,28 +2406,28 @@
     /* Smooth fade when the backdrop swaps between cover-art and the live video
        mid-fullscreen. syncFsVideoMode toggles fsMediaHost opacity around the
        swap so the transition (cover art fading out / new backdrop fading in)
-       replaces the snap reported. */
+       replaces a snap. */
     .ym-sl-fs-media {
       transition: opacity .25s ease;
     }
     /* ===== track-change dissolve ==========================
-       ⭐ Fading ONLY .ym-sl-fs-media was invisible for music videos. The ambient
-       backdrop behind it (Kawarp / the blurred-video canvas) is a blurred copy of
-       the SAME frame, so dropping the sharp layer to opacity 0 just revealed a
-       blurry version of itself — it read as "music videos don't fade at all".
-       The backdrop fades WITH the media now, so the pane genuinely goes dark
-       between tracks and the incoming one fades up into place.
-       This is a class, not an inline opacity, on purpose: the OUT is .22s, while
-       the IN falls back to each element's own transition (media .25s, Kawarp
-       .6s), which is exactly the asymmetry we want and cannot express with a
-       single inline value. */
+       Fading ONLY .ym-sl-fs-media is invisible for music videos: the ambient
+       backdrop behind it (Kawarp / the blurred-video canvas) is a blurred copy
+       of the SAME frame, so dropping the sharp layer to opacity 0 just reveals
+       a blurry version of itself. The backdrop fades WITH the media, so the
+       pane genuinely goes dark between tracks and the incoming one fades up
+       into place. This is a class, not an inline opacity, on purpose: the OUT
+       is .22s, while the IN falls back to each element's own transition (media
+       .25s, Kawarp .6s), which is exactly the asymmetry we want and cannot
+       express with a single inline value. */
     .ym-sl-fs-overlay.ym-sl-fs-dissolving .ym-sl-fs-media {
       opacity: 0;
     }
     /* Every other dissolved layer takes the .22s out. The media must not: this
-       rule is later than the no-lyrics one, and a transition here replaced its
-       five-property slide list with opacity only, so a track change into (or
-       out of) a no-lyrics track jumped the composition instead of sliding it
+       rule is later than the no-lyrics one, and a transition here would replace
+       its five-property slide list with opacity only, so a track change into
+       (or out of) a no-lyrics track would jump the composition instead of
+       sliding it
        - the exact moment this handoff happens. Its opacity still reaches 0;
        the fade duration comes from the state in effect (.25s normally, the
        slide list in no-lyrics). */
@@ -2933,17 +2443,11 @@
     .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-media > video {
       filter: none;
     }
-    /* Music videos: give the left column more room so the unblurred hero is
-       visually prominent instead of feeling offset inside a narrow slice.
-       (Dead code now that the overlay is display:block — left here as a
-       no-op anchor in case we ever reintroduce a grid track for side mode.)
-       Grid-template-columns rule removed. */
     /* Cover art: a centered square card sized off the viewport height so it
        never dwarfs the lyrics column. The blurred backdrop fills the space
-       around it, so there are no black bars. Reduced 70vh -> 50vh: the cover
-       read too large beside the lyrics. Music videos are a
-       <video>, and this <img> is only created for cover-art tracks, so MVs are
-       untouched by this rule. */
+       around it, so there are no black bars. Music videos are a <video>, and
+       this <img> is only created for cover-art tracks, so MVs are untouched by
+       this rule. */
     .ym-sl-fs-media > img {
       display: block;
       width: min(100%, 54vh);
@@ -2959,14 +2463,14 @@
       border-radius: 16px;
       background: #000;
       /* No drop shadow, same reason as the video: the pane has overflow:hidden
-         and the cover is bottom-aligned in it, so the shadow was sliced off
+         and the cover is bottom-aligned in it, so a shadow would be sliced off
          immediately below the artwork. */
       box-shadow: none;
     }
     /* In side mode, center the square cover in the media column without
-       stretching it to the full column height. The old height:100% override
-       made the square's contain box span the entire screen, creating huge
-       black bars above and below the artwork. */
+       stretching it to the full column height. height:100% would make the
+       square's contain box span the entire screen, with huge black bars above
+       and below the artwork. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       display: flex;
       align-items: center;
@@ -2981,35 +2485,31 @@
       flex: 0 1 auto;
     }
     /* ===== bottom band: reserve room for the title + playback chrome ======
-       the spec: everything lives UNDER the media, so the media
-       pane stops short of the overlay bottom and the title/controls occupy
-       the band that is left. Scoped to side mode only - Lyrics Only has
-       no media at all. The media host transition does not list bottom, so
-       this inset snaps between layouts rather than animating; that is
-       deliberate (animating a host that carries JS-measured media is what
-       produced the stale-size black bars noted in the project memory). */
+       Everything lives UNDER the media, so the media pane stops short of the
+       overlay bottom and the title/controls occupy the band that is left.
+       Scoped to side mode only - Lyrics Only has no media at all. The media
+       host transition does not list bottom, so this inset snaps between layouts
+       rather than animating; that is deliberate (animating a host that carries
+       JS-measured media can leave stale-size black bars). */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       bottom: 218px;
     }
     /* Music video: size the pane to the video's OWN aspect ratio, and centre it
-       on the viewport's vertical middle.
-       ASPECT: the pane used to be 50% wide but nearly full height (AR ~1.2)
-       while the video is 1.78, so object-fit: cover cropped the sides and
-       contain left letterbox bars - hit both, one round apart. Matching the
-       ratios makes cover a no-op: full frame AND filled pane. The var comes
-       from the real videoWidth/videoHeight in drawBgFrame(); 16/9 is the
-       fallback for the frames before metadata arrives.
-       POSITION: centred on 50% - the pane's height is width/AR, so a 16:9 video
-       in a 50%-wide column is only 540px tall. Bottom-pinning it left a 340px
-       void above, which read as too low; centring on the band midpoint instead
-       put it 100px above the screen's middle, which read as too high. Dead
-       centre is the intended position. Measured clearance: the title's top edge sits at
-       y=904, and a 16:9 pane centred at 540 ends at 810, so there is 94px of
-       air; a 4:3 pane ends at 900 and just clears it.
-       max-height keeps a very tall / vertical video from covering the whole
-       screen and the band; it is a no-op for anything wider than ~1.09.
-       Nothing else writes transform on this host (only opacity does), so the
-       translateY cannot collide with the layout-switch animation. */
+       on the viewport's vertical middle. ASPECT: in a 50% wide, nearly
+       full-height pane (AR ~1.2) a 1.78 video is cropped at the sides by
+       object-fit: cover and letterboxed by contain. Matching the ratios makes
+       cover a no-op: full frame AND filled pane. The var comes from the real
+       videoWidth/videoHeight in drawBgFrame(); 16/9 is the fallback for the
+       frames before metadata arrives. POSITION: centred on 50% - the pane's
+       height is width/AR, so a 16:9 video in a 50%-wide column is only 540px
+       tall. Bottom-pinning it leaves a 340px void above, and centring on the
+       band midpoint puts it 100px above the screen's middle. Measured
+       clearance: the title's top edge sits at y=904, and a 16:9 pane centred at
+       540 ends at 810, so there is 94px of air; a 4:3 pane ends at 900 and just
+       clears it. max-height keeps a very tall / vertical video from covering
+       the whole screen and the band; it is a no-op for anything wider than
+       ~1.09. Nothing else writes transform on this host (only opacity does), so
+       the translateY cannot collide with the layout-switch animation. */
     /* Video side metadata row: hidden until a music video is in side mode. */
     .ym-sl-fs-video-meta { display: none; }
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
@@ -3026,19 +2526,18 @@
       max-height: 100%;
     }
     /* CENTRE the cover inside the shortened pane. The title / controls are at
-       fixed offsets from the overlay bottom, so they no longer
-       follow the art's bottom edge. */
+       fixed offsets from the overlay bottom, not tied to the art's bottom edge. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-media {
       align-items: center;
     }
-    /* Both variants: the scrubber spans the MEDIA COLUMN, not the overlay centre,
-       so it sits exactly under the cover art / video. STATIC:
-       the column is a fixed 2% / 50% box, so the bar reads those numbers directly
-       instead of the measured pane rect. box-sizing MUST be border-box: this rule
-       is content-box by default, so the base padding of 0 18px used to ADD 36px
-       and push the bar 36px past the video's right edge. transform must be reset
-       because the no-video pill base centres itself with translateX(-50%), which
-       would drag a column-anchored bar off the column. */
+    /* Both variants: the scrubber spans the MEDIA COLUMN, not the overlay
+       centre, so it sits exactly under the cover art / video. STATIC: the
+       column is a fixed 2% / 50% box, so the bar reads those numbers directly.
+       box-sizing MUST be border-box: this rule is content-box by default, so
+       the base padding of 0 18px would ADD 36px and push the bar 36px past the
+       video's right edge. transform must be reset because the no-video pill
+       base centres itself with translateX(-50%), which would drag a
+       column-anchored bar off the column. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-scrubber {
       left: 2%;
       right: auto;
@@ -3046,10 +2545,9 @@
       box-sizing: border-box;
       transform: none;
       bottom: auto;
-      /* NO side padding: the base rule's 0 18px inset the row from the video's
-         edges by 18px each side, so the seek bar never lined up with the pane
-         (the same length as the video). The row now spans the pane
-         exactly and the time labels sit flush against its edges. */
+      /* NO side padding: the base rule's 0 18px would inset the row from the
+         video's edges by 18px each side. The row spans the pane exactly and the
+         time labels sit flush against its edges. */
       padding: 0;
     }
 
@@ -3057,12 +2555,12 @@
        Credit, transport and scrubber are a single flex column starting 20px below
        the VIDEO's bottom edge, not the viewport's. The pane is 50% wide, centred,
        and aspect-ratio'd, so its bottom edge is
-           50% + 25vw / var(--ym-sl-fs-video-ratio)
-       That is why the ratio is published as a NUMBER: CSS can divide by a number
-       but not by a "1920 / 960" token. Anchoring to the viewport instead is what
-       made the gap under the video change with its shape.
-       LIMIT: max-height clamps very tall videos, so for those the real bottom
-       edge is higher than this formula and the gap grows. */
+           50% + 25vw / var(--ym-sl-fs-video-ratio). That is why the ratio is
+           published as a NUMBER: CSS can divide by a number but not by a "1920
+           / 960" token. Anchoring to the viewport instead would make the gap
+           under the video change with its shape. LIMIT: max-height clamps very
+           tall videos, so for those the real bottom edge is higher than this
+           formula and the gap grows. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-player-controls {
       display: flex;
       flex-direction: column;
@@ -3172,8 +2670,8 @@
       min-height: 40px;
       margin: 0;
     }
-    /* The edge thumbs are not the video rating control any more; the cover-art
-       thumbs-up takes their place. */
+    /* The cover-art thumbs-up rates the track, so the edge thumbs stay hidden
+       on a video. */
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions .ym-sl-fs-player-like--edge,
     .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-background) .ym-sl-fs-video-actions .ym-sl-fs-player-dislike--edge {
       display: none;
@@ -3355,28 +2853,25 @@
       gap: 0;
       padding: 10px 0;
     }
-    /* TRANSPORT CENTRED ON THE PANE, VOLUME ON THE SCRUBBER ROW.
-       Shuffle and Repeat made the transport five buttons wide — wide enough that
-       centring the chip AS A UNIT left the transport visibly left of the title. So
-       the middle column carries the transport, and the volume left the chip
-       entirely: it now sits on the scrubber row, after the total time. The seek
-       range is the flex child that gives up the room, so bar + volume still span
-       the media pane together — which is exactly what asked for.
-       Every item is pinned to grid-row 1 EXPLICITLY: auto-placement walks items in
-       SOURCE order with a cursor that only moves forward, so an item whose column
-       sits BEHIND the cursor gets pushed onto the next row. */
+    /* TRANSPORT CENTRED ON THE PANE, VOLUME ON THE SCRUBBER ROW. The transport
+       is five buttons wide, so centring the chip AS A UNIT would leave the
+       transport visibly left of the title. The middle column carries the
+       transport, and the volume sits on the scrubber row, after the total time.
+       The seek range is the flex child that gives up the room, so bar + volume
+       still span the media pane together. Every item is pinned to grid-row 1
+       EXPLICITLY: auto-placement walks items in SOURCE order with a cursor that
+       only moves forward, so an item whose column sits BEHIND the cursor gets
+       pushed onto the next row. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-transport {
       grid-row: 1;
       grid-column: 2;
       justify-self: center;
     }
-    /* A plain flex child of .ym-sl-fs-scrubber now, so it needs no grid placement —
-       only the divider separating it from the total time beside it. */
+    /* A plain flex child of .ym-sl-fs-scrubber, so it needs no grid placement. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-volume-group {
       margin-left: 0;
       padding-left: 14px;
-      /* The 1px divider is removed too so the volume sits flush
-         against the scrubber row without a line of chrome between them. */
+      /* No divider, so the volume sits flush against the scrubber row. */
       border-left: 0;
     }
 
@@ -3442,22 +2937,22 @@
       height: 100%;
       object-fit: cover;
       /* Decorative ambient backdrop only. It covers the whole overlay, so it
-         must never intercept clicks meant for the lyrics (the sibling
-         .ym-sl-fs-bg-tint already sets this; the canvas was missing it). */
+         must never intercept clicks meant for the lyrics (its sibling
+         .ym-sl-fs-bg-tint does the same). */
       pointer-events: none;
-      /* Larger overscan than the old 1.06: ctx.filter's blur fades toward the
-         canvas edges, and this scales the faded border outside the viewport. */
+      /* Overscan: ctx.filter's blur fades toward the canvas edges, and this
+         scales the faded border outside the viewport. */
       transform: scale(1.3);
       transform-origin: center center;
       will-change: transform;
       z-index: 0;
     }
-    /* Two stacked fills instead of one. Every composition carries the flat
-       .2 fill; Lyrics Only replaces it with a black ramp whose bottom edge is much
+    /* Two stacked fills instead of one. Every composition carries the flat .2
+       fill; Lyrics Only replaces it with a black ramp whose bottom edge is much
        darker. A background gradient cannot interpolate, so swapping it on the
-       mode class made that ramp pop in and out in a single frame. Keep both
-       fills as layers and cross-fade their opacity instead, which follows the
-       layout fade. */
+       mode class would make that ramp pop in and out in a single frame. Keep
+       both fills as layers and cross-fade their opacity instead, which follows
+       the layout fade. */
     .ym-sl-fs-bg-tint {
       position: absolute;
       inset: 0;
@@ -3488,15 +2983,11 @@
     }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::before { opacity: 0; }
     .ym-sl-fs-overlay.ym-sl-fs-mode-hits:not(.ym-sl-fs-lyrics-gradient-off) .ym-sl-fs-bg-tint::after { opacity: 1; }
-    /* Cover card. It has NO opacity animation of its own any more. It used to carry a .ym-sl-fs-art-loading modifier that
-       dropped it to 0 while a new src decoded, to stop the sharp OLD bitmap
-       showing next to the new Kawarp backdrop. That modifier was a second
-       opacity animation fighting the track-change dissolve, and reconcile can
-       re-set the src up to 2s after a skip — outside any dissolve window — so
-       the card blinked by itself. The dissolve now covers every track change
-       (the pane is dark while the art swaps), and outside a track change the
-       src only changes between resolution variants of the SAME artwork, so the
-       old bitmap is never the wrong cover. */
+    /* Cover card. It has NO opacity animation of its own: the track-change
+       dissolve covers every track change (the pane is dark while the art
+       swaps), and a second animation would fight it and make the card blink.
+       Outside a track change the src only changes between resolution variants
+       of the SAME artwork, so the old bitmap is never the wrong cover. */
     .ym-sl-fs-art {
       opacity: 1;
     }
@@ -3617,7 +3108,7 @@
     }
     /* Empty / failed state, styled after Spicy Lyrics' .LyricsNotice
        (default.scss): a centred notice with a title-weight message and a pill
-       action, rather than the old small grey line. */
+       action. */
     .ym-sl-empty {
       display: flex;
       flex-direction: column;
@@ -4114,12 +3605,12 @@
       transform: translateY(6px);
     }
     /* Fullscreen: Next up owns the bottom-right corner, and hovering it unfurls
-       four rows over a frost panel that bleeds 16px past the box - which buried
-       this pill, so the jump was unclickable exactly when the queue was open.
-       Park the pill to the LEFT of that column instead: the stack's right inset
-       (22px) + its width + the frost bleed (16px) + a 10px gap. Widths mirror
-       .ym-sl-fs-nextup's own min(340px, 42vw) so the two stay in step at every
-       viewport. Lyrics Only has no Next up, but its volume bar is there. */
+       four rows over a frost panel that bleeds 16px past the box - which would
+       bury this pill exactly when the queue is open. Park the pill to the LEFT
+       of that column instead: the stack's right inset (22px) + its width + the
+       frost bleed (16px) + a 10px gap. Widths mirror .ym-sl-fs-nextup's own
+       min(340px, 42vw) so the two stay in step at every viewport. Lyrics Only
+       has no Next up, but its volume bar is there. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-hits) .ym-sl-jump {
       right: calc(22px + min(340px, 42vw) + 26px);
     }
@@ -4133,24 +3624,6 @@
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left .ym-sl-jump {
       left: calc(22px + min(340px, 42vw) + 26px - 2vw);
       right: auto;
-    }
-    .ym-sl-import-mode {
-      flex: 0 0 auto;
-      min-height: 30px;
-      padding: 0 24px 0 8px;
-      border: 1px solid rgba(255,255,255,.14);
-      border-radius: 7px;
-      background: rgba(255,255,255,.07);
-      color: rgba(255,255,255,.82);
-      font: inherit;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      pointer-events: auto;
-    }
-    .ym-sl-import-mode option {
-      background: #202020;
-      color: #000;
     }
     /* The fullscreen layout picker keeps its light treatment — it floats over
        video, where a dark pill disappears. */
@@ -4210,15 +3683,13 @@
        tab row is clipped by the player/header stack. Keep the existing panel
        mount, but reserve a compact top-safe position for the tab controls. */
     @media (max-height: 700px) {
-      #ym-sl-panel.SpicyRenderer .ym-sl-import,
-      #ym-sl-panel.SpicyRenderer .ym-sl-import-mode {
+      #ym-sl-panel.SpicyRenderer .ym-sl-import {
         min-height: 26px;
         font-size: 10px;
       }
     }
     @media (max-height: 560px) {
-      #ym-sl-panel.SpicyRenderer .ym-sl-import,
-      #ym-sl-panel.SpicyRenderer .ym-sl-import-mode {
+      #ym-sl-panel.SpicyRenderer .ym-sl-import {
         min-height: 22px;
         font-size: 9px;
       }
@@ -4247,17 +3718,14 @@
       /* Background-vocal opacity as a MULTIPLE of a lead line's, so 1 = the
          same dimming a normal line gets (see the .line.bg-line block). Named
          "-scale" and not "-opacity" because it is not used as an opacity value
-         directly: calling it --ym-sl-bg-vocal-opacity and then feeding it
-         straight to the opacity property is what broke background vocals in
-         the first place. applySettings() overwrites this with the user's
-         setting.
-         NO BACKTICKS ANYWHERE IN THIS COMMENT BLOCK — this CSS lives inside a
-         JS template literal, so a stray backtick terminates it early. */
+         directly: feeding it straight to the opacity property breaks background
+         vocals. applySettings() overwrites this with the user's setting. NO
+         BACKTICKS ANYWHERE IN THIS COMMENT BLOCK — this CSS lives inside a JS
+         template literal, so a stray backtick terminates it early. */
       --ym-sl-bg-vocal-scale: 1;
-      /* Container-relative base, RESTORED. A fixed rem base was tried
-         for a week to hold the size constant across monitors, but called it
-         out: the pane gets narrower and the type does not, so the lyrics crowd
-         the panel. The 7cqw term tracks the pane instead.
+      /* Container-relative base. With a fixed rem base the pane gets narrower
+         and the type does not, so the lyrics crowd the panel. The 7cqw term
+         tracks the pane instead.
 
          Which pane: the query container is .ym-sl-panel (container-type: size,
          above), NOT this element -- a container cannot query itself, so cqw in a
@@ -4273,7 +3741,7 @@
          The user's size setting still multiplies via --ym-sl-lyrics-scale.
          NO BACKTICKS ANYWHERE IN THIS COMMENT BLOCK -- this CSS lives inside a
          JS template literal, so a stray backtick terminates it early. */
-      /* px, not rem: the root font-size is now user-scalable from the panel's
+      /* px, not rem: the root font-size is user-scalable from the panel's
          YouTube page, and the lyrics must not grow with YouTube's own UI —
          their size has its own setting. */
       --DefaultLyricsSize: calc(clamp(17px, calc(1cqw * 7), 35px) * var(--ym-sl-lyrics-scale));
@@ -4284,11 +3752,10 @@
       overflow-x: hidden !important;
       overflow-y: auto !important;
       /* Eases the NON-spring scroll path. "Smooth scrolling off" means the user
-         did not ask for our spring; it does not mean the panel should teleport,
-         which is what it used to do while "smooth scrolling off" was folded into
-         "immediate". Every per-frame writer passes an explicit behavior of
-         "instant" so this never fights the spring — see writeScrollTop().
-         NO BACKTICKS IN THIS COMMENT BLOCK — it lives inside a template literal. */
+         did not ask for our spring; it does not mean the panel should teleport.
+         Every per-frame writer passes an explicit behavior of "instant" so this
+         never fights the spring — see writeScrollTop(). NO BACKTICKS IN THIS
+         COMMENT BLOCK — it lives inside a template literal. */
       scroll-behavior: smooth;
       font-size: var(--DefaultLyricsSize) !important;
       font-weight: 700;
@@ -4307,17 +3774,17 @@
          container, without needing an extra wrapper element. */
       transform: translateY(calc(var(--ym-sl-lyrics-offset) + var(--ym-sl-scroll-frac, 0px)));
       transform-origin: center center;
-      /* No top/bottom dissolve. The 64px fades made every line
-         that crossed the panel edge read as DIMMER while the active line played,
-         which looks like a state bug, not a fade. The scrollport clips hard now:
-         lines stay at full brightness right up to the edge and leave at it. The
-         fullscreen rules below still fade, because there the scrollport is the
-         whole screen and the controls need the room. */
+      /* No top/bottom dissolve: a fade makes every line that crosses the panel
+         edge read as DIMMER while the active line plays, which looks like a
+         state bug. The scrollport clips hard: lines stay at full brightness
+         right up to the edge and leave at it. The fullscreen rules below still
+         fade, because there the scrollport is the whole screen and the controls
+         need the room. */
       -webkit-mask-image: none;
       mask-image: none;
       transition: opacity .25s ease;
     }
-    /* Fullscreen: the scrollport is now the whole screen height, so the fade
+    /* Fullscreen: the scrollport is the whole screen height, so the fade
        belongs to the monitor edge, not to a padded box inside it. Keep the top
        ramp short — it only softens a line climbing out of the top edge — and
        let the bottom keep fading down to the very last pixel, where upcoming
@@ -4367,14 +3834,15 @@
     }
     #ym-sl-panel.BraccatoRenderer .ym-sl-braccato { display: block; }
     #ym-sl-panel.BraccatoRenderer .SpicyLyricsScrollContainer { display: none !important; }
-    /* Better Lyrics owns the panel while it runs, and its own container is empty
-       when a lookup comes back with nothing - so a track with no lyrics showed a
-       blank panel instead of the shared notice. The notice ("No lyrics found." +
-       the LRCLIB Search button) lives in the Spicy scroller that Braccato hides,
-       so while a message is up that scroller comes back and the empty Braccato
-       container steps aside. showLyricsMessage() sets the class and the next load
-       clears it (resetLyricsPanelState). The loading skeleton lives in there too
-       and borrows the panel the same way while it is up. */
+    /* Better Lyrics owns the panel while it runs, and its own container is
+       empty when a lookup comes back with nothing, so a track with no lyrics
+       would show a blank panel instead of the shared notice. The notice ("No
+       lyrics found." + the LRCLIB Search button) lives in the Spicy scroller
+       that Braccato hides, so while a message is up that scroller comes back
+       and the empty Braccato container steps aside. showLyricsMessage() sets
+       the class and the next load clears it (resetLyricsPanelState). The
+       loading skeleton lives in there too and borrows the panel the same way
+       while it is up. */
     #ym-sl-panel.BraccatoRenderer:is(.ym-sl-empty-state, .ym-sl-loading) .SpicyLyricsScrollContainer {
       display: flex !important;
     }
@@ -4420,11 +3888,6 @@
     }
     .ym-sl-mv-sync-chip.ym-sl-fading {
       opacity: 0;
-    }
-    /* Source warning (lrc.red) — same pill, nudged down so it can coexist with
-       the music-video sync chip instead of covering it. */
-    .ym-sl-source-chip {
-      top: 40px;
     }
     /* Keep verification within the active lyrics pane. */
     .ym-sl-spicy-modal {
@@ -4692,9 +4155,6 @@
     #ym-sl-panel.ym-sl-word-sync-warning-active .ym-sl-mv-sync-chip:not(.ym-sl-lrclib-word-note) {
       top: 44px;
     }
-    #ym-sl-panel.ym-sl-word-sync-warning-active .ym-sl-source-chip {
-      top: 74px;
-    }
     #ym-sl-panel.ym-sl-word-sync-warning-active .ym-sl-translate-chip {
       top: 44px;
     }
@@ -4944,9 +4404,9 @@
     }
     /* On-device English translation of a foreign line (23-auto-translate).
        Deliberately a smaller, quieter line than the lyric it explains: it is
-       meaning, not pronunciation, so it must never compete with the sung
-       words. Empty until the translation arrives, and display:none while empty
-       so a pending line keeps its exact old height. */
+       meaning, not pronunciation, so it must never compete with the sung words.
+       Empty until the translation arrives, and display:none while empty so a
+       pending line keeps its height. */
     #ym-sl-panel.SpicyRenderer .line .translation {
       flex-basis: 100%;
       width: 100%;
@@ -5030,19 +4490,18 @@
       text-align: right;
       transform-origin: right center;
     }
-    /* Per-kind weight. The bundled face tops out at 700, so
-       extra weight comes from a hairline text-stroke rather than a synthetic
-       bold. The stroke is TRANSPARENT on purpose: a stroke is still part of the
+    /* Per-kind weight. The bundled face tops out at 700, so extra weight comes
+       from a hairline text-stroke rather than a synthetic bold. The stroke is
+       TRANSPARENT on purpose: a stroke is still part of the
        background-clip:text region, so the clipped gradient grows by the stroke
        width and the letters genuinely get heavier, while the stroke itself
        paints nothing. A white stroke (at ANY alpha) is painted OVER the clipped
        gradient, so the glyph edge becomes fill + stroke * (1 - fill): on a dim
        .25-alpha word that is .44, almost double — a white outline around grey
-       letters, the "bright outer layer" reported twice.
-       Lowering the alpha only scaled that rim down; it cannot remove it.
-       #ym-sl-amll-host gets away with a white stroke because its fill is opaque.
-       Word-by-word keeps the old, unstroked weight. Line-synced matches AMLL's
-       0.6px, and plain (static) TTML only a touch heavier than before. */
+       letters. Lowering the alpha only scales that rim down. #ym-sl-amll-host
+       gets away with a white stroke because its fill is opaque. Word-by-word is
+       unstroked. Line-synced matches AMLL's 0.6px, and plain (static) TTML only
+       a touch heavier. */
     #ym-sl-panel.SpicyRenderer .line:not(.line-timed):not(.static) {
       --ym-sl-lyric-stroke: 0;
     }
@@ -5083,16 +4542,15 @@
       white-space: pre;
       min-width: 0.3ch;
     }
-    /* Register --gradient-position so a bad write can never blank the fill.
-       As an UNREGISTERED custom property it accepts ANY token, so a bad value
-       stores without complaint and then makes
-       calc(var(--gradient-position) + 20% + var(--gradient-offset)) invalid -
-       which invalidates the whole background-image declaration and paints the
-       glyph transparent for a frame (the black flicker). Registered as a
-       percentage, an out-of-syntax value resolves to the initial value instead
-       of poisoning the gradient. The JS guards its own writes too (see tick());
-       this is the second line of defence.
-       Upstream was developing exactly this: default_backup.css:383. */
+    /* Register --gradient-position so a bad write can never blank the fill. As
+       an UNREGISTERED custom property it accepts ANY token, so a bad value
+       stores without complaint and then makes calc(var(--gradient-position) +
+       20% + var(--gradient-offset)) invalid - which invalidates the whole
+       background-image declaration and paints the glyph transparent for a frame
+       (the black flicker). Registered as a percentage, an out-of-syntax value
+       resolves to the initial value instead of poisoning the gradient. The JS
+       guards its own writes too (see tick()); this is the second line of
+       defence. */
     @property --gradient-position {
       syntax: "<percentage>";
       inherits: true;
@@ -5103,11 +4561,10 @@
       inherits: true;
       initial-value: 1;
     }
-    /* Registered so the font can actually FADE between the sung and unsung
-       fill strengths. Unregistered custom properties cannot be animated, which
-       is why a line's fill used to vanish in one frame when the line ended.
-       Only the Apple-style word track opts into the transition below, so no
-       other mode changes. */
+    /* Registered so the font can actually FADE between the sung and unsung fill
+       strengths. Unregistered custom properties cannot be animated, so a line's
+       fill would vanish in one frame when the line ends. Only the Apple-style
+       word track opts into the transition below, so no other mode changes. */
     @property --gradient-alpha-end {
       syntax: "<number>";
       inherits: true;
@@ -5135,24 +4592,24 @@
       initial-value: 0px;
     }
     /* Ease the fill strength when a line crosses Sung/NotSung. The karaoke
-       sweep is driven per word, but the STATE flip (bright -> dim) replaced the
-       gradient alpha instantly, so the fill snapped off at the line end instead
-       of receding. Both vars are registered, so a transition is legal here, and
-       neither is ever written per frame (only the state classes set them), so
-       this cannot lag the karaoke sweep itself. */
+       sweep is driven per word, but the STATE flip (bright -> dim) replaces the
+       gradient alpha instantly, so the fill would snap off at the line end
+       instead of receding. Both vars are registered, so a transition is legal
+       here, and neither is ever written per frame (only the state classes set
+       them), so this cannot lag the karaoke sweep itself. */
     #ym-sl-panel.SpicyRenderer .line :is(.word, .letter) {
       transition:
         --gradient-alpha .42s cubic-bezier(.61, 1, .88, 1),
         --gradient-alpha-end .42s cubic-bezier(.61, 1, .88, 1);
     }
-    /* Simple lyrics — Apple Music / AMLL style. The spring factories are stubbed
-       and the splines swapped in JS (applySimpleLyricsSplines). The look is the
-       AMLL preview renderer: a per-word white gradient sweep on the active line,
-       the active line scaled up with a soft white halo, and depth dimming (lines
-       fade AND recede with distance from the active line, injected per-line as
-       --ym-sl-line-alpha / --amll-depth-scale in animate()). Word-synced only —
-       line-timed and static lines fill as whole blocks, so the AMLL line motion
-       would just blur them.: make simple lyrics the apple music style. */
+    /* Simple lyrics — Apple Music / AMLL style. The spring factories are
+       stubbed and the splines swapped in JS (applySimpleLyricsSplines). The
+       look is the AMLL preview renderer: a per-word white gradient sweep on the
+       active line, the active line scaled up with a soft white halo, and depth
+       dimming (lines fade AND recede with distance from the active line,
+       injected per-line as --ym-sl-line-alpha / --amll-depth-scale in
+       animate()). Word-synced only — line-timed and static lines fill as whole
+       blocks, so the AMLL line motion would just blur them. */
     body.ym-sl-simple-lyrics #ym-sl-panel.SpicyRenderer .line:not(.line-timed):not(.static):not(.bg-line) {
       transition:
         transform .5s cubic-bezier(.22, .61, .36, 1),
@@ -5189,7 +4646,7 @@
     /* Only the leaf text elements (.word/.letter) carry the gradient clip.
        Putting background-clip:text on the .letterGroup wrapper clips its child
        letters to the (empty) wrapper box and makes them vanish once the active
-       gradient is removed — the "long words turn dark after being sung" bug. */
+       gradient is removed. */
     /* Lines keep their opacity layer stable; words and letters get a transform
        hint only while their springs move. Dot opacity also changes per frame. */
     #ym-sl-panel.SpicyRenderer .line.ym-sl-animating .word,
@@ -5206,8 +4663,7 @@
       /* Paint every state with the same gradient-clip technique (only the
          gradient's brightness differs per state). This keeps stroke weight
          identical while a line is Active vs Sung/NotSung; swapping to a solid
-         fill on Sung made the glyphs read fuller/bolder (the "thicker after
-         the line ends" bug). */
+         fill on Sung makes the glyphs read fuller/bolder. */
       background-image: linear-gradient(
         var(--gradient-degrees),
         rgba(255,255,255,calc(var(--gradient-alpha) * var(--ym-sl-line-alpha))) var(--gradient-position),
@@ -5250,8 +4706,8 @@
     #ym-sl-panel.SpicyRenderer .line.Active .letter,
     #ym-sl-panel.SpicyRenderer .line.Active .letterGroup {
       /* Carry the unsung halo through the state flip while the word glow grows.
-         Dropping it in one frame made both lead and background text dip before
-         the gradient fade could brighten them. */
+         Dropping it in one frame would make both lead and background text dip
+         before the gradient fade could brighten them. */
       text-shadow:
         0 0 var(--BlurAmount) rgba(255,255,255,calc(var(--ym-sl-entry-shadow-alpha) * var(--Vocal-NotSung-opacity))),
         0 0 var(--text-shadow-blur-radius) rgba(255,255,255,calc(var(--text-shadow-opacity) * var(--ym-sl-line-alpha)));
@@ -5277,9 +4733,7 @@
       --ym-sl-entry-shadow-alpha: 0;
       --gradient-position: 100% !important;
       /* Dim gradient (same clip technique as Active) instead of a solid fill,
-         so a finished line keeps the exact stroke weight it had while playing.
-         (Earlier theory blamed the line-level text-shadow halo; that rests at 0
-         on Sung and was not the cause — the solid-fill swap was.) */
+         so a finished line keeps the exact stroke weight it had while playing. */
       --gradient-alpha: .32;
       --gradient-alpha-end: .32;
       --BlurAmount: 0px !important;
@@ -5296,14 +4750,13 @@
        replacing them.
 
        The fade transition lives on .Sung, not on every line. Keeping opacity
-       and scale transitionable on the active and unsung rows made the browser
+       and scale transitionable on the active and unsung rows makes the browser
        hold compositor work for the whole panel; only a row that is actually
        fading needs it.
 
-       Only opacity and scale animate here. The fade used to carry filter and
-       the two line-alpha properties as well, so every clipped-gradient glyph
-       in the row was repainted for the whole 0.4s - on a row already heading
-       to opacity 0, where none of that paint could be seen. */
+       Only opacity and scale animate here. Adding filter or the two line-alpha
+       properties would repaint every clipped-gradient glyph in the row for the
+       whole 0.4s, on a row already heading to opacity 0. */
     body.ym-sl-fade-previous-lines
       #ym-sl-panel.SpicyRenderer
       .line.Sung:not(.static, .musical-line) {
@@ -5350,9 +4803,9 @@
 
        The reveal is driven by .ym-sl-sung-hover on the scroll container, set by
        a delegated pointerover listener, NOT by :has(.line.Sung:hover) on that
-       container. The :has() form re-validated the entire lyric subtree every
-       time ANY descendant changed style - and the karaoke writes ~11 word
-       styles per frame - so the panel paid a full subtree invalidation per
+       container. The :has() form re-validates the entire lyric subtree every
+       time ANY descendant changes style - and the karaoke writes ~11 word
+       styles per frame - so the panel pays a full subtree invalidation per
        frame. Measured: 11.8ms/frame with :has(), 5.9ms/frame with this class
        (74 -> 132 fps). Do not reintroduce :has() here. */
     body.ym-sl-fade-previous-lines
@@ -5429,18 +4882,12 @@
       --gradient-position: -20%;
       --text-shadow-opacity: 0;
     }
-    /* A rule used to live here that re-declared the gradient-clip for
-       .bg-word.Active and .bg-word.WordSung with !important. It was pure
-       duplication of the base .word/.letter rule - bg words carry BOTH the
-       "word" and "bg-word" classes (see appendWords), so the base rule already
-       paints them - and the duplication WAS the bug: it put background-image
+    /* Do not re-declare the gradient-clip for .bg-word here: bg words carry
+       BOTH the "word" and "bg-word" classes (see appendWords), so the base
+       .word/.letter rule already paints them. A duplicate puts background-image
        into the invalidation set of the Active and WordSung state classes, so
-       every Active-to-Sung flip re-rasterised the clipped gradient and flashed
-       the glyphs black. Removing it leaves the base rule as the single source
-       of the gradient in every state.
-       The :not(.letterGroup) exclusion it needed is no longer required either:
-       the base rule never targets .letterGroup, so a wrapper can only receive a
-       background-image from animateWord()'s inline none, and stays inert. */
+       every Active-to-Sung flip re-rasterises the clipped gradient and flashes
+       the glyphs black. */
     #ym-sl-panel.SpicyRenderer .line.rtl {
       direction: rtl !important;
       transform-origin: right center !important;
@@ -5486,8 +4933,8 @@
       --ym-sl-line-alpha: 1 !important;
       cursor: default;
       margin: 0;
-      /* Match the lyric text edge. The old 0.9em side padding pushed the dots
-         ~41px inward from the words they sit between. */
+      /* Match the lyric text edge: side padding would push the dots inward from
+         the words they sit between. */
       padding: 0 !important;
       display: grid;
       grid-template-rows: 0fr;
@@ -5498,10 +4945,10 @@
       grid-template-rows: 1fr;
       opacity: 1;
     }
-    /* The dots take 420ms to bounce and shrink, and the next lyric starts
-       500ms after this state begins. Hold the row open through the bounce-in,
-       then collapse it with the shrink; previously it collapsed immediately,
-       so the lyrics below rose while the dots were still growing. */
+    /* The dots take 420ms to bounce and shrink, and the next lyric starts 500ms
+       after this state begins. Hold the row open through the bounce-in, then
+       collapse it with the shrink, so the lyrics below do not rise while the
+       dots are still growing. */
     #ym-sl-panel.SpicyRenderer .line.musical-line.bounce-out {
       grid-template-rows: 0fr;
       opacity: 0;
@@ -5559,11 +5006,9 @@
       --font-size: calc(var(--DefaultLyricsSize) * 1.3);
       --opacity-size: .35;
       display: inline-block;
-      /* The old 0.2em vertical padding lived on .dotGroup. There it stayed a
-         minimum row height even at 0fr, leaving an 18px gap after the exit; on
-         the dot itself it is inside the group content, so the 0fr row can still
-         collapse to nothing. .154em of the dot's 1.3x font is the same ~9px
-         band the line-sized 0.2em produced. */
+      /* The vertical padding lives on the dot, not on .dotGroup, where it would
+         be a minimum row height even at 0fr and leave an 18px gap after the
+         exit. .154em of the dot's 1.3x font is a ~9px band. */
       padding-block: .154em;
       min-width: .35ch;
       border-radius: 50%;
@@ -5592,8 +5037,6 @@
       padding: 20px 6%;
     }
     /* @credits */
-    tp-yt-paper-tab.ym-sl-tab { position: relative; cursor: pointer; }
-    tp-yt-paper-tab.ym-sl-tab .tab-content { pointer-events: none; }
     /* YTM disables the native Lyrics tab (pointer-events:none, disabled, tabindex
        -1, and a 0.3-alpha label) when the track has no lyrics on YTM. Aurora
        re-enables it so its own lyrics live in the REAL tab. */
@@ -5610,101 +5053,28 @@
     tp-yt-paper-tab.ym-sl-lyrics-tab[aria-selected="true"] .tab-content {
       color: #fff !important;
     }
-    /* The SYNCED tab is a clone of the selected LYRICS tab, so its label
-       inherited the selected tab's styling. Force the same label colour and
-       opacity as the other (unselected) tabs. */
-    /* Colour-only dimming with opacity pinned to 1: our cloned tab nests a
-       SECOND .tab-content, so an opacity here stacked with itself (0.8 x 0.8 =
-       0.64) and made SYNCED read darker than the native tabs(verified with the browser bridge). The native unselected label is
-       rgba(255,255,255,.7) at opacity .8, i.e. an effective 0.56 white — bake
-       that into the colour and leave opacity alone so it cannot stack. */
-    tp-yt-paper-tab.ym-sl-tab .tab-content {
-      color: rgba(255,255,255,.56) !important;
-      opacity: 1 !important;
-    }
-    /* Selected-state parity. Verified live with the browser
-       bridge: YTM marks the selected tab with the class iron-selected and its
-       label renders rgb(255,255,255) / opacity 1, while unselected labels are
-       rgba(255,255,255,.7) / .8. Clicking SYNCED does NOT move that native
-       selection (our tab is not part of YTM's iron-pages), so the previously
-       selected tab stayed bright and SYNCED stayed dim. While our tab is the
-       active one (.ym-sl-custom-active on the bar) brighten SYNCED and dim the
-       native selected tab, so the highlight follows the visible panel.
-       NO BACKTICKS ANYWHERE IN THIS COMMENT BLOCK — it lives inside the CSS
-       template literal, so one stray backtick terminates the whole stylesheet
-       (and node --check does NOT catch it). */
-    tp-yt-paper-tab.ym-sl-tab.ym-sl-active .tab-content {
-      color: #fff !important;
-      opacity: 1 !important;
-    }
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab) .tab-content {
-      color: rgba(255,255,255,.7) !important;
-      opacity: .8 !important;
-    }
-    /* Crossfade the label colours with the panel swap instead of snapping. */
-    tp-yt-paper-tab.ym-sl-tab .tab-content,
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab) .tab-content {
-      transition: color .18s ease, opacity .18s ease;
-    }
-    /* The bar ships with NO CSS transition of its own (verified live: computed
-       transition-duration 0s, animation-name none — YTM drives it in JS), so a
-       transform WE set would snap while the native tabs glide. Give it one so
-       the SYNCED underline animates the same way. This cannot
-       disturb the native tabs: YTM's own animation takes precedence over a CSS
-       transition. */
+    /* The bar has NO CSS transition of its own (YTM drives it in JS), so a
+       transform written to it would snap. This cannot disturb the native tabs:
+       YTM's own animation takes precedence over a CSS transition. */
     tp-yt-paper-tabs #selectionBar {
       transition: transform .25s ease;
     }
-    /* The tab underline is YTM's OWN #selectionBar — a full-width element whose
-       1px white border-bottom is moved + resized onto the selected tab via
-       transform: translateX(%) scaleX(fraction) (verified live with the browser
-       bridge). We used to hide it and draw a per-tab ::after instead, but that
-       animated as a centre-out scaleX "zoom". We now keep the
-       real bar and drive it from JS (syncSelectionBar), so the underline moves
-       exactly like a native tab switch — same element, same transition. */
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab)::after,
-    tp-yt-paper-tabs.ym-sl-custom-active
-      tp-yt-paper-tab.iron-selected:not(.ym-sl-tab) .tab-content::after {
-      opacity: 0 !important;
-      visibility: hidden !important;
-    }
-
     /* Final fullscreen geometry rules. These intentionally come after the
        short-viewport media queries above: the mode selectors carry higher
        specificity, so layout switches win over the media queries instead of
        snapping. */
-    /* The redesigned fullscreen controls are layout-agnostic: the chrome lives
-       top-right (see .ym-sl-fs-controls at the top of this block) and the play
-       chip + scrubber sit inside the full-size .ym-sl-fs-player-controls layer
-       (see .ym-sl-fs-player-controls above). In the side layouts every position
-       is a FIXED length — nothing is measured off the media any more.
-       The legacy per-layout repositioning that used to live here pushed the
-       chrome to bottom-center and shrank the player-controls anchor to content
-       width, which squeezed the play chip into the bottom-left corner on the
-       side and video-background layouts. It is removed; only the lyrics scroll
-       clearance that genuinely still applies is kept. */
-
-    /* ===== static side stack (historical note) ============
-       Every control position is a fixed length. This block used to re-anchor the
-       title, chip and scrubber to --ym-sl-fs-band-top (measured from the media's
-       live rect and transitioned over .35s), which is what made the controls
-       drift on every aspect-ratio change, art swap and metadata arrival.
-       The base rules above already carry the static bottom values
-       (title 170/150, chip 74/72), so nothing is overridden here — the measured
-       system is simply gone. Animations are rebuilt from this base. */
+    /* The fullscreen controls are layout-agnostic: the chrome lives top-right
+       (see .ym-sl-fs-controls at the top of this block) and the play chip +
+       scrubber sit inside the full-size .ym-sl-fs-player-controls layer (see
+       above). In the side layouts every position is a FIXED length. */
 
     /* ===== side: transport chip + scrubber never hide ========
-        wants the transport chip and the scrubber permanently visible in the
-       video-left / lyrics-right (side) layout instead of fading in on hover
-       and the same applies to Lyrics Only. The EXIT +
-       LAYOUT controls DO hide on idle in every layout now (see the
-       .ym-sl-fs-idle controls rule above). The MOUSE still hides on idle in
-       EVERY layout (see the .ym-sl-fs-idle cursor rule above). Placed last in
-       the block so it also wins over the .ym-sl-fs-idle rules, which carry the
-       same specificity for the scrubber. */
+       The transport chip and the scrubber stay visible in the video-left /
+       lyrics-right (side) layout and in Lyrics Only instead of fading in on
+       hover. The EXIT + LAYOUT controls and the MOUSE still hide on idle in
+       every layout (see the .ym-sl-fs-idle rules above). Placed last in the
+       block so it also wins over the .ym-sl-fs-idle rules, which carry the same
+       specificity for the scrubber. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-play-chip,
     .ym-sl-fs-overlay:not(.ym-sl-fs-mode-background) .ym-sl-fs-scrubber {
       opacity: 1;
@@ -5755,9 +5125,8 @@
         width: 100%;
         bottom: clamp(190px, calc(22vh + 18px), 320px);
         /* MUST be explicit: the later .ym-sl-fs-lyrics rule sets height:100%,
-           and a non-auto height wins over top+bottom, so the inset was being
-           ignored and the pane stayed full-screen (verified live: bottom did
-           not shorten the box). */
+           and a non-auto height wins over top+bottom, so the inset would be
+           ignored and the pane would stay full-screen. */
         height: auto;
         padding: clamp(44px, 7vh, 96px) clamp(40px, 7vw, 120px);
         /* Top and bottom dissolve instead of ending on a cut line. The bottom
@@ -5826,14 +5195,11 @@
         width: auto;
         height: auto;
       }
-      /* The rating lives in the title row on every other composition. In
-         portrait it used to be parked at the controls' centre - the one spot
-         with no title row to join - and the base state kept it hidden, so the
-         vertical monitor had no thumbs-up at all. Both portrait compositions
-         put the title on their controls' top line (the lyrics band beside the
-         corner card, the no-lyrics dock under its centred cover), so this one
-         rule serves both: the like returns to that row's right edge, exactly
-         where the side layout puts it, and the title keeps the room. */
+      /* The rating lives in the title row. Both portrait compositions put the
+         title on their controls' top line (the lyrics band beside the corner
+         card, the no-lyrics dock under its centred cover), so this one rule
+         serves both: the like sits at that row's right edge, exactly where the
+         side layout puts it, and the title keeps the room. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits):not(.ym-sl-fs-stage) .ym-sl-fs-player-controls > .ym-sl-fs-art-like {
         position: absolute;
         top: 0;
@@ -5936,7 +5302,7 @@
         mask-image: none;
       }
       /* The notes at the top of the panel stay below that fade. */
-      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) :is(.ym-sl-mv-sync-chip, .ym-sl-source-chip, .ym-sl-translate-chip) {
+      .ym-sl-fs-overlay.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) :is(.ym-sl-mv-sync-chip, .ym-sl-translate-chip) {
         margin-top: clamp(24px, 4vh, 56px);
       }
       /* The horizontal readability shade is for a COLUMN of words beside a
@@ -5995,18 +5361,6 @@
       }
     }
 
-    /* ===== media-mode swap: NO CROSSFADE ==================
-       The .ym-sl-fs-swapping class and its two rules (title filter fade +
-       player-controls opacity fade) are REMOVED. syncFsVideoMode() no longer
-       hides the pane either, so a cover <-> music-video switch is a hard cut:
-       the outgoing image stays up until the incoming one can paint (the cover
-       card is held until the video is ready), then both swap in one frame.
-       Nothing to fade, nothing to time. */
-
-    /* NOTE: the page-wide YouTube font swap now lives in content/styles.css
-       (html.ym-yt-font) and is driven by the panel's own YouTube page, so it no
-       longer depends on this add-on running at all. */
-
     /* ===== PiP control surface ==========================================
        While the lyrics float in a Document Picture-in-Picture window, the
        panel's lyric surface would just be a second, hidden copy. Instead the
@@ -6040,7 +5394,7 @@
       font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn",
         "SF Pro Display", "SF Pro Text", "SF Pro", -apple-system,
         BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
-      /* Big on purpose: the panel is now a status surface, not a lyric sheet. */
+      /* Big on purpose: the panel is a status surface here, not a lyric sheet. */
       font-size: clamp(25px, 5.2cqw, 36px);
       font-weight: 700;
       line-height: 1.06;
@@ -6113,12 +5467,12 @@
       }
       /* Idle is exempt on purpose: the class lands after 2s without input, and
          a pointer resting on the art still reports :hover - without this the
-         button would stay up over a hidden cursor forever.
-         Stage is exempt too: its artwork is the composition (full-height, with
-         the dock over it), so the hover scrim darkened the whole picture. The
-         stage's own transparent rule could not win - this selector carries one
-         more compound (:not-idle) - so the exclusion belongs here. Every other
-         cover-art layout keeps the dim. */
+         button would stay up over a hidden cursor forever. Stage is exempt too:
+         its artwork is the composition (full-height, with the dock over it), so
+         the hover scrim would darken the whole picture. The stage's own
+         transparent rule cannot win - this selector carries one more compound
+         (:not-idle) - so the exclusion belongs here. Every other cover-art
+         layout keeps the dim. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-stage):not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-idle) .ym-sl-fs-media > .ym-sl-fs-art-ui:hover {
         background-color: rgba(0, 0, 0, .42);
       }
@@ -6128,8 +5482,8 @@
          base transition takes over and fades the button out over .18s instead
          of cutting it. */
       .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-stage) .ym-sl-fs-media > .ym-sl-fs-art-ui {
-        /* The click pins the cover's own dim, as before. The words fade through
-           the crossing (below), so this no longer has to carry white text. */
+        /* The click pins the cover's own dim. The words fade through the
+           crossing (below), so this does not have to carry white text. */
         background-color: rgba(0, 0, 0, .42);
       }
     }
@@ -6298,16 +5652,14 @@
          art, so the mirror flips its box AND its gradient. Those two are NOT
          part of the layout flip: it gets its own class, applied by JS once the
          panel has faded out (see setFsShadeSide in 07). Flipping them with the
-         layout swung the gradient's dark end from the screen edge to 44% - the
-         middle of the frame - on the first frame, while the panel was still
-         fully visible, and that read as the shadow darting to the centre. */
-      /* Keyed on the SHADE's own side class, NOT on ym-sl-fs-cover-left.
-         The two used to be required together, so swapping back from the left
-         composition dropped this rule on the FIRST frame - the shade jumped to
-         the other half of the screen and faded out there instead of fading out
-         where it stood. setFsShadeSide() already holds the side class until
-         240ms, i.e. until the shade is invisible, so keying on it alone makes
-         the return trip behave exactly like the outbound one. */
+         layout would swing the gradient's dark end from the screen edge to 44%
+         - the middle of the frame - on the first frame, while the panel is
+         still fully visible. */
+      /* Keyed on the SHADE's own side class, NOT on ym-sl-fs-cover-left:
+         requiring both would drop this rule on the FIRST frame of a swap back,
+         and the shade would jump to the other half of the screen instead of
+         fading out where it stood. setFsShadeSide() holds the side class until
+         240ms, i.e. until the shade is invisible. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade.ym-sl-fs-shade-left {
         left: 0;
         right: 44%;
@@ -6360,9 +5712,9 @@
     .ym-sl-fs-overlay.ym-sl-fs-side-snap .ym-sl-fs-lyrics-shade {
       transition: none;
     }
-    /* A side swap is not a layout move: the shade must go, not travel. The
-       left transition armed above for the layout switches is taken back here,
-       or the flip at 240ms dragged a half-faded black band across the picture
+    /* A side swap is not a layout move: the shade must go, not travel. The left
+       transition armed above for the layout switches is taken back here, or the
+       flip at 240ms would drag a half-faded black band across the picture
        instead of the band simply being gone. */
     .ym-sl-fs-overlay.ym-sl-fs-flipping:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
       transition: opacity .22s ease;
@@ -6382,20 +5734,20 @@
       88%, 100% { opacity: 1; }
     }
     /* The readability shade is LIGHT, not an object: it does not slide, drop,
-       stretch or pop. It fades out where it is, waits for the columns to
-       finish crossing, and only then fades back in on its new side - the move
-       itself is the only motion in the frame, which is what keeps the swap
-       readable. Any travel at all would drag a dark frosted band across the
-       artwork at the midpoint, where the two columns overlap completely.
-       The fade-out is FAST and front-loaded - gone in about 96ms - because the
-       columns start moving on the first frame and their curve is front-loaded
-       too: a slow fade left a half-visible band sitting around the middle of
-       the screen while the words had already left it. It does NOT change sides
-       here either: JS applies the shade's side class at 240ms, once the panel
-       is invisible (see setFsShadeSide). The fade-in waits until 68% - the
-       0.6s layout move has landed by then - and runs over ~210ms, which is why
-       this lives on its own longer class instead of the flip's: the flip is
-       over long before the shadow comes back. */
+       stretch or pop. It fades out where it is, waits for the columns to finish
+       crossing, and only then fades back in on its new side - the move itself
+       is the only motion in the frame, which is what keeps the swap readable.
+       Any travel at all would drag a dark frosted band across the artwork at
+       the midpoint, where the two columns overlap completely. The fade-out is
+       FAST and front-loaded - gone in about 96ms - because the columns start
+       moving on the first frame and their curve is front-loaded too: a slow
+       fade would leave a half-visible band around the middle of the screen
+       after the words have left it. It does NOT change sides here either: JS
+       applies the shade's side class at 240ms, once the panel is invisible (see
+       setFsShadeSide). The fade-in waits until 68% - the 0.6s layout move has
+       landed by then - and runs over ~210ms, which is why this lives on its own
+       longer class instead of the flip's: the flip is over long before the
+       shadow comes back. */
     .ym-sl-fs-overlay.ym-sl-fs-shade-swap:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-lyrics-shade {
       animation: ym-sl-fs-shade-dissolve .95s linear both;
     }
@@ -6609,9 +5961,8 @@
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-player-volume {
         height: max(10px, calc(var(--ym-am-cover) * .034));
       }
-      /* The transport used to sit flush under the time row, which left a hole
-         above the volume. Give the chip a matching lead-in and take it from
-         the volume gap, so the icons land midway between both rails. */
+      /* Give the chip a matching lead-in and take it from the volume gap, so
+         the icons land midway between both rails. */
       .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background) .ym-sl-fs-play-chip {
         margin-top: calc(var(--ym-am-cover) * .019);
       }
@@ -7252,7 +6603,7 @@
     /* Spicy renders the lyrics in an iframe. In fullscreen give that frame a
        stable, full-viewport-tall render surface and centre that surface in the
        lyric pane. The pane's top/height can then animate without resizing the
-       renderer, which was re-laying out every lyric line on every frame. The
+       renderer, which would re-lay out every lyric line on every frame. The
        pane clips the overhang. */
     .ym-sl-fs-overlay .ym-sl-spicy-live-frame {
       height: 100vh !important;
@@ -7636,9 +6987,9 @@
         rgba(0,0,0,var(--ym-sl-fs-feather-top-b)) 9%,
         rgba(0,0,0,var(--ym-sl-fs-feather-top-c)) 18%);
     }
-    /* The readability veil used to appear only with the stage class, so it
-       dimmed on frame one. It exists in both states now and only changes
-       opacity. The picture's own hover scrim fades out separately. */
+    /* The readability veil exists in both states and only changes opacity, so
+       it does not dim on frame one. The picture's own hover scrim fades out
+       separately. */
     .ym-sl-fs-overlay:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media::after {
       content: "";
       position: absolute;
@@ -7678,11 +7029,10 @@
       --ym-sl-fs-feather-top-b: .28;
       --ym-sl-fs-veil-opacity: 1;
     }
-    /* Cover on the right: mirror the feather.
-       The pane is moved with left (52vw wide at 48vw = the right edge), NOT
-       with right:0 / left:auto. 'auto' has nothing to interpolate from, so the
-       side switch snapped the artwork across the screen instead of gliding it
-       - the stage's own feather then had to jump with it. */
+    /* Cover on the right: mirror the feather. The pane is moved with left (52vw
+       wide at 48vw = the right edge), NOT with right:0 / left:auto. 'auto' has
+       nothing to interpolate from, so the side switch would snap the artwork
+       across the screen instead of gliding it. */
     .ym-sl-fs-overlay.ym-sl-fs-stage.ym-sl-fs-cover-left:not(.ym-sl-fs-has-video):not(.ym-sl-fs-mode-background):not(.ym-sl-fs-mode-hits) .ym-sl-fs-media {
       left: 48vw;
       right: auto;
@@ -7762,10 +7112,9 @@
       padding: 10px 0 0 10px;
       box-sizing: border-box;
     }
-    /* Next up sits in the bottom-right corner in stage as well. It used to be
-       parked under the top-right chrome, which put it in the middle of the
-       lyrics column on a wide pane; the bottom corner is empty in every stage
-       composition (the dock owns bottom-left, mirrored chrome the left edge). */
+    /* Next up sits in the bottom-right corner in stage as well: the bottom
+       corner is empty in every stage composition (the dock owns bottom-left,
+       mirrored chrome the left edge). */
     .ym-sl-fs-overlay.ym-sl-fs-stage .ym-sl-fs-nextup {
       left: auto;
       right: 22px;
@@ -7993,7 +7342,7 @@
       box-sizing: border-box;
       padding: 14px;
       /* The pane's <video> is appended AFTER this cluster and carries its own
-         stacking, so without an explicit level the buttons were painted under
+         stacking, so without an explicit level the buttons are painted under
          the picture — present in the DOM, invisible on screen. */
       z-index: 4;
     }

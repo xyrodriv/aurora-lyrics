@@ -1,5 +1,5 @@
 /*
- * Snippet — "Now Playing panel" (Phase 1).
+ * Snippet — "Now Playing panel".
  *
  * A Spotify-NPV-style rail pinned to the right of YouTube Music. Shows the
  * current cover art, title, artist and album, with a copy-link control and a
@@ -105,7 +105,7 @@
   let bgSourceKey = "";
   let bgResizeObserver = null;
 
-  // Lyrics (Phase 2): we do NOT render lyrics here. The live panel that the
+  // Lyrics: we do NOT render lyrics here. The live panel that the
   // Synced Lyrics engine builds (#ym-sl-panel) is MOVED into the slot below the
   // hero while the rail is open — same node, same renderer, same sync loop, no
   // second engine. Docking goes through window.YTMod.lyrics.setExternalHost(),
@@ -119,24 +119,18 @@
   let goSongBtnEl = null; // "open in song view" button over the hero video
   let queueEl = null;     // "Up Next" section in the rail
   let queueListEl = null;
-  let queueToggleEl = null;
   let lyricsDocked = false;
   let lyricsDockRetry = 0;
   let lyricsDockTries = 0;
   let savedLyricsOffset = null; // user's --ym-sl-lyrics-offset while docked
   let savedLyricsScale = null;  // user's --ym-sl-lyrics-scale while docked
-  let dockedScaleValue = null;  // the boosted scale currently applied (docked)
-  // Video hero (Phase 3): YTM's floating mini player (#movie_player) parked in
+  // Video hero: YTM's floating mini player (#movie_player) parked in
   // the art slot while the rail is open off the song view.
   let heldVideo = null;
   let savedVideo = null; // { node, parent, next }
   let floatHostEl = null;       // ytmusic-player#player while hidden by us
   let floatHostPrevVis = "";    // its visibility before we hid it
-  // The videoId of the track the held player belongs to. Compared on every
-  // updateTrack() so a track change (especially MV → audio) releases the old
-  // parked player before findMiniPlayer() can mistake it for the current one.
-  let heldVideoId = "";
-  // Artist card (Phase 4): fetched per artist channel, cached for the session.
+  // Artist card: fetched per artist channel, cached for the session.
   const artistCache = new Map();
   let artistCardEl = null;
   let artistBannerEl = null;
@@ -237,11 +231,10 @@
      ensured by ensureSpicyLyricsFont() in injectStyle(). */
   font-family: "SpicyLyrics", "Noto Sans Georgian", "Vazirmatn", "Roboto", "YouTube Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-/* The lyrics fullscreen overlay is its own full-screen surface; the rail used to
-   keep floating above it and punched through the composition.
-   Keyed off the overlay's existence rather than an add-on id, so it hides for
-   fullscreen no matter which add-on put the overlay up, and costs nothing when
-   there is no overlay. */
+/* The lyrics fullscreen overlay is its own full-screen surface, and the rail
+   would float above it and punch through the composition. Keyed off the overlay's
+   existence rather than an add-on id, so it hides for fullscreen no matter which
+   add-on put the overlay up, and costs nothing when there is no overlay. */
 body:has(.ym-sl-fs-overlay) #${ROOT_ID} {
   display: none !important;
 }
@@ -261,8 +254,7 @@ body:has(.ym-sl-fs-overlay) #${ROOT_ID} {
   left: 0;
   pointer-events: none;
   /* Straight black backing behind the card. The band stays a straight vertical
-     seam; the card's own rounded corners sit inside it. (A wrapped/curved band
-     was tried and reverted —.) */
+     seam; the card's own rounded corners sit inside it. */
   background: #000;
   box-sizing: border-box;
   /* NO permanent transform here. A transform on the rail's wrapper turns the
@@ -315,10 +307,8 @@ body:has(.ym-sl-fs-overlay) #${ROOT_ID} {
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: none; }
 }
-/* Matte black surface. It used to be fully transparent, which
-   let page content bleed through on views the rail does not narrow (Library,
-   channel pages, etc.) — artist cards and lyrics overlapped. An opaque backdrop
-   is page-agnostic: nothing can show under the rail anywhere. */
+/* Matte black, fully opaque surface. A transparent one lets page content bleed
+   through on views the rail does not narrow (Library, channel pages, etc.). */
 #${ROOT_ID} .ym-npv-glass {
   position: absolute;
   top: 0;
@@ -330,9 +320,8 @@ body:has(.ym-sl-fs-overlay) #${ROOT_ID} {
   /* Same radius as the plate: the gap between the two arcs is the band, and it
      curves with the card instead of running straight past the corner. */
   border-radius: 14px 0 0 14px;
-  /* NO box-shadow: the rail is DOCKED — the page content is
-     shifted beside it, not underneath it — so a left-cast shadow read as a drop
-     shadow floating over the content. */
+  /* NO box-shadow: the rail is DOCKED, with the page content beside it and not
+     underneath it, so a left-cast shadow would read as floating over the content. */
   pointer-events: none;
 }
 /* Kawarp canvas: the video-reactive backdrop. Sits above the matte glass (which
@@ -359,11 +348,10 @@ body:has(.ym-sl-fs-overlay) #${ROOT_ID} {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  /* Extra top padding (was 16px) so the hover-revealed collapse button and the
-     share button at the top never overlap the hero cover art / parked video. */
+  /* Extra top padding so the hover-revealed collapse button and the share button
+     at the top never overlap the hero cover art / parked video. */
   /* Symmetric 14px. The panel is ALREADY inset 8px by the seam, so the padding
-     must match on both sides — a 6px left padding made the content sit 6px from
-     the card's left edge but 14px from its right, which read as shifted left. */
+     must match on both sides or the content reads as shifted. */
   padding: 56px 14px 14px;
   /* Match the glass so the content cannot square off the corner the card
      curves away from. */
@@ -377,17 +365,16 @@ body:has(.ym-sl-fs-overlay) #${ROOT_ID} {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* No visible scrollbar: the rail still scrolls, but the
-     6px track read as a second column edge next to YTM's own. */
+  /* No visible scrollbar: the rail still scrolls, but a 6px track reads as a
+     second column edge next to YTM's own. */
   scrollbar-width: none;
   -ms-overflow-style: none;
   pointer-events: auto;
 }
 #${ROOT_ID} .ym-npv-panel::-webkit-scrollbar { width: 0; height: 0; display: none; }
 /* YTM's page scrollbar: hidden on the document and on every container YouTube
-   uses as a scroller, so it stops reserving a gutter next to the rail (it was
-   showing through the seam gap as a second bar). Wheel/keyboard scrolling is
-   unaffected. */
+   uses as a scroller, so it does not reserve a gutter next to the rail and show
+   through the seam gap as a second bar. Wheel/keyboard scrolling is unaffected. */
 html, body,
 ytmusic-app, ytmusic-app-layout, #layout, #content, #main-panel,
 ytmusic-browse-response, ytmusic-section-list-renderer,
@@ -448,8 +435,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   pointer-events: none;
   transition: opacity .2s ease, background .18s ease, color .18s ease, scale .22s cubic-bezier(.34,1.56,.64,1);
 }
-/* Kawarp on/off now lives in the add-on's Settings (marketplace), not on the
-   panel. */
+/* Kawarp on/off lives in the add-on's Settings (marketplace), not on the panel. */
 #${ROOT_ID} .ym-npv-topzone {
   position: absolute;
   top: 0;
@@ -469,7 +455,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
 /* Stretch (fullscreen lyrics) toggle — pinned to the TOP-RIGHT of the panel so
    it can never sit under the collapse chevron, which owns the top-left. */
 #${ROOT_ID} .ym-npv-stretch {
-  /* Now anchored to.ym-npv-lyrics (it lives inside the lyrics card). */
+  /* Anchored to .ym-npv-lyrics (it lives inside the lyrics card). */
   position: absolute;
   top: 8px;
   right: 8px;
@@ -501,8 +487,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   position: absolute;
   right: 8px;
   bottom: 8px;
-  /* Above the parked #movie_player's own chrome, which otherwise eats the
-     click (the button did nothing). */
+  /* Above the parked #movie_player's own chrome, which otherwise eats the click. */
   z-index: 8;
   pointer-events: auto;
   opacity: 0;
@@ -533,7 +518,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* No hover shift: moving the hero down on hover pushed the title/artist
+  /* No hover shift: moving the hero down on hover would push the title/artist
      INTO the lyrics below. The collapse button simply reveals over the art. */
 }
 /* Collapsible wrapper for the hero art. grid-template-rows 1fr -> 0fr animates
@@ -644,11 +629,11 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   box-sizing: border-box;
 }
 
-/* ─── Track-change animations (Phase 5) ─────────────────────────────────────
+/* ─── Track-change animations ───────────────────────────────────────────────
    Title/byline scroll-up on a track change (Apple-Music style: the old credit
    lifts out upward, the new one rises up into its place), plus the artist CARD
    fade/slide-in when the channel actually changes. Both reuse the fullscreen
-   mode's credit-swap pattern (verified there first) but scoped to the rail. */
+   mode's credit-swap pattern, scoped to the rail. */
 @keyframes ym-npv-meta-out {
   from { opacity: 1; transform: translateY(0); }
   to   { opacity: 0; transform: translateY(-14px); }
@@ -682,10 +667,9 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: none; }
 }
-/* Exit animation played when the artist card is swapped for a new artist: the
-   old card fades/blurs/slips down, then renderArtistCard() swaps content and
-   the enter animation (above) brings the new card in. No exit before? The user
-   reported only the IN animation existed. */
+/* Exit animation played when the artist card is swapped for a new artist: the old
+   card fades/blurs/slips down, then renderArtistCard() swaps content and the
+   enter animation (above) brings the new card in. */
 @keyframes ym-npv-artist-out {
   from { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
   to   { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(6px); }
@@ -695,7 +679,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   pointer-events: none;
 }
 
-/* ─── Lyrics dock (Phase 2) ───────────────────────────────────────────────
+/* ─── Lyrics dock ─────────────────────────────────────────────────────────
    The slot the live Synced Lyrics panel (#ym-sl-panel) is MOVED into while
    the rail is open. The engine keeps owning everything inside it — we only
    size the slot and keep our own chrome out of the way. */
@@ -709,8 +693,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   flex-direction: column;
   margin-top: 12px;
   /* No margin-bottom: the artist card already owns its own 12px margin-top, and
-     flex margins do not collapse — the old 12px here made the lyrics↔artist gap
-     24px while artist↔queue stayed 12px. */
+     flex margins do not collapse, so 12px here would double the gap. */
   margin-bottom: 0;
   border-radius: 16px; /* round card, not a square */
   /* No border AND no background tint — on a see-through panel either one
@@ -725,10 +708,9 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
      Layout events, p95 frame 380-570ms, 6600+ ":has()" invalidations per 4s).
      With it: p50 12ms / p95 37ms — as smooth as the Lyrics tab itself. */
   contain: strict;
-  /* Card surface: faint on all four sides so the slot reads as a distinct
-     rounded card on the transparent rail (floating without
-     a clear card shape" when it was bare). Kept low-alpha so it never reads
-     as the old stray-line artifact. */
+  /* Card surface: faint on all four sides so the slot reads as a distinct rounded
+     card on the transparent rail. Kept low-alpha so it never reads as a stray
+     line. */
   /* Dynamic readability shade behind the lyrics: a black wash whose strength is
      driven by --ym-npv-shade (0 on dark Kawarp frames, up to ~0.6 on bright
      ones). Set from the live Kawarp brightness sample. */
@@ -753,10 +735,10 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
   padding: 0 !important;
-  /* A 0-height box still paints its border, and contain: strict keeps that
-     border box alive even at height 0 — that was the stray 1px line left after
-     the panel moved to the Lyrics tab. Kill the border itself,
-     not just its colour; opacity still fades the whole card out. */
+  /* A 0-height box still paints its border, and contain: strict keeps that border
+     box alive even at height 0, which would leave a stray 1px line after the
+     panel moves to the Lyrics tab. Kill the border itself, not just its colour;
+     opacity still fades the whole card out. */
   border: 0 !important;
   background: none !important;
   box-shadow: none !important;
@@ -770,7 +752,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
 #${ROOT_ID} .ym-npv-lyrics .LyricsContent {
   will-change: scroll-position;
 }
-/* ─── Video hero (Phase 3) ───────────────────────────────────────────────────
+/* ─── Video hero ─────────────────────────────────────────────────────────────
    On non-song pages YTM floats the current track's video in a little player
    (#song-video > #movie_player) above the bar. While the rail is open there, we
    MOVE that player into the art slot — the live MV plays where the cover art
@@ -810,7 +792,7 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
 #${ROOT_ID}[data-video-hero="true"] .ym-npv-art .ytp-paid-content-overlay {
   display: none !important;
 }
-/* ─── Artist card (Phase 4) ──────────────────────────────────────────────────
+/* ─── Artist card ────────────────────────────────────────────────────────────
    Spotify-style "About the artist" card at the rail's bottom: the artist's
    channel banner as the cover, name + monthly audience, the bio clamped to two
    lines with a Show more toggle, and a click-through to the channel. Data comes
@@ -1146,10 +1128,8 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
 /* Collapsed edge: a thicker, rounded tab at the screen edge so the rail is
    clearly discoverable, with a larger chevron. */
 #${ROOT_ID} .ym-npv-edge {
-  /* Anchored to the FRAME's left edge, not the viewport. The
-     frame carries the collapse transform, so the tab now rides the rail's leading
-     edge out and back, instead of standing still at the screen edge while the
-     rail fades in underneath it. */
+  /* Anchored to the FRAME's left edge, not the viewport. The frame carries the
+     collapse transform, so the tab rides the rail's leading edge out and back. */
   position: absolute;
   left: 0;
   top: 0;
@@ -1162,16 +1142,16 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
   border: 0;
   border-left: 1px solid rgba(255,255,255,.06);
   border-radius: 14px 0 0 14px;
-  /* OPAQUE black: the semi-transparent gradient let the Kawarp canvas and the
-     glass seam show through, which read as a grey line / colour leak. */
+  /* OPAQUE black: a semi-transparent one lets the Kawarp canvas and the glass
+     seam show through, which reads as a grey line / colour leak. */
   background: #000;
   color: rgba(255,255,255,.85);
   /* NO box-shadow — see the card rule above. */
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  /* Expanding: keep the tab visible while the rail slides away, THEN fade — the
-     delay is the whole point, so the fade no longer races the slide. */
+  /* Expanding: keep the tab visible while the rail slides away, THEN fade. The
+     delay is the whole point: it keeps the fade from racing the slide. */
   transition: opacity .16s ease .24s, width .22s ease, background .22s ease;
   display: flex;
   align-items: center;
@@ -1201,17 +1181,14 @@ ytmusic-player-page::-webkit-scrollbar, #tab-renderer::-webkit-scrollbar {
    at the rail's left edge instead of sliding under it, and the nav's right
    icons stay clear of the rail's top.
 
-   The shift comes from --ym-npv-offset, NOT --ym-npv-w, and that distinction is
-   the whole fix:
+   The shift comes from --ym-npv-offset, NOT --ym-npv-w:
      open      -> the rail width, var(--ym-npv-w)
      collapsed -> PEEK_W (18px), the sliver that stays on screen
-     hover     -> PEEK_W_HOVER (24px) while the collapsed tab is hovered
    --ym-npv-offset is ALWAYS a length, so right/width stay animatable in both
-   states. Previously the collapsed state simply DROPPED this class, so right
-   fell back from 420px to YouTube's own value — and px -> auto is not a
-   transitionable pair, which is why the page snapped instead of gliding.
-   Collapsed also reserves the peek width, so the tab no longer floats on top of
-   the page content. */
+   states. Dropping this class when collapsed would make right fall back to
+   YouTube's own value, and px -> auto is not a transitionable pair, so the page
+   would snap. Collapsed also reserves the peek width, so the tab does not float
+   on top of the page content. */
 body.ym-npv-docked ytmusic-nav-bar {
   right: var(--ym-npv-offset, 0px) !important;
   width: auto !important;
@@ -1240,33 +1217,30 @@ body.ym-npv-docked #nav-bar-background {
 body.ym-npv-docked .ym-dynamic-bar-blur {
   right: var(--ym-npv-offset, 0px) !important;
 }
-/* The APP-level #content only. A bare id selector also matched the inner
-   content divs inside ytmusic-item-thumbnail-overlay-renderer, which are the
-   boxes that position each card's play button — narrowing those pushed every
-   play triangle to the left, by exactly the rail width. */
+/* The APP-level #content only. A bare id selector also matches the inner content
+   divs inside ytmusic-item-thumbnail-overlay-renderer, which are the boxes that
+   position each card's play button, and narrowing those pushes every play
+   triangle to the left by exactly the rail width. */
 body.ym-npv-docked ytmusic-app-layout > #content,
 body.ym-npv-docked #content.style-scope.ytmusic-app {
   width: calc(100% - var(--ym-npv-offset, 0px)) !important;
 }
 /* The home feed lives INSIDE #content, which is already narrowed above. Giving
-   ytmusic-section-list-renderer its own right margin subtracted the rail width
-   a SECOND time, so the feed drifted left and its right edge was clipped — and
-   the wider the rail, the worse it got. #content is the only element that
-   reserves the space now. */
+   ytmusic-section-list-renderer its own right margin would subtract the rail
+   width a SECOND time and clip the feed's right edge, so #content is the only
+   element that reserves the space. */
 body.ym-npv-docked ytmusic-section-list-renderer {
   width: auto !important;
 }
 /* Page-content shift, scoped to the open/close toggle: the nav bar, player bar,
    bands and #content glide left/right with the rail instead of snapping.
 
-   PERF: this is the one genuinely expensive animation in the
-   add-on. Animating right/width is not compositable — the browser re-lays-out
-   the WHOLE feed on every frame, so a 380ms glide was ~23 full reflows of #content.
-   Two changes cut the cost a lot without changing how it looks:
-     1. .ym-dynamic-bar-blur is NO LONGER animated. It is a full-width fixed
-        layer with filter: blur(), so every frame forced a blur re-render on top
-        of the reflow. It now snaps with the layout; the bars still glide.
-     2. Duration 380ms -> 220ms, so ~13 reflows instead of ~23.
+   PERF: this is the one genuinely expensive animation in the add-on. Animating
+   right/width is not compositable — the browser re-lays-out the WHOLE feed on
+   every frame, so 220ms costs ~13 full reflows of #content (380ms costs ~23).
+   .ym-dynamic-bar-blur is deliberately NOT animated: it is a full-width fixed
+   layer with filter: blur(), so every frame would force a blur re-render on top
+   of the reflow. It snaps with the layout; the bars still glide.
    If it still hitches on a large feed, the honest fix is to stop animating
    #content entirely — a reflow cannot be made cheap, only shorter. */
 body.ym-npv-animating ytmusic-nav-bar,
@@ -1281,13 +1255,13 @@ body.ym-npv-animating #content.style-scope.ytmusic-app {
     width .22s cubic-bezier(.22,1,.36,1),
     left .22s cubic-bezier(.22,1,.36,1);
 }
-/* #player-page needs its OWN, more specific rule. YouTube declares
-   transition: transform .3s on it from a two-class selector
+/* #player-page needs its OWN, more specific rule. YouTube declares transition:
+   transform .3s on it from a two-class selector
    (ytmusic-player-page.style-scope.ytmusic-app), which OUTRANKS the shared rule
-   above — so right snapped while the player bar (whose rule is weaker) glided,
-   and the tab strip + cover art inside it jumped instead of following.
-   The id in the selector wins the specificity fight, and transform is repeated in
-   the list with YouTube's own 0.3s curve so the guide's slide keeps its timing. */
+   above, so without this right would snap while the player bar glides, and the
+   tab strip + cover art inside it would jump. The id in the selector wins the
+   specificity fight, and transform is repeated in the list with YouTube's own
+   0.3s curve so the guide's slide keeps its timing. */
 body.ym-npv-animating ytmusic-player-page#player-page {
   transition: right .22s cubic-bezier(.22,1,.36,1),
     width .22s cubic-bezier(.22,1,.36,1),
@@ -1351,11 +1325,11 @@ body.ym-npv-animating ytmusic-player-page#player-page {
     // stylesheet bundled with the extension. The @font-face declares weights
     // 400/500/600/700, which our text weights (400 monthly+desc, 500 byline,
     // 700 title+card-name+show-more) map onto directly.
-    // Bundled only: this used to load fonts.spikerko.org live, which was
-    // unpinned and un-integrity-checked, so a compromise of that host meant
-    // attacker CSS on every YouTube Music page. The page world cannot call
-    // chrome.runtime.getURL(), so resolve against the base content.js stamps
-    // on <html>; with no base, skip the link rather than reach the network.
+    // Bundled only: a live font host would be unpinned and un-integrity-checked,
+    // so a compromise of it would mean attacker CSS on every YouTube Music page.
+    // The page world cannot call chrome.runtime.getURL(), so resolve against the
+    // base content.js stamps on <html>; with no base, skip the link rather than
+    // reach the network.
     let fontHref = "";
     try {
       const extBase = document.documentElement.dataset.ymExtBase;
@@ -1408,9 +1382,9 @@ body.ym-npv-animating ytmusic-player-page#player-page {
 
   /* ---- page dock offset ------------------------------------------------------
      One variable owns how far the YTM chrome is pushed away from the right edge.
-     It is ALWAYS a length, which is what makes the open/close glide work: the old
-     model dropped the dock class when collapsed, so `right` fell back to
-     YouTube's own value and px -> auto cannot be transitioned (the snap saw).
+     It is ALWAYS a length, which is what makes the open/close glide work: with no
+     value while collapsed, `right` would fall back to YouTube's own, and
+     px -> auto cannot be transitioned.
      Collapsed it holds the peek width, so the tab sits BESIDE the content instead
      of hovering over it. */
   function beginNpvShift() {
@@ -1426,11 +1400,10 @@ body.ym-npv-animating ytmusic-player-page#player-page {
   }
 
   function applyNpvOffset(animate) {
-    // Deliberately ignores the hover peek now. Changing the dock
-    // offset re-lays-out the entire feed, and hover fires constantly — a 6px
-    // reflow on every mouseover was the worst value-per-cost item in the add-on.
-    // The tab still widens and the rail edge still follows on hover (both are
-    // composited); only the PAGE stops tracking those 6px.
+    // Deliberately ignores the hover peek. Changing the dock offset re-lays-out
+    // the entire feed, and hover fires constantly, so following those 6px would
+    // cost a reflow on every mouseover. The tab still widens and the rail edge
+    // still follows on hover (both are composited).
     const w = collapsed ? PEEK_W : npvWidth;
     if (animate) beginNpvShift();
     document.body.style.setProperty("--ym-npv-offset", w + "px");
@@ -1506,9 +1479,8 @@ body.ym-npv-animating ytmusic-player-page#player-page {
     const img = bar.querySelector("img");
     return {
       title: pick(".title"),
-      // The bar's byline is "artist • album • year": the mini-player branch
-      // already splits it, and handing the whole string to the artist card put
-      // the album and year into the artist name.
+      // The bar's byline is "artist • album • year". The whole string would put
+      // the album and year into the artist name on the artist card.
       artist: pick(".byline").split("•")[0].trim(),
       album: "",
       art: bumpArtQuality(img && img.src ? img.src : ""),
@@ -1517,7 +1489,7 @@ body.ym-npv-animating ytmusic-player-page#player-page {
   }
 
 
-  /* ---------------------------- lyrics dock (Phase 2) ---------------------- */
+  /* ---------------------------- lyrics dock -------------------------------- */
 
   // The song view is the watch page — there the lyrics already live in YTM's
   // Lyrics tab, so the rail must NOT take them. Anywhere else (home, library,
@@ -1569,12 +1541,11 @@ body.ym-npv-animating ytmusic-player-page#player-page {
     // on every resize mousemove). The engine re-applies its own --ym-sl-lyrics-scale
     // on its own cadence, so without this the text can grow as the rail widens.
     // We pin to savedLyricsScale (captured at dock time = the user's setting), not
-    // the live value, so the docked size stays constant at any rail width
+    // the live value, so the docked size stays constant at any rail width.
     const normal = (savedLyricsScale && savedLyricsScale !== "")
       ? savedLyricsScale
       : (sc.style.getPropertyValue("--ym-sl-lyrics-scale") || "1");
     sc.style.setProperty("--ym-sl-lyrics-scale", normal);
-    dockedScaleValue = normal;
   }
 
 // Toggle the .empty class on the lyrics slot: present (panel docked) → full
@@ -1586,10 +1557,9 @@ function updateLyricsSlotEmpty() {
   const hasPanel = !!lyricsSlotEl.querySelector(".ym-sl-panel");
   lyricsSlotEl.classList.toggle("empty", !hasPanel);
   // Expanded lyrics only mean anything while the card actually holds the live
-  // lyrics. Handing them back to YTM's Lyrics tab (song view), collapsing, or
-  // simply never docking left the rail in take-over mode with no hero, no
-  // artist and no words - just the Kawarp backdrop. The mode
-  // goes with the content it was covering, and the normal rail comes back.
+  // lyrics. Without them (song view, collapsed, never docked) take-over mode
+  // would leave a rail with no hero, no artist and no words. So the mode ends
+  // with the content it was covering, and the normal rail comes back.
   if (!hasPanel && root && root.dataset.lyricsStretch === "true") applyLyricsStretch(false);
 }
 
@@ -1637,9 +1607,9 @@ function updateLyricsSlotEmpty() {
   }
 
 function syncLyricsDock() {
-    // ALWAYS first — on the song view this is what RELEASES the parked player
-    // back to YTM (the early return below used to skip it, stranding the
-    // singleton player in the rail and leaving the watch page empty) and
+    // ALWAYS first, before the early return below: on the song view this is what
+    // RELEASES the parked player back to YTM. Skipping it would strand the
+    // singleton player in the rail and leave the watch page empty. It also
     // collapses the empty lyrics slot so nothing leaves a hole.
     syncVideoHero();
 
@@ -1685,14 +1655,14 @@ function syncLyricsDock() {
     updateLyricsSlotEmpty();
   }
 
-  /* ---- video hero (Phase 3) ----
+  /* ---- video hero ----
      YTM floats the current track's video in #song-video > #movie_player while
      you're off the song view. Move that player into the art slot: the live MV
      plays where the cover art was. Same park/restore dance as the lyrics dock —
      sizing is CSS-only so YTM's own inline player sizing is never touched and
      the restore is clean. Audio-only tracks have no sized float, so the static
      cover simply stays. */
-  function findMiniPlayer(trackVideoId) {
+  function findMiniPlayer() {
     if (isSongView()) return null;
     // Prefer the live float wherever it sits. While it is parked in our art
     // slot it is NO LONGER under #song-video — matching the parked node here is
@@ -1788,22 +1758,11 @@ function syncLyricsDock() {
   function syncVideoHero() {
     if (!root) return;
     const want = !collapsed && !isSongView();
-    // The track's videoId (not the URL's) is what distinguishes "same track
-    // still parked" from "different track, the old MV should be released".
-    // On non-song pages the URL has no v= param, so currentVideoId() is ""
-    // and can't tell tracks apart — readTrack() gives us the real one
-    // (YTMod first, then the player-bar fallback).
-    const curTrack = readTrack();
-    const curVideoId = curTrack && curTrack.videoId ? curTrack.videoId : "";
-    const mp = findMiniPlayer(curVideoId);
+    const mp = findMiniPlayer();
     if (want && mp) {
       if (heldVideo && heldVideo !== mp) restoreVideo(heldVideo);
       if (heldVideo !== mp) {
         heldVideo = mp;
-        // Stamp the held node with the TRACK it belongs to (not the URL) —
-        // this is what lets the next findMiniPlayer() / updateTrack guard
-        // tell a stale park from a current one on non-song pages.
-        heldVideoId = curVideoId;
         savedVideo = { node: mp, parent: mp.parentElement, next: mp.nextSibling };
         artImg.parentElement.insertBefore(mp, artImg);
       }
@@ -1821,7 +1780,6 @@ function syncLyricsDock() {
     if (heldVideo) {
       restoreVideo(heldVideo);
       heldVideo = null;
-      heldVideoId = "";
     }
     if (root.dataset.videoHero) delete root.dataset.videoHero;
     if (artImg && artImg.parentElement) artImg.parentElement.style.removeProperty("--ym-npv-hero-ratio");
@@ -1853,7 +1811,6 @@ function syncLyricsDock() {
         savedLyricsOffset = sc.style.getPropertyValue("--ym-sl-lyrics-offset");
         savedLyricsScale = sc.style.getPropertyValue("--ym-sl-lyrics-scale");
       }
-      dockedScaleValue = null;
       applyDockedLyricsVars();
       console.log(TAG, "lyrics panel docked into NPV");
     }
@@ -1888,7 +1845,6 @@ function syncLyricsDock() {
     }
     savedLyricsOffset = null;
     savedLyricsScale = null;
-    dockedScaleValue = null;
     console.log(TAG, "lyrics panel returned to the Lyrics tab");
   }
 
@@ -1906,10 +1862,10 @@ function syncLyricsDock() {
     lyricsTransferBusy = true;
     let moved = false;
     // Blank the Lyrics tab IMMEDIATELY: YTM renders its own lyrics the moment the
-    // tab flips, and our panel only lands ~110ms later, which read as a flash of
-    // the native renderer. `ym-sl-panel-active` is the engine's
-    // own rule that hides every non-panel child of #tab-renderer; it is removed
-    // again by syncNativePanel(false) when the rail docks the lyrics back.
+    // tab flips, and our panel only lands ~110ms later, which would flash the
+    // native renderer. `ym-sl-panel-active` is the engine's own rule that hides
+    // every non-panel child of #tab-renderer; it is removed again by
+    // syncNativePanel(false) when the rail docks the lyrics back.
     const tabRenderer = document.querySelector("#tab-renderer");
     if (tabRenderer) tabRenderer.classList.add("ym-sl-panel-active");
     const out = panel.animate(
@@ -1948,7 +1904,7 @@ function syncLyricsDock() {
     }
   }
 
-  /* ---- artist card (Phase 4) ---- */
+  /* ---- artist card ---- */
 
   // The current artist's channel browseId. Primary source: the player bar's
   // byline artist link (verified live: a[href="channel/UC..."]). Fallback: the
@@ -2008,7 +1964,7 @@ function syncLyricsDock() {
       const desc = runsText(h.description).replace(/\n\n(?:From Wikipedia|Source:|Provided by|\(c\)|©)[\s\S]*$/i, "").trim();
       const sb = h.subscriptionButton || {};
       const subR = sb.subscribeButtonRenderer || (sb.params ? sb : null);
-      // Subscriber count (display only — the subscribe button was removed).
+      // Subscriber count (display only).
       const rawSubs = subR
         ? (subR.subscriberCountText && (subR.subscriberCountText.simpleText || runsText(subR.subscriberCountText))) || ""
         : "";
@@ -2065,7 +2021,7 @@ function syncLyricsDock() {
     // Any anchor anywhere for THIS video (queue rows, shelves).
     if (id) {
       // Escape the id before it goes into an attribute selector: a quote or
-      // bracket in ?v= used to throw a SyntaxError out of the click handler.
+      // bracket in ?v= would throw a SyntaxError out of the click handler.
       const safeId = window.CSS && typeof window.CSS.escape === "function"
         ? window.CSS.escape(id)
         : String(id).replace(/["\\]/g, "\\$&");
@@ -2152,8 +2108,8 @@ function syncLyricsDock() {
     }
     const animate = !opts || opts.animate !== false;
     const infoSig = artistInfoSig(info);
-    // A cached render followed by the fetch returning the SAME artist data used
-    // to render twice (two height glides / two entrances). Skip the duplicate.
+    // A cached render followed by the fetch returning the SAME artist data would
+    // render twice (two height glides / two entrances). Skip the duplicate.
     if (
       artistCardEl.dataset.browseId === browseId &&
       artistCardEl.dataset.infoSig === infoSig &&
@@ -2172,7 +2128,7 @@ function syncLyricsDock() {
       artistNameEl.textContent = info.name;
       artistMonthlyEl.textContent = info.monthly || "";
       artistMonthlyEl.hidden = !info.monthly;
-      // Standalone subscriber-count line (the Subscribe button was removed).
+      // Standalone subscriber-count line.
       if (artistSubsEl) {
         artistSubsEl.textContent = info.subs || "";
         artistSubsEl.hidden = !info.subs;
@@ -2209,8 +2165,8 @@ function syncLyricsDock() {
         }
       }
       // Do NOT fade/rise the whole card when it came from the skeleton: the
-      // entrance animation plays OVER the shimmer, which made the skeleton look
-      // broken/flickery on a track switch. The skeleton itself is the transition
+      // entrance animation would play OVER the shimmer and make it flicker on a
+      // track switch. The skeleton itself is the transition.
       if (animate && !isLoading && !artistSkeletonActive) {
         // Restart the rise-in animation by removing the class, forcing reflow, then
         // re-adding it (a no-op re-add won't replay). Drop any leftover OUT class.
@@ -2261,10 +2217,10 @@ function syncLyricsDock() {
     artistSkeletonActive = true;
     const cached = artistCache.get(browseId);
 
-    // ALWAYS hold the footprint with the skeleton while the authoritative info
-    // is fetched. Rendering the cache first and then the fetch caused TWO
-    // content swaps / height glides; the skeleton covers the
-    // wait and the card renders exactly once.
+    // ALWAYS hold the footprint with the skeleton while the authoritative info is
+    // fetched. Rendering the cache first and then the fetch would cause TWO
+    // content swaps / height glides; the skeleton covers the wait and the card
+    // renders exactly once.
     showArtistSkeleton();
 
     fetchArtistInfo(browseId).then((info) => {
@@ -2343,8 +2299,8 @@ function syncLyricsDock() {
     root.dataset.collapsed = String(collapsed);
     // ALWAYS docked while the snippet is mounted; --ym-npv-offset decides how far
     // the page is pushed (rail width when open, peek width when collapsed).
-    // Dropping this class instead — the old behaviour — made `right` fall back to
-    // YouTube's own value, and px -> auto is not transitionable, hence the snap.
+    // Dropping this class instead would make `right` fall back to YouTube's own
+    // value, and px -> auto is not transitionable, so the page would snap.
     document.body.classList.add("ym-npv-docked");
     // Glides the page content with the rail instead of snapping. The initial
     // mount passes animate=false: the rail is already collapsed in the markup,
@@ -2357,9 +2313,8 @@ function syncLyricsDock() {
       if (npvCloseTimer) { window.clearTimeout(npvCloseTimer); npvCloseTimer = 0; }
       frameEl.classList.remove("ym-npv-opening", "ym-npv-closing");
       // The play/close animations are for a user-initiated toggle only. On the
-      // first mount the rail must start collapsed with no slide: it used to be
-      // built open (data-collapsed="false"), then applyCollapsed() added the
-      // closing animation, so every page load visibly opened and shut it.
+      // first mount the rail must start collapsed with no slide, or every page
+      // load would visibly open and shut it.
       if (animate) {
         void frameEl.offsetWidth; // restart whichever animation we add
         if (collapsed) {
@@ -2468,8 +2423,9 @@ function syncLyricsDock() {
   }
 
   /* ---- Kawarp background ------------------------------------------------
-     The shared Kawarp module (kawarp-core.js) can follow a live <video>: frames are sampled into a small colour map, blurred and
-     domain-warped, so the rail gets the playing video as an ambient backdrop.
+     The shared Kawarp module (kawarp-core.js) can follow a live <video>: frames
+     are sampled into a small colour map, blurred and domain-warped, so the rail
+     gets the playing video as an ambient backdrop.
      Audio-only tracks fall back to the cover art. */
   function sizeKawarp() {
     if (!bgCanvas) return;
@@ -2483,9 +2439,9 @@ function syncLyricsDock() {
     }
   }
 
-  // Mirror the Aurora blooms settings that dynamic.js applies to the page-wide
-  // backdrop, so the rail's Kawarp matches it instead of using hard-coded values
-  //. Cheap: only writes when a value actually changed.
+  // Mirror the settings that dynamic.js applies to the page-wide backdrop, so the
+  // rail's Kawarp matches it instead of using hard-coded values. Cheap: only
+  // writes when a value actually changed.
   let kawarpApplied = "";
   let kawarpStyle = "kawarp";
   function wantedStyle() {
@@ -2692,8 +2648,8 @@ function syncLyricsDock() {
       applyCollapsed();
     });
 
-    // Title row: plain centered title (like/dislike buttons removed at the
-    // request — they're redundant with YTM's own player bar).
+    // Title row: plain centered title. No like/dislike buttons, because YTM's own
+    // player bar already has them.
     const titleRow = h("div", { class: "ym-npv-title-row" }, titleEl);
 
     // Copy-link button: lives at the right edge of the TITLE ROW
@@ -2753,8 +2709,8 @@ function syncLyricsDock() {
       if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
       const t = readTrack() || {};
       const id = t.videoId || currentVideoId() || "";
-      // In-app routing first — never location.assign (that is what raised the
-      // "Leave site?" prompt and reloaded the whole app).
+      // In-app routing first, never location.assign: that raises the "Leave
+      // site?" prompt and reloads the whole app.
       if (openSongView(id)) return;
       // Nothing clickable (rare): push the SPA route without unloading the page.
       if (id) {
@@ -2772,7 +2728,7 @@ function syncLyricsDock() {
     const lyricsSlot = h("div", { class: "ym-npv-lyrics" }, stretchBtn);
     lyricsSlotEl = lyricsSlot;
 
-    // Artist card (Phase 4) — Spotify-style "About the artist", lives at the
+    // Artist card — Spotify-style "About the artist", lives at the
     // bottom of the rail under the lyrics box.
     artistBannerEl = h("div", { class: "ym-npv-artist-banner" });
     artistNameEl = h("div", { class: "ym-npv-artist-name", text: "" });
@@ -2871,7 +2827,6 @@ function syncLyricsDock() {
       queueEl.dataset.open = queueOpen ? "true" : "false";
       renderQueue(true);
     });
-    queueToggleEl = queueToggle;
 
     queueListEl = h("div", { class: "ym-npv-queue-list" });
 
@@ -2947,9 +2902,8 @@ function syncLyricsDock() {
       collapsed = false;
       applyCollapsed();
     });
-    // Hover peek is CSS-only now (see the :has() rule on .ym-npv-edge). It used to
-    // also push the page 6px, which cost a full feed reflow per mouseover — removed
-    // for performance. The tab and the rail edge still respond.
+    // Hover peek is CSS-only (see the :has() rule on .ym-npv-edge). Pushing the
+    // page 6px as well would cost a full feed reflow per mouseover.
 
     // The tab lives INSIDE the frame so it inherits the collapse transform and
     // rides the rail's leading edge (see the .ym-npv-edge rule). Appended last so
@@ -2957,8 +2911,7 @@ function syncLyricsDock() {
     frame.appendChild(edge);
     // Start in the state loadState() chose (collapsed) BEFORE the node is in the
     // document, so the first paint is already the closed rail. Mounting it open
-    // and collapsing afterwards is what made a refresh look like
-    // open-then-close.
+    // and collapsing afterwards would make a refresh look like open-then-close.
     root = h("div", { id: ROOT_ID, "data-collapsed": String(collapsed) }, frame, resizeHandle);
     // Publish the peek widths so the tab width, the frame's collapsed transform and
     // the page dock offset all read the same numbers. JS owns the constants.
@@ -2997,19 +2950,17 @@ function syncLyricsDock() {
     const key = [track.videoId, track.title, track.artist, track.album, track.art].join("\u0001");
     const trackChanged = key !== lastKey;
     // Release any held video BEFORE syncLyricsDock() can re-park it. We key the
-    // release on the TRACK CHANGE itself (detected via the full key, whose art
-    // URL is always present) rather than on a videoId comparison. Why: on the
-    // home page (and any non-watch page) location.search has no v= param, so
-    // currentVideoId() is "" and the heldVideoId we stamp from it is also ""
-    // — a videoId comparison can never tell two home-page tracks apart, so the
-    // old MV stayed parked (black) behind the new audio track. The cover-art
-    // URL differs per track, so this reliably fires on MV → audio, MV → MV, and
-    // audio → MV alike. The released node is marked (restoreVideo) so the next
-    // findMiniPlayer() won't immediately re-park it on the new cover art.
+    // release on the TRACK CHANGE itself (the full key, whose art URL is always
+    // present) rather than on a videoId comparison: off the watch page
+    // location.search has no v= param, so currentVideoId() is "" and cannot tell
+    // two tracks apart, which would leave the old MV parked (black) behind a new
+    // audio track. The cover-art URL differs per track, so this reliably fires on
+    // MV → audio, MV → MV, and audio → MV alike. The released node is marked
+    // (restoreVideo) so the next findMiniPlayer() won't immediately re-park it on
+    // the new cover art.
     if (trackChanged && heldVideo) {
       restoreVideo(heldVideo);
       heldVideo = null;
-      heldVideoId = "";
       if (root.dataset.videoHero) delete root.dataset.videoHero;
       if (artImg && artImg.parentElement) artImg.parentElement.style.removeProperty("--ym-npv-hero-ratio");
     }
@@ -3142,7 +3093,7 @@ function syncLyricsDock() {
   // (its playEndpoint). That internal call fires `onVideoDataChange`, which is
   // what refreshes the player bar (title / artist / art / views), the queue's
   // selected row and the app state. `loadVideoById` only swaps the media, so the
-  // bar stayed on the old song.
+  // bar would stay on the old song.
   function queuePlayerParams(id) {
     try {
       const host = document.querySelector("ytmusic-player-queue");
@@ -3260,11 +3211,11 @@ function syncLyricsDock() {
 
   // (Re)build the queue list.
   //
-  // A normal track change (next / skip) does NOT rebuild the list any more. The
-  // old top row slides out, the surviving rows FLIP upward, the newly-revealed
-  // row enters from below, and the list gives a slight zoom-in/out pulse
-  //. "Show more", a collapse, a reorder or a previous jump
-  // still fall back to the full staggered cascade.
+  // A normal track change (next / skip) does NOT rebuild the list. The old top
+  // row slides out, the surviving rows FLIP upward, the newly-revealed row
+  // enters from below, and the list gives a slight zoom-in/out pulse.
+  // "Show more", a collapse, a reorder or a previous jump fall back to the full
+  // staggered cascade.
   function renderQueue(force) {
     if (!queueEl || !queueListEl || !queueMoreEl) return;
     // Autoplay tracks are left out: they are not in the queue yet, so a click
@@ -3375,17 +3326,17 @@ function syncLyricsDock() {
       let tries = 0;
       const apply = () => {
         if (!armed || !queueListEl) return;
-        // A hidden card (expanded lyrics hide the queue outright) measures 0,
-        // and caching that number clipped the list to a sliver the moment the
-        // normal rail came back. The rows already carry the
-        // right COUNT, so unclipping is always correct content - only the
-        // height glide is lost - and we look again a beat later.
+        // A hidden card (expanded lyrics hide the queue outright) measures 0, and
+        // caching that number would clip the list to a sliver once the normal
+        // rail comes back. The rows already carry the right COUNT, so unclipping
+        // is always correct content - only the height glide is lost - and we look
+        // again a beat later.
         if (!queueListEl.scrollHeight) {
           queueListEl.style.maxHeight = "";
           const hidden = !queueEl || queueEl.offsetHeight === 0;
           if (hidden && tries++ < 20) {
-            // Tracked so teardown can stop it: the old untracked chain kept
-            // writing to detached nodes for ~2s after the rail was removed.
+            // Tracked so teardown can stop it, or the chain keeps writing to
+            // detached nodes for ~2s after the rail is removed.
             if (queueSyncTimer) window.clearTimeout(queueSyncTimer);
             queueSyncTimer = window.setTimeout(() => { queueSyncTimer = 0; apply(); }, 100);
           }
@@ -3736,12 +3687,9 @@ function syncLyricsDock() {
     if (!armed) return;
     armed = false;
     if (poll) { window.clearInterval(poll); poll = 0; }
-    // This one was never cleared (found): startNpvShadeLoop creates a
-    // 700ms interval and nothing released it, so disabling the add-on left a timer
-    // and its closure alive for the life of the tab. It no longer threw because
-    // updateNpvShade() early-returns on !lyricsSlotEl, but it still woke the main
-    // thread forever. Nulling it also lets a re-arm start a fresh loop instead of
-    // silently depending on the stale one.
+    // Release the 700ms interval startNpvShadeLoop creates, or it keeps waking
+    // the main thread for the life of the tab. Nulling it also lets a re-arm
+    // start a fresh loop.
     if (npvShadeTimer) { window.clearInterval(npvShadeTimer); npvShadeTimer = null; }
     if (queuePaintTimer) { window.clearTimeout(queuePaintTimer); queuePaintTimer = 0; }
     if (kawarpOffTimer) { window.clearTimeout(kawarpOffTimer); kawarpOffTimer = 0; }
@@ -3769,12 +3717,11 @@ function syncLyricsDock() {
     lyricsDockTries = 0;
     savedLyricsOffset = null;
     savedLyricsScale = null;
-    dockedScaleValue = null;
     dragState = null;
     lastKey = "";
-    // Queue/artist caches outlive the DOM. Leaving them set made a re-arm skip
-    // the first render (same signature) and leave the queue empty and the
-    // toggle dishonest until the upstream list happened to change.
+    // Queue/artist caches outlive the DOM. Left set, a re-arm would skip the
+    // first render (same signature) and leave the queue empty and the toggle
+    // dishonest until the upstream list happened to change.
     lastQueueSig = "";
     lastShownIds = [];
     lastRenderedCount = 0;
@@ -3785,7 +3732,6 @@ function syncLyricsDock() {
     queueEl = null;
     queueListEl = null;
     queueMoreEl = null;
-    queueToggleEl = null;
     artistCardEl = null;
     artistBannerEl = null;
     artistNameEl = null;
