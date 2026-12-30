@@ -28405,6 +28405,10 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // second chance. Long enough for a language pack that is still settling,
   // short enough that the glosses still arrive while the line is on screen.
   const AT_RETRY_DELAY_MS = 600;
+  // Chrome can report a download as done and then never hand over the model.
+  const AT_SETUP_STALL_MS = 25000;
+  const AT_PROMPT_MS = 12000;
+  const AT_DISMISSED_KEY = "ym-sl-translate-dismissed";
 
   let atPlan = new Map();              // key -> { key, text, source, translation, nodes }
   let atOrder = [];                    // plan keys in song order
@@ -28413,7 +28417,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   let atDetector = null;
   let atDetectorPromise = null;
   let atTextCache = new Map();         // source + NUL + text -> english
-  let atNeedsGesture = new Set();      // pairs Chrome refused until the user clicks
+  let atPrompted = new Set();          // setups already offered on this visit
+  let atSetupClicked = false;
   let atNeedsDetect = false;           // Latin song whose detector needs a click
   let atLatinEntries = null;
   let atWorkingSource = "";
@@ -28545,6 +28550,16 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return true;
   }
 
+  // Without a detector model, common words are enough to spot an English song
+  // and not offer to translate it.
+  const AT_ENGLISH_WORDS = new Set(("the and you your my is it it's that of to for with don't i'm be all this what " +
+    "when we but know like just can't you're are was have never they").split(" "));
+
+  function atLooksEnglish(entries) {
+    const words = entries.map((entry) => entry.text).join(" ").toLowerCase().replace(/\u2019/g, "'").match(/[\p{L}']+/gu) || [];
+    return words.filter((word) => AT_ENGLISH_WORDS.has(word)).length > words.length * .15;
+  }
+
   /* ---- plan --------------------------------------------------------------- */
   function atBuildPlan(content) {
     const lines = [];
@@ -28630,19 +28645,17 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
      Only Latin-script songs need this. A detector model may also download, so
      a refusal without user activation is handled the same way as a translator:
      one click to set it up, then the same plan is resolved. */
-  async function atEnsureDetector(force) {
-    if (typeof LanguageDetector === "undefined") return null;
+  async function atEnsureDetector(clicked) {
     if (atDetector) return atDetector;
-    if (force) {
-      atDetectorPromise = null;
-      atDetector = null;
-    }
     if (!atDetectorPromise) {
+      atNeedsDetect = false;
       atDetectorPromise = (async () => {
         try {
-          if (typeof LanguageDetector.availability === "function") {
-            const status = await LanguageDetector.availability();
-            if (status === "unavailable") return null;
+          const status = await LanguageDetector.availability();
+          if (status === "unavailable") return null;
+          if (status !== "available" && !clicked) {
+            atNeedsDetect = true;
+            return null;
           }
           return await LanguageDetector.create();
         } catch (error) {
@@ -28664,22 +28677,18 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return raw.split("-")[0];
   }
 
-  async function atResolveLatin(entries, force) {
+  async function atResolveLatin(entries, clicked) {
     atLatinEntries = entries;
     // Without a detector the browser cannot tell Spanish from English, and
     // guessing would translate English lyrics into English. Leave Latin-script
     // songs alone rather than showing a setup button that can never succeed.
     if (typeof LanguageDetector === "undefined") return "";
-    if (atNeedsDetect && !force) {
-      atShowSetup("");
-      return "";
-    }
     const generation = atGeneration;
-    const detector = await atEnsureDetector(force);
+    const detector = await atEnsureDetector(clicked);
     if (generation !== atGeneration) return "";
     if (!detector) {
-      atNeedsDetect = true;
-      atShowSetup("");
+      if (clicked) atShowTransient(AT_SETUP_FAILED);
+      else if (atNeedsDetect && !atLooksEnglish(entries)) atShowSetup("");
       return "";
     }
     const sample = entries.map((entry) => entry.text).join("\n").slice(0, 900);
@@ -28715,20 +28724,25 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       } catch (error) {}
       if (ok) entry.source = source;
     }
-    atNeedsDetect = false;
     return source;
   }
 
   async function autoTranslateRetryDetect() {
     if (!atLatinEntries || !atLatinEntries.length) return;
+    const generation = atGeneration;
     atNeedsDetect = false;
-    atDetectorPromise = null;
-    atDetector = null;
-    atShowChip("Preparing translation…");
+    atShowSetupStatus("Preparing translation…");
     const source = await atResolveLatin(atLatinEntries, true);
-    if (!source) return;
+    if (generation !== atGeneration) return;
+    if (!source) {
+      if (atDetector) atShowTransient("These lyrics don't need a translation.");
+      return;
+    }
     atWorkingSource = source;
-    await atRunPlan();
+    atHideChip();
+    // The click may have run out while the detector downloaded.
+    if (navigator.userActivation?.isActive) await autoTranslateRetry();
+    else await atRunPlan();
   }
 
   /* ---- translator --------------------------------------------------------- */
@@ -28742,24 +28756,24 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
   }
 
-  async function atEnsureTranslator(source, generation) {
+  async function atEnsureTranslator(source, generation, clicked) {
     if (atTranslatorBySource.has(source)) return atTranslatorBySource.get(source);
-    if (atNeedsGesture.has(source)) {
-      atShowSetup(source);
-      return null;
-    }
     const promise = (async () => {
       try {
-        if (typeof Translator.availability === "function") {
-          const status = await Translator.availability({
-            sourceLanguage: source,
-            targetLanguage: AT_TARGET,
-          });
-          if (generation !== atGeneration) return null;
-          if (status === "unavailable") {
-            atShowTransient("Chrome can't translate " + atLanguageName(source) + " yet.");
-            return null;
-          }
+        const status = await Translator.availability({
+          sourceLanguage: source,
+          targetLanguage: AT_TARGET,
+        });
+        if (status === "unavailable") {
+          if (clicked) atShowTransient("Chrome can't translate " + atLanguageName(source) + " yet.");
+          return null;
+        }
+        // Chrome only downloads a language pack after a click. Without one,
+        // create() can hang instead of failing, so ask first.
+        if (status !== "available" && !clicked) {
+          // A rebuild of the same song waits on this same promise.
+          if (source === atWorkingSource) atShowSetup(source);
+          return null;
         }
         const translator = await Translator.create({
           sourceLanguage: source,
@@ -28778,12 +28792,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         if (generation === atGeneration) atHideChip();
         return translator;
       } catch (error) {
-        // Chrome asks for a user gesture before a language pack may download.
-        // Hold the pair until the chip's button is clicked instead of retrying
-        // on every line.
-        atNeedsGesture.add(source);
         atProgressSources.delete(source);
-        if (generation === atGeneration) atShowSetup(source);
+        if (generation === atGeneration && clicked) atShowTransient(AT_SETUP_FAILED);
         return null;
       }
     })();
@@ -28794,14 +28804,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function autoTranslateRetry() {
+    atSetupClicked = true;
     if (atNeedsDetect) return autoTranslateRetryDetect();
     const source = atWorkingSource;
     if (!source) return undefined;
-    atNeedsGesture.delete(source);
-    atTranslatorBySource.delete(source);
     atProgressSources.add(source);
     atShowProgress(source, 0);
-    return atRunPlan();
+    return atRunPlan(true);
   }
 
   function atDelay(ms) {
@@ -28868,7 +28877,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return atEnsureTranslator(source, generation);
   }
 
-  async function atRunPlan() {
+  async function atRunPlan(clicked = false) {
     const generation = atGeneration;
     const source = atWorkingSource;
     if (!source) return;
@@ -28877,8 +28886,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       const entry = atPlan.get(key);
       if (entry && entry.source === source && !entry.translation) entries.push(entry);
     }
-    if (!entries.length) return;
-    const translator = await atEnsureTranslator(source, generation);
+    if (!entries.length) {
+      atHideChip();
+      return;
+    }
+    const translator = await atEnsureTranslator(source, generation, clicked);
     if (generation !== atGeneration || !translator) return;
     atProgressSources.delete(source);
     atHideChip();
@@ -29005,10 +29017,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
      Only shown when the browser wants a click (language pack download) or when
      there is genuinely nothing to try. It sits above the lyrics, and never
      blocks a line. */
-  // The chip carries its own X. A setup prompt is a suggestion, not a blocker,
-  // so once the user closes it we stay quiet for this track instead of popping
-  // it back on the next sync pass; autoTranslateShutdown re-arms it.
+  // Closing the chip is final. Turning the setting off and on again brings the
+  // offer back, see autoTranslateShutdown.
+  const AT_SETUP_FAILED = "Chrome couldn't set up translation.";
   let atChipDismissed = false;
+  try { atChipDismissed = window.localStorage.getItem(AT_DISMISSED_KEY) === "1"; } catch (error) {}
 
   function atChipEl() {
     if (!panelEl) return null;
@@ -29030,6 +29043,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   }
 
   function atShowChip(text, actionLabel, action) {
+    if (atChipDismissed) return;
     const chip = atChipEl();
     if (!chip) return;
     if (atChipTimer) {
@@ -29066,27 +29080,51 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       event.preventDefault();
       event.stopPropagation();
       atChipDismissed = true;
+      try { window.localStorage.setItem(AT_DISMISSED_KEY, "1"); } catch (error) {}
       atHideChip();
     });
     chip.appendChild(close);
   }
 
+  // Offered once per visit. Someone who did set it up is asked once for each
+  // new language, because every language is its own download.
   function atShowSetup(source) {
-    if (atChipDismissed) return;
+    if (atPrompted.has(source) || (atPrompted.size && !atSetupClicked)) return;
+    atPrompted.add(source);
     const label = source
       ? "Translate " + atLanguageName(source) + " lyrics?"
       : "Add English translation";
     atShowChip(label, "Set up", autoTranslateRetry);
+    atFadeChipAfter(AT_PROMPT_MS);
+  }
+
+  function atFadeChipAfter(delay) {
+    clearTimeout(atChipTimer);
+    atChipTimer = setTimeout(() => {
+      atChipTimer = 0;
+      if (!atChip) return;
+      if (atChip.matches(":hover, :focus-within")) {
+        atFadeChipAfter(2000);
+        return;
+      }
+      atChip.classList.add("ym-sl-fading");
+      atChipTimer = setTimeout(atHideChip, 450);
+    }, delay);
   }
 
   function atShowTransient(text) {
     atShowChip(text);
+    atFadeChipAfter(6000);
+  }
+
+  // Every update restarts the wait, so a slow download that still moves is left
+  // alone. Lines still fill in if the model turns up after the notice.
+  function atShowSetupStatus(text) {
+    atShowChip(text);
     atChipTimer = setTimeout(() => {
-      atChipTimer = 0;
-      if (!atChip) return;
-      atChip.classList.add("ym-sl-fading");
-      atChipTimer = setTimeout(atHideChip, 450);
-    }, 6000);
+      atProgressSources.clear();
+      atShowTransient("Chrome didn't finish setting up translation.");
+    }, AT_SETUP_STALL_MS);
   }
 
   function atShowProgress(source, loaded) {
@@ -29095,7 +29133,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     const raw = Number(loaded) || 0;
     const percent = Math.max(0, Math.min(100, Math.round(raw <= 1 ? raw * 100 : raw)));
     const name = source ? atLanguageName(source) : "";
-    atShowChip("Preparing " + (name ? name + " " : "") + "translation… " + percent + "%");
+    atShowSetupStatus("Preparing " + (name ? name + " " : "") + "translation… " + percent + "%");
   }
 
   function atProgress(source, loaded) {
@@ -29127,6 +29165,9 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     atProgressSources = new Set();
     atErrorNote = "";
     atChipDismissed = false;
+    try { window.localStorage.removeItem(AT_DISMISSED_KEY); } catch (error) {}
+    atPrompted.clear();
+    atSetupClicked = false;
     atHideChip();
     try {
       spicyLiveTranslationsChanged();
@@ -29140,7 +29181,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       });
     }
     atTranslatorBySource = new Map();
-    atNeedsGesture.clear();
     if (atDetector && typeof atDetector.destroy === "function") {
       try { atDetector.destroy(); } catch (error) {}
     }
