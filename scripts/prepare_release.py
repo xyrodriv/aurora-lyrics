@@ -13,6 +13,12 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = "vendor/sdk.global.js"
+# Downloaded by the build and kept out of the repository, so each one is checked
+# against the digest its build script pins.
+PINNED = {
+    SDK: ("scripts/spicy-sdk-config.mjs", "SPICY_SDK_SHA256"),
+    "src/extensions/fonts/Satoshi-Variable.woff2": ("scripts/satoshi-config.mjs", "SATOSHI_SHA256"),
+}
 
 
 def release_info(manifest, entry, channel, beta):
@@ -49,9 +55,11 @@ def release_info(manifest, entry, channel, beta):
 def verify_archive(archive, manifest):
     # The checkout is clean in CI. Reject untracked content copied by directory globs.
     tracked = set(subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0"))
-    sdk_config = (ROOT / "scripts/spicy-sdk-config.mjs").read_text(encoding="utf-8")
-    pin = re.search(r'SPICY_SDK_SHA256 = "([a-f0-9]{64})"', sdk_config)[1]
-    required = ["manifest.json", "changelog.json", "LICENSE", "THIRD-PARTY-NOTICES.txt", SDK,
+    pins = {}
+    for name, (config, constant) in PINNED.items():
+        text = (ROOT / config).read_text(encoding="utf-8")
+        pins[name] = re.search(constant + r' = "([a-f0-9]{64})"', text)[1]
+    required = ["manifest.json", "changelog.json", "LICENSE", "THIRD-PARTY-NOTICES.txt", *PINNED,
                 manifest["background"]["service_worker"], manifest["action"]["default_popup"],
                 *manifest["icons"].values(), *manifest["action"]["default_icon"].values()]
     for content in manifest["content_scripts"]:
@@ -65,15 +73,15 @@ def verify_archive(archive, manifest):
         if not any(fnmatchcase(n, pattern) for n in names):
             raise ValueError(f"Missing packaged resource: {pattern}")
     for name in names:
-        if name != SDK and (name not in tracked or name.startswith(".") or "/." in name):
+        if name not in pins and (name not in tracked or name.startswith(".") or "/." in name):
             raise ValueError("Unexpected local or hidden file in ZIP")
         source = ROOT / name
         if source.is_symlink() or not source.resolve().is_relative_to(ROOT):
             raise ValueError("Unsafe packaged path")
         data = archive.read(name)  # also verifies the ZIP CRC
-        if name == SDK:
-            if hashlib.sha256(data).hexdigest() != pin:
-                raise ValueError("SDK digest mismatch")
+        if name in pins:
+            if hashlib.sha256(data).hexdigest() != pins[name]:
+                raise ValueError(f"Digest mismatch: {name}")
         elif data != source.read_bytes():
             raise ValueError(f"Packaged file differs from source: {name}")
 
