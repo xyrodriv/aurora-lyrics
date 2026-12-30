@@ -1,8 +1,10 @@
 import { Kawarp } from "../extensions/kawarp-core.js";
 import { playStage, pauseStage, showStyle } from "./welcome-stage.js";
+import { createTour } from "./welcome-tour.js";
 
 const LYRICS = "ytmod-spicy-lyrics";
-const LAST_STEP = 3;
+const TOUR = 3;
+const LAST_STEP = 4;
 const EASE = "cubic-bezier(.22, 1, .36, 1)";
 const GLIDE = "cubic-bezier(.77, 0, .175, 1)";
 
@@ -110,14 +112,16 @@ function syncBackdrop() {
   const on = state.addons["ytmod-dynamic"] || step < 2;
   body.classList.toggle("still", !on);
   clearTimeout(restTimer);
-  if (on && !document.hidden) kawarp?.start();
+  // The tour covers the page and brings its own background.
+  if (step === TOUR) restTimer = setTimeout(() => kawarp?.stop(), 500);
+  else if (on && !document.hidden) kawarp?.start();
   else restTimer = setTimeout(() => kawarp?.stop(), 900);
 }
 
 /* ---- steps ---- */
 
 let step = 0;
-const steps = $$(".step");
+const steps = $$(".step").sort((a, b) => a.dataset.step - b.dataset.step);
 
 function parts(section) {
   return [...section.children].flatMap((child) =>
@@ -126,6 +130,10 @@ function parts(section) {
 
 function enter(section, direction, delay = 0) {
   if (reduced.matches) return;
+  if (section.id === "tour") {
+    section.animate([{ opacity: 0, transform: "scale(1.03)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: EASE });
+    return;
+  }
   parts(section).forEach((item, index) => {
     item.animate(
       [
@@ -158,6 +166,7 @@ function go(next) {
   if (next === step) return;
   endIntro();
   const direction = next > step ? 1 : -1;
+  const last = step;
   const from = steps[step];
   const to = steps[next];
   step = next;
@@ -165,14 +174,24 @@ function go(next) {
   from.inert = true;
   to.inert = false;
   body.dataset.step = String(step);
+  for (const item of $$("header, main, .scrubber")) item.inert = step === TOUR;
+  if (last === TOUR) {
+    tour.leave();
+    showStyle($("#stage"), state.style);
+  }
+  if (step === TOUR) tour.enter({ style: state.style, colors: palette(COLORS[state.style]), addons: state.addons, atEnd: last > step });
   enter(to, direction, 120);
   to.querySelector("h1").focus({ preventScroll: true });
   scrollTo(0, 0);
   syncSteps();
   syncBackdrop();
-  if (step < 2) playStage();
-  else setTimeout(() => step >= 2 && pauseStage(), 600);
+  if (stageRuns()) playStage();
+  else setTimeout(() => stageRuns() || pauseStage(), 600);
   if (step === 1) movePicked(false);
+}
+
+function stageRuns() {
+  return step < 2 || step === TOUR;
 }
 
 function syncSteps() {
@@ -283,6 +302,8 @@ function playIntro() {
 
 /* ---- wiring ---- */
 
+const tour = createTour($("#tour"), { back: () => go(TOUR - 1), done: () => go(TOUR + 1) });
+
 document.addEventListener("click", (event) => {
   const target = event.target.closest("[data-go]");
   if (target) go(Number(target.dataset.go));
@@ -292,7 +313,7 @@ addEventListener("resize", () => movePicked(false));
 document.addEventListener("visibilitychange", () => {
   syncBackdrop();
   if (document.hidden) pauseStage();
-  else if (step < 2) playStage();
+  else if (stageRuns()) playStage();
 });
 
 try {

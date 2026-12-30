@@ -12,7 +12,7 @@ const SONG = [
   [19.5, "Let:.35 it:.25 glow:1.7"],
   [22.1, "One:.4 more:.4 song:.7 before:.5 we:.25 go:1.5"],
 ];
-const SONG_LENGTH = 27;
+export const SONG_LENGTH = 27;
 // Open on the second line, so a sung line is already above it.
 const SONG_START = 3.9;
 
@@ -177,7 +177,7 @@ async function braccato(host) {
   return {
     // The trims cancel the engine's built-in lead, as the extension does.
     tick: (time) => renderer.tick(time, {
-      isPlaying: true,
+      isPlaying: heldAt === null,
       eventCreationTime: Date.now(),
       smoothScroll: true,
       globalLyricOffset: 0,
@@ -197,13 +197,41 @@ async function braccato(host) {
 const ENGINES = { spicy, amll, braccato };
 
 let startedAt = performance.now() - SONG_START * 1000;
+let heldAt = null;
+let offset = 0;
+let onFrame = null;
 let lastTime = 0;
 let frame = 0;
 let current = null;
 let request = 0;
 
+function songTime() {
+  return heldAt ?? ((performance.now() - startedAt) / 1000) % SONG_LENGTH;
+}
+
+// Where the lyrics are. A positive offset shows them later, as in the extension.
 function clock() {
-  return ((performance.now() - startedAt) / 1000) % SONG_LENGTH;
+  return Math.max(0, Math.min(SONG_LENGTH, songTime() - offset));
+}
+
+export function seek(time) {
+  if (heldAt !== null) heldAt = time;
+  else startedAt = performance.now() - time * 1000;
+}
+
+export function holdSong(hold) {
+  const time = songTime();
+  heldAt = hold ? time : null;
+  if (!hold) seek(time);
+}
+
+export function setOffset(ms) {
+  offset = ms / 1000;
+}
+
+/** Calls back with the song's time on every frame. */
+export function followSong(callback) {
+  onFrame = callback;
 }
 
 function loop() {
@@ -212,6 +240,7 @@ function loop() {
   const jumped = Math.abs(time - lastTime) > 1;
   lastTime = time;
   current?.engine.tick(time, jumped);
+  onFrame?.(songTime());
 }
 
 export function playStage() {

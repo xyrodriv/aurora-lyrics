@@ -9,6 +9,15 @@ The Satoshi font embedded in Aurora Lyrics is unchanged. It is not covered by Au
 
 --------------------------------------------------------------------------------
 
+Material Icons
+Copyright Google LLC
+Source: https://github.com/google/material-design-icons
+Licence: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+
+Some of these icons are used on the welcome page, with their paths shortened.
+
+--------------------------------------------------------------------------------
+
 Spicy Lyrics Client SDK
 Source: https://cdn.spicylyrics.org/sdk.global.js
 Project: https://github.com/spicylyrics/client-sdk

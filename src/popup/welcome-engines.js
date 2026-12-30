@@ -598,3 +598,885 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   border-radius: 4px;
 }
 `;
+
+export const OPTIONS_CSS = `
+    .ym-sl-options-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      height: 28px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, .06);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09);
+      color: rgba(255, 255, 255, .72);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: .01em;
+      line-height: 1;
+      cursor: pointer;
+      transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+    }
+    .ym-sl-options-pill:hover {
+      background: rgba(255, 255, 255, .1);
+      color: #fff;
+    }
+    .ym-sl-options-pill:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, .6);
+      outline-offset: 2px;
+    }
+    /* ===== Options =======================================================
+       One sheet of glass, no boxes inside it. Lives on <body>, see buildUI. */
+    .ym-sl-op {
+      --op-ink: #fff;
+      --op-soft: rgba(255, 255, 255, .86);
+      --op-line: rgba(255, 255, 255, .13);
+      --op-fill: rgba(255, 255, 255, .11);
+      --op-fill-hover: rgba(255, 255, 255, .18);
+      --op-red: #ff3b62;
+      --op-out: cubic-bezier(.23, 1, .32, 1);
+      position: fixed;
+      top: 88px;
+      right: 24px;
+      z-index: 2147483200;
+      display: flex;
+      flex-direction: column;
+      width: min(560px, calc(100vw - 32px));
+      max-height: calc(100vh - 112px);
+      overflow: hidden;
+      border-radius: 26px;
+      /* Lowering the brightness instead of adding a heavy tint keeps the colors, and keeps white text readable over a white video. */
+      background: rgba(24, 24, 32, .2);
+      -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(.45);
+      backdrop-filter: blur(28px) saturate(1.8) brightness(.45);
+      box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, .1),
+        inset 0 1px 0 rgba(255, 255, 255, .2),
+        0 30px 80px -24px rgba(0, 0, 0, .6);
+      color: var(--op-ink);
+      font: 500 14px/1.4 "SpicyLyrics", -apple-system, "Segoe UI", sans-serif;
+      letter-spacing: normal;
+      text-align: left;
+      transform-origin: 100% 0;
+      transition: opacity .2s ease, transform .26s var(--op-out), visibility 0s,
+        background .2s ease, box-shadow .2s ease, -webkit-backdrop-filter .2s ease, backdrop-filter .2s ease;
+    }
+    .ym-sl-op.hidden {
+      visibility: hidden;
+      opacity: 0;
+      transform: translateY(-6px) scale(.97);
+      transition: opacity .14s ease, transform .14s ease, visibility 0s .14s;
+    }
+    .ym-sl-op, .ym-sl-op * { box-sizing: border-box; }
+    .ym-sl-op :is(h3, p) { margin: 0; }
+    .ym-sl-op :is(button, input) { margin: 0; border: 0; font: inherit; color: inherit; }
+    .ym-sl-op button { cursor: pointer; }
+    .ym-sl-op [hidden] { display: none !important; }
+    .ym-sl-op svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    .ym-sl-op :is(button, input, [tabindex]):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+    .ym-sl-op-head {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px 0 24px;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    .ym-sl-op-head:active { cursor: grabbing; }
+    .ym-sl-op-tabs { display: flex; gap: 22px; }
+    .ym-sl-op-tabs button {
+      position: relative;
+      height: 40px;
+      padding: 0;
+      border-radius: 6px;
+      background: none;
+      color: var(--op-soft);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -.01em;
+    }
+    .ym-sl-op-tabs button::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      bottom: 3px;
+      left: 0;
+      height: 2px;
+      border-radius: 1px;
+      background: #fff;
+      opacity: 0;
+      transform: scaleX(.6);
+      transition: opacity .16s ease, transform .2s var(--op-out);
+    }
+    .ym-sl-op-tabs button[aria-selected="true"] { color: #fff; }
+    .ym-sl-op-tabs button[aria-selected="true"]::after { opacity: 1; transform: none; }
+    .ym-sl-op-close {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: transparent;
+      transition: background .16s ease, transform .16s var(--op-out);
+    }
+    .ym-sl-op-close:active { transform: scale(.94); }
+
+    /* The tabs share one grid cell, so switching never changes the panel's height. */
+    .ym-sl-op-panes { display: grid; min-height: 0; padding: 0 24px; overflow: hidden auto; scrollbar-width: none; }
+    .ym-sl-op-pane { grid-area: 1 / 1; min-width: 0; padding: 14px 0 20px; transition: opacity .16s ease; }
+    .ym-sl-op-pane[inert] { visibility: hidden; opacity: 0; transition: none; }
+
+    /* Timing */
+    .ym-sl-op-scope {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 236px;
+      padding: 3px;
+      border-radius: 13px;
+      background: rgba(0, 0, 0, .24);
+    }
+    .ym-sl-op-scope::before {
+      content: "";
+      position: absolute;
+      inset: 3px 50% 3px 3px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .2);
+      transition: transform .26s var(--op-out);
+    }
+    .ym-sl-op-scope[data-scope="global"]::before { transform: translateX(100%); }
+    .ym-sl-op-scope button {
+      position: relative;
+      height: 34px;
+      border-radius: 10px;
+      background: none;
+      color: var(--op-soft);
+      font-weight: 600;
+      transition: color .16s ease;
+    }
+    .ym-sl-op-scope button[aria-checked="true"] { color: #fff; }
+
+    .ym-sl-op-value { display: flex; align-items: center; justify-content: center; gap: 28px; }
+    .ym-sl-op-nudge {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--op-fill);
+      touch-action: manipulation;
+      transition: background .16s ease, opacity .2s ease, transform .12s var(--op-out);
+    }
+    .ym-sl-op-nudge:active { transform: scale(.93); }
+    .ym-sl-op-number { position: relative; display: flex; justify-content: center; min-width: 170px; align-items: baseline; gap: 5px; cursor: text; }
+    .ym-sl-op-number :is(input, .ym-sl-op-reel) {
+      font-size: 54px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    /* The rolling digits cover for the input until it is being typed in. */
+    .ym-sl-op-number:not(:focus-within) input { position: absolute; inset: 0; width: 100%; max-width: none; opacity: 0; cursor: text; }
+    .ym-sl-op-number:focus-within .ym-sl-op-reel { display: none; }
+    .ym-sl-op-reel {
+      display: flex;
+      padding: 0 .05em;
+      height: 1.05em;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(transparent, #000 20%, #000 84%, transparent);
+      mask-image: linear-gradient(transparent, #000 20%, #000 84%, transparent);
+    }
+    .ym-sl-op-reel span { display: flex; flex: none; justify-content: center; height: 1.05em; white-space: pre; }
+    .ym-sl-op-reel span:first-child { justify-content: flex-end; }
+    .ym-sl-op-reel i { display: block; font-style: normal; }
+    .ym-sl-op-unit i { display: flex; justify-content: flex-end; font-style: normal; }
+    .ym-sl-op-reel.rolling i { will-change: transform; }
+    .ym-sl-op-number input {
+      field-sizing: content;
+      min-width: 1.4em;
+      max-width: 180px;
+      padding: 0;
+      border-radius: 8px;
+      outline: none !important;
+      background: none;
+      letter-spacing: -.02em;
+      text-align: right;
+    }
+    .ym-sl-op-number:focus-within { box-shadow: 0 2px 0 rgba(255, 255, 255, .7); }
+    .ym-sl-op-unit { display: flex; color: var(--op-soft); font-size: 20px; font-weight: 600; }
+    /* A wheel seen from the front. The canvas draws it, the needle stays still. */
+    .ym-sl-op-ruler {
+      position: relative;
+      height: 78px;
+      margin: 8px -24px 12px;
+      overflow: hidden;
+      cursor: ew-resize;
+      touch-action: pan-y;
+      user-select: none;
+    }
+    .ym-sl-op-ruler canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      -webkit-mask-image: linear-gradient(90deg, transparent 5%, #000 36%, #000 64%, transparent 95%);
+      mask-image: linear-gradient(90deg, transparent 5%, #000 36%, #000 64%, transparent 95%);
+    }
+    .ym-sl-op-ruler:focus-visible { outline: none; }
+    .ym-sl-op-ruler:focus-visible .ym-sl-op-needle { box-shadow: 0 0 0 3px rgba(255, 255, 255, .85); }
+    .ym-sl-op-needle {
+      position: absolute;
+      top: 4px;
+      left: calc(50% - 2px);
+      width: 4px;
+      height: 44px;
+      border-radius: 2px;
+      background: var(--op-red);
+    }
+
+    .ym-sl-op-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 40px; }
+    .ym-sl-op-foot p { flex: 1; color: var(--op-soft); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* Sharing and lyrics */
+    .ym-sl-op-share { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+    .ym-sl-op-share h3 { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; }
+    .ym-sl-op-share p { margin-top: 4px; color: var(--op-soft); font-size: 15px; }
+    .ym-sl-op-share a + a { margin-left: .4em; }
+    .ym-sl-op-share .ym-sl-op-actions { gap: 8px; margin-top: 18px; }
+    .ym-sl-op-share .ym-sl-op-btn { height: 40px; }
+    .ym-sl-op-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      min-height: 68px;
+      padding: 12px 0;
+    }
+    .ym-sl-op-row + .ym-sl-op-row { border-top: 1px solid var(--op-line); }
+    .ym-sl-op-pane.is-lyrics { padding-top: 4px; padding-bottom: 12px; }
+    .ym-sl-op-text { flex: 1 1 0; min-width: 130px; }
+    .ym-sl-op-text h3 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+    .ym-sl-op-text p { color: var(--op-soft); font-size: 13px; text-wrap: pretty; }
+    .ym-sl-op p a { color: #fff; text-decoration-color: rgba(255, 255, 255, .4); text-underline-offset: 3px; }
+    .ym-sl-op-actions { display: flex; flex: none; gap: 6px; }
+    .ym-sl-op-btn {
+      height: 36px;
+      padding: 0 15px;
+      border-radius: 12px;
+      background: var(--op-fill);
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background .16s ease, transform .12s var(--op-out);
+    }
+    .ym-sl-op-btn:active { transform: scale(.96); }
+    .ym-sl-op-btn.quiet { padding: 0 9px; background: transparent; }
+    .ym-sl-op-btn.danger { background: #d5123f; }
+    .ym-sl-op-quality { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+    .ym-sl-op-quality .ym-sl-op-btn { flex: 1 0 auto; padding: 0 10px; }
+    .ym-sl-op .ym-sl-op-quality .ym-sl-op-btn[aria-checked="true"] { background: #fff; color: #1b1b20; }
+    .ym-sl-op-share .ym-sl-op-quality-note { margin-top: 12px; font-size: 13px; }
+    .ym-sl-op-field {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 40px;
+      padding: 0 13px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, .28);
+    }
+    .ym-sl-op-field::placeholder { color: rgba(255, 255, 255, .7); }
+    .ym-sl-op-keep { justify-content: space-between; width: 100%; min-height: 48px; background: none; font-size: 15px; font-weight: 600; letter-spacing: -.01em; text-align: left; }
+    .ym-sl-op-keep i { position: relative; width: 38px; height: 22px; border-radius: 11px; background: rgba(0, 0, 0, .34); transition: background .2s ease; }
+    .ym-sl-op-keep i::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .8);
+      transition: transform .22s var(--op-out), background .2s ease;
+    }
+    .ym-sl-op-keep[aria-checked="true"] i { background: #fff; }
+    .ym-sl-op-keep[aria-checked="true"] i::after { background: #26262c; transform: translateX(16px); }
+
+    @media (max-width: 480px) {
+      .ym-sl-op-value { justify-content: space-between; gap: 6px; }
+      .ym-sl-op-number { min-width: 0; }
+      .ym-sl-op-number :is(input, .ym-sl-op-reel) { font-size: 42px; }
+    }
+    @media (hover: hover) {
+      .ym-sl-op :is(.ym-sl-op-btn, .ym-sl-op-nudge, .ym-sl-op-close):hover { background: var(--op-fill-hover); }
+      .ym-sl-op .ym-sl-op-btn.danger:hover { background: #e8204e; }
+      :is(.ym-sl-op-scope, .ym-sl-op-tabs) button:hover { color: #fff; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-op, .ym-sl-op *, .ym-sl-op *::before, .ym-sl-op *::after { transition-duration: .01s !important; }
+      .ym-sl-op.hidden { transform: none; }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .ym-sl-op { background: #1b1b20; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    }
+    /* While the timing wheel is dragged, only the wheel and its value stay, so the
+       lyrics behind the panel show the new timing. Docked, nothing is behind it. */
+    .ym-sl-op :is(.ym-sl-op-head, .ym-sl-op-foot) { transition: opacity .2s ease; }
+    .ym-sl-op-clear:not(.ym-sl-options-docked) {
+      background: transparent;
+      -webkit-backdrop-filter: blur(0) saturate(1) brightness(1);
+      backdrop-filter: blur(0) saturate(1) brightness(1);
+      box-shadow: none;
+    }
+    .ym-sl-op-clear:not(.ym-sl-options-docked) :is(.ym-sl-op-head, .ym-sl-op-foot, .ym-sl-op-nudge) { opacity: 0; }
+    .ym-sl-op-clear:not(.ym-sl-options-docked) :is(.ym-sl-op-number, .ym-sl-op-ruler) {
+      filter: drop-shadow(0 1px 5px rgba(0, 0, 0, .75));
+    }
+    /* Docked in the "PiP is open" view (pip-lyrics.js) the panel is part of the
+       page: no drag offset, no close button, and never hidden, or entering
+       fullscreen would leave that view without its controls. */
+    .ym-sl-op.ym-sl-options-docked {
+      position: relative;
+      inset: auto !important;
+      z-index: auto;
+      flex: none;
+      width: 100%;
+      max-width: 620px;
+      max-height: none;
+      margin: 0 auto 4px;
+      visibility: visible;
+      opacity: 1;
+      transform: none !important;
+    }
+    .ym-sl-options-docked .ym-sl-op-head { cursor: default; touch-action: auto; }
+    .ym-sl-options-docked .ym-sl-op-close { display: none; }
+
+`;
+
+/** The Timing tab. Calls onChange with the whole offset in ms and saves nothing. */
+export function createTimingDial(onChange) {
+  const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+  const h = (tag, attrs, ...kids) => {
+    const e = document.createElement(tag);
+    if (attrs) {
+      for (const k in attrs) {
+        const v = attrs[k];
+        if (v == null) continue;
+        if (k === "class") e.className = v;
+        else if (k === "text") e.textContent = v;
+        else if (k.startsWith("on") && typeof v === "function") {
+          e.addEventListener(k.slice(2).toLowerCase(), v);
+        } else {
+          e.setAttribute(k, v);
+        }
+      }
+    }
+    for (const kid of kids) {
+      if (kid == null) continue;
+      e.appendChild(typeof kid === "string" ? document.createTextNode(kid) : kid);
+    }
+    return e;
+  };
+  const currentSettings = { globalOffsetMs: 0 };
+  const editingOffsetMode = "song";
+  const offsetVideoMs = 0;
+  const fontLinkEl = document.querySelector('link[href$="spicy-lyrics.css"]');
+  let offsetSongMs = 0;
+  function refreshGlobalTiming() {
+    dial.sync();
+    onChange(offsetSongMs + currentSettings.globalOffsetMs);
+  }
+  function setVideoOffsetMs(ms) {
+    offsetSongMs = ms;
+    refreshGlobalTiming();
+  }
+  /* ---- Options: the Timing tab ----------------------------------------------
+     A wheel that turns under a fixed needle, with the value above it as rolling
+     digits. It edits one of two offsets: this track's, in tenths of a second, or
+     the global one, in steps of 10 ms. The offsets themselves live with the rest
+     of the timing code; this only reads and sets them. */
+  const TIMING_SCOPES = {
+    // setVideoOffsetMs and refreshGlobalTiming enforce the same limits and steps.
+    track: { max: 60000, step: 100, unit: "s", show: (ms) => (ms / 1000).toFixed(1), read: (text) => parseFloat(text) * 1000 },
+    global: { max: 2000, step: 10, unit: "ms", show: String, read: parseFloat },
+  };
+  const TIMING_FONT = '"SpicyLyrics", -apple-system, "Segoe UI", sans-serif';
+  const TIMING_STEP_PX = 10;
+  const TIMING_SPRING = 17;
+
+  function signedTiming(ms, scope) {
+    return (ms > 0 ? "+" : ms < 0 ? "\u2212" : "") + TIMING_SCOPES[scope].show(Math.abs(ms));
+  }
+
+  function buildTimingDial() {
+    const icon = (path) => {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      line.setAttribute("d", path);
+      svg.appendChild(line);
+      return svg;
+    };
+    const cell = () => h("span", null, h("i"));
+    const signCell = h("span");
+    const [thousands, hundreds, tens, point, ones, zero] = Array.from({ length: 6 }, cell);
+    const digitCells = [[thousands, 3], [hundreds, 2], [tens, 1], [ones, 0]];
+    // One strip per digit, moved up and down behind a one-line window.
+    for (const [el] of digitCells) el.firstChild.textContent = Array.from("01234567890").join("\n");
+    point.firstChild.textContent = ".";
+    zero.firstChild.textContent = "0";
+    const reel = h("span", { class: "ym-sl-op-reel", "aria-hidden": "true" },
+      signCell, thousands, hundreds, tens, point, ones, zero);
+    const milli = h("i", { text: "m" });
+    const number = h("input", {
+      type: "text", inputmode: "decimal", autocomplete: "off", spellcheck: "false", "aria-label": "Offset",
+    });
+    const nudgeButton = (steps, label, title, path) => {
+      const button = h("button", { class: "ym-sl-op-nudge", type: "button", "aria-label": label, title }, icon(path));
+      let timer = 0;
+      let held = false;
+      const stop = () => clearInterval(timer);
+      button.addEventListener("pointerdown", (event) => {
+        if (event.button) return;
+        held = false;
+        clearInterval(timer);
+        // Hold to keep going.
+        timer = setTimeout(() => {
+          held = true;
+          timer = setInterval(() => nudge(steps), 70);
+        }, 380);
+      });
+      for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, stop);
+      button.addEventListener("click", () => {
+        if (!held) nudge(steps);
+        held = false;
+      });
+      return button;
+    };
+    const canvas = h("canvas");
+    const ruler = h("div", { class: "ym-sl-op-ruler", role: "slider", tabindex: "0", "aria-label": "Offset. Drag to adjust" },
+      canvas, h("span", { class: "ym-sl-op-needle", "aria-hidden": "true" }));
+    const scopeButtons = [["track", "This song"], ["global", "Every song"]].map(([id, text]) =>
+      h("button", {
+        type: "button", role: "radio", "data-scope": id, text,
+        "aria-checked": String(id === "track"), tabindex: id === "track" ? "0" : "-1",
+      }));
+    const scopeSwitch = h("div", { class: "ym-sl-op-scope", role: "radiogroup", "aria-label": "Apply timing to" }, ...scopeButtons);
+    const also = h("p");
+    const reset = h("button", { class: "ym-sl-op-btn quiet", type: "button", text: "Reset" });
+    const root = h("div", { class: "ym-sl-op-timing" },
+      h("div", { class: "ym-sl-op-value" },
+        nudgeButton(-1, "Show lyrics earlier", "Earlier", "M6 12h12"),
+        h("label", { class: "ym-sl-op-number" }, reel, number, h("span", { class: "ym-sl-op-unit" }, milli, "s")),
+        nudgeButton(1, "Show lyrics later", "Later", "M6 12h12M12 6v12")),
+      ruler,
+      h("div", { class: "ym-sl-op-foot" }, scopeSwitch, also, reset)
+    );
+
+    const ink = canvas.getContext("2d");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let scope = "track";
+    let seen = 0;        // the value last drawn, so a change from elsewhere is noticed
+    let shown = 0;       // where the wheel is, in ms, between steps while it moves
+    let wheelFrame = 0;
+    let drag = null;
+    let rolling = false; // a flick is still turning the wheel
+    let width = 0;
+    let height = 0;
+    let rolled = 0;      // where the digits are, in steps
+    let rollSpeed = 0;
+    let rollFrame = 0;
+    let rollTime = 0;
+    let mix = 0;         // 0 shows seconds, 1 shows milliseconds, between while switching
+    let mixSpeed = 0;
+
+    const current = () => scope === "global"
+      ? currentSettings.globalOffsetMs
+      : (editingOffsetMode === "video" ? offsetVideoMs : offsetSongMs);
+
+    function setValue(value) {
+      const { max, step } = TIMING_SCOPES[scope];
+      const ms = clamp(Math.round(value / step) * step, -max, max) || 0;
+      if (ms === current()) return;
+      if (scope === "track") {
+        setVideoOffsetMs(ms, true);
+        return;
+      }
+      const previous = currentSettings.globalOffsetMs;
+      currentSettings.globalOffsetMs = ms;
+      // The content script saves this once the listener lets go; see saveGlobalTiming there.
+      root.dataset.globalOffsetMs = String(ms);
+      refreshGlobalTiming(previous);
+    }
+
+    // Each tick sits on a cylinder: its distance from the needle becomes an angle, and
+    // ticks further round are narrower, shorter and dimmer.
+    function drawWheel() {
+      if (!width) return;
+      const sharp = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(width * sharp) || canvas.height !== Math.round(height * sharp)) {
+        canvas.width = Math.round(width * sharp);
+        canvas.height = Math.round(height * sharp);
+      }
+      ink.setTransform(sharp, 0, 0, sharp, 0, 0);
+      ink.clearRect(0, 0, width, height);
+
+      const radius = width * .62;
+      const eye = width * 1.5;
+      const edge = 1.42;
+      const place = (angle) => {
+        const depth = eye / (eye + radius * (1 - Math.cos(angle)));
+        return { x: width / 2 + Math.sin(angle) * radius * depth, size: depth, bend: (1 - Math.cos(angle)) * 13, turn: Math.cos(angle) };
+      };
+      const line = (from, to, y) => {
+        for (let i = 0; i <= 40; i++) {
+          const at = place(from + (to - from) * i / 40);
+          ink.lineTo(at.x, 26 + at.bend + (y - 26) * at.size);
+        }
+      };
+
+      // The surface: lit in the middle, falling into shadow at the sides.
+      const light = ink.createLinearGradient(place(-edge).x, 0, place(edge).x, 0);
+      for (const [stop, alpha] of [[0, 0], [.16, .035], [.5, .13], [.84, .035], [1, 0]]) {
+        light.addColorStop(stop, "rgba(255, 255, 255, " + alpha + ")");
+      }
+      ink.fillStyle = light;
+      ink.beginPath();
+      line(-edge, edge, 4);
+      line(edge, -edge, 48);
+      ink.fill();
+
+      const middle = shown / TIMING_SCOPES[scope].step;
+      const reach = edge * radius / TIMING_STEP_PX;
+      const ends = [TIMING_SCOPES.track, TIMING_SCOPES.global].map((kind) => kind.max / kind.step);
+      const end = Math.max(...ends);
+      ink.textAlign = "center";
+      ink.font = "500 12px " + TIMING_FONT;
+      ink.fillStyle = "#fff";
+      for (let i = Math.max(-end, Math.ceil(middle - reach)); i <= Math.min(end, middle + reach); i++) {
+        const steps = Math.abs(i);
+        // The two scales end in different places. Past its own end, a scale fades with the switch.
+        const there = (steps <= ends[0] ? 1 - mix : 0) + (steps <= ends[1] ? mix : 0);
+        if (there < .01) continue;
+        const at = place((i - middle) * TIMING_STEP_PX / radius);
+        const big = i % 10 === 0;
+        const half = (big ? 14 : 7) * at.size;
+        const thick = Math.max(.7, 2 * at.turn);
+        ink.globalAlpha = there * Math.min(1, at.turn * 1.15) * (big ? 1 : .55);
+        ink.fillRect(at.x - thick / 2, 26 + at.bend - half, thick, half * 2);
+        if (!big) continue;
+        const sign = i > 0 ? "+" : i < 0 ? "\u2212" : "";
+        const alpha = clamp(at.turn * 1.6 - .5, 0, .9);
+        ink.save();
+        ink.translate(at.x, 26 + at.bend + 42 * at.size);
+        ink.scale(at.turn * at.size, at.size);
+        if (!i) {
+          ink.globalAlpha = alpha;
+          ink.fillText("0", 0, 0);
+        } else {
+          // Seconds roll out as milliseconds roll in.
+          for (const [text, part, from, last] of [[steps / 10, 1 - mix, -11, ends[0]], [steps * 10, mix, 11, ends[1]]]) {
+            if (part < .01 || steps > last) continue;
+            ink.globalAlpha = alpha * part * part;
+            ink.fillText(sign + text, 0, from * (1 - part));
+          }
+        }
+        ink.restore();
+      }
+      ink.globalAlpha = 1;
+    }
+
+    function sizeCell(el, amount, em) {
+      // Changing a width moves the whole row, so skip it unless a digit is coming or going.
+      const next = (amount * em).toFixed(3);
+      if (el.dataset.width === next) return;
+      el.dataset.width = next;
+      el.style.width = next + "em";
+      el.style.opacity = String(amount * amount);
+    }
+
+    function drawDigits() {
+      const count = Math.abs(rolled);
+      const sign = rolled < 0 ? "\u2212" : "+";
+      if (signCell.textContent !== sign) signCell.textContent = sign;
+      sizeCell(signCell, clamp(count, 0, 1), .62);
+      for (const [el, power] of digitCells) {
+        const unit = 10 ** power;
+        // A digit turns together with the one after it, as that one passes 9.
+        const digit = Math.floor(count / unit) % 10 + (power ? clamp(count % unit - (unit - 1), 0, 1) : count % 1);
+        el.firstChild.style.transform = "translateY(" + (-digit * 1.05) + "em)";
+        // Seconds always show two digits, like 0.0. Ones milliseconds don't need roll up and out,
+        // clipped so the next digit on the strip does not show under them.
+        const needed = clamp(count - (unit - 1), 0, 1);
+        const leaving = power < 2 && mix < 1 ? mix * (1 - needed) : 0;
+        el.style.transform = leaving ? "translateY(" + (-leaving * 1.05) + "em)" : "";
+        el.style.clipPath = leaving ? "inset(0 -1em)" : "";
+        sizeCell(el, Math.max(power < 2 ? 1 - mix : 0, needed), .63);
+      }
+      sizeCell(point, 1 - mix, .25);
+      sizeCell(zero, mix, .63);
+      sizeCell(milli, mix, .9);
+      point.firstChild.style.transform = "translateY(" + (-mix * 1.05) + "em)";
+      zero.firstChild.style.transform = "translateY(" + ((1 - mix) * 1.05) + "em)";
+    }
+
+    function restDigits() {
+      cancelAnimationFrame(rollFrame);
+      rollFrame = rollSpeed = mixSpeed = 0;
+      mix = scope === "global" ? 1 : 0;
+      rolled = current() / TIMING_SCOPES[scope].step;
+      reel.classList.remove("rolling");
+      drawDigits();
+      drawWheel();
+    }
+
+    // The digits glide to the value on a spring with no bounce, so they always come to
+    // rest on a whole number, even while the wheel is held between two steps.
+    function rollDigits() {
+      if (still.matches) return restDigits();
+      if (rollFrame) return;
+      rollTime = performance.now();
+      reel.classList.add("rolling");
+      const go = (now) => {
+        const time = clamp((now - rollTime) / 1000, 0, .05);
+        const goal = current() / TIMING_SCOPES[scope].step;
+        const unit = scope === "global" ? 1 : 0;
+        const mixing = mix !== unit;
+        const spring = (at, speed, to) => {
+          const push = (speed + TIMING_SPRING * (at - to)) * time;
+          const fade = Math.exp(-TIMING_SPRING * time);
+          return [to + (at - to + push) * fade, (speed - TIMING_SPRING * push) * fade];
+        };
+        rollTime = now;
+        [rolled, rollSpeed] = spring(rolled, rollSpeed, goal);
+        [mix, mixSpeed] = spring(mix, mixSpeed, unit);
+        if (Math.abs(rolled - goal) < .003 && Math.abs(rollSpeed) < .05 && Math.abs(mix - unit) < .003) {
+          restDigits();
+          return;
+        }
+        drawDigits();
+        if (mixing) drawWheel();
+        rollFrame = requestAnimationFrame(go);
+      };
+      rollFrame = requestAnimationFrame(go);
+    }
+
+    // While the wheel is dragged, the panel fades to only the wheel and its value, so
+    // the lyrics behind it can be watched. It comes back a moment after the wheel
+    // stops, which keeps it from flickering between two drags.
+    let clearTimer = 0;
+    function seeThrough(on) {
+      clearTimeout(clearTimer);
+      const panel = root.closest(".ym-sl-options-overlay");
+      if (on) panel?.classList.add("ym-sl-op-clear");
+      else clearTimer = setTimeout(() => panel?.classList.remove("ym-sl-op-clear"), 400);
+    }
+
+    // Turn the wheel to the current value.
+    function settle() {
+      cancelAnimationFrame(wheelFrame);
+      rolling = false;
+      let last = performance.now();
+      const go = (now) => {
+        const rest = current() - shown;
+        const time = clamp(now - last, 0, 50);
+        last = now;
+        if (still.matches || Math.abs(rest) < TIMING_SCOPES[scope].step / 20) {
+          shown = current();
+          if (!drag) seeThrough(false);
+        } else {
+          shown += rest * (1 - Math.exp(-time / 50));
+          wheelFrame = requestAnimationFrame(go);
+        }
+        drawWheel();
+      };
+      go(last);
+    }
+
+    function drawText() {
+      const ms = current();
+      const { max, unit } = TIMING_SCOPES[scope];
+      const globalMs = currentSettings.globalOffsetMs;
+      if (document.activeElement !== number) number.value = signedTiming(ms, scope);
+      also.textContent = scope === "track" && globalMs ? signedTiming(globalMs, "global") + " ms on every song" : "";
+      reset.hidden = !ms;
+      ruler.setAttribute("aria-valuemin", String(-max));
+      ruler.setAttribute("aria-valuemax", String(max));
+      ruler.setAttribute("aria-valuenow", String(ms));
+      ruler.setAttribute("aria-valuetext", signedTiming(ms, scope) + " " + unit + (ms ? (ms > 0 ? ", later" : ", earlier") : ""));
+    }
+
+    // Runs after every offset change, from this control or from anywhere else.
+    function sync() {
+      // A value from another tab or a new track is not the listener's edit to save.
+      if (root.dataset.globalOffsetMs !== undefined && Number(root.dataset.globalOffsetMs) !== currentSettings.globalOffsetMs) {
+        delete root.dataset.globalOffsetMs;
+      }
+      drawText();
+      if (current() === seen) return;
+      seen = current();
+      if (root.closest(".ym-sl-options-overlay.hidden:not(.ym-sl-options-docked)")) {
+        rest();
+        return;
+      }
+      rollDigits();
+      if (!drag && !rolling) settle();
+    }
+
+    // Show the current value at once, with nothing moving.
+    function rest() {
+      cancelAnimationFrame(wheelFrame);
+      rolling = false;
+      drag = null;
+      seeThrough(false);
+      seen = shown = current();
+      drawText();
+      restDigits();
+    }
+
+    function nudge(steps) {
+      rolling = false;
+      setValue(current() + steps * TIMING_SCOPES[scope].step);
+      settle();
+    }
+
+    function turnWheel(ms) {
+      const { max } = TIMING_SCOPES[scope];
+      shown = clamp(ms, -max, max);
+      setValue(shown);
+      drag && (drag.value = current());
+      drawWheel();
+    }
+
+    ruler.addEventListener("pointerdown", (event) => {
+      if (event.button || !event.isPrimary) return;
+      cancelAnimationFrame(wheelFrame);
+      rolling = false;
+      // Finish any slide first, so a press of + right before the drag still counts.
+      shown = current();
+      drawWheel();
+      clearTimeout(clearTimer);
+      drag = { id: event.pointerId, from: event.clientX, x: event.clientX, time: event.timeStamp, speed: 0, value: shown };
+      // Last, because it throws when the pointer is already gone.
+      ruler.setPointerCapture(event.pointerId);
+    });
+    ruler.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      // The track changed under the pointer: carry on from its value, not the old one.
+      if (current() !== drag.value) shown = current();
+      if (Math.abs(event.clientX - drag.from) > 3) seeThrough(true);
+      const move = event.clientX - drag.x;
+      drag.speed = drag.speed * .6 + (move / Math.max(1, event.timeStamp - drag.time)) * .4;
+      drag.x = event.clientX;
+      drag.time = event.timeStamp;
+      turnWheel(shown - move * TIMING_SCOPES[scope].step / TIMING_STEP_PX);
+    });
+    const release = (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      // A flick keeps turning, then lands on a step.
+      let speed = event.timeStamp - drag.time > 60 || still.matches ? 0 : drag.speed;
+      let last = performance.now();
+      let value = drag.value;
+      drag = null;
+      rolling = true;
+      const roll = (now) => {
+        const { max, step } = TIMING_SCOPES[scope];
+        const time = clamp(now - last, 0, 40);
+        last = now;
+        speed *= Math.pow(.995, time);
+        if (current() !== value || Math.abs(speed) < .06 || Math.abs(shown) === max) {
+          settle();
+          return;
+        }
+        turnWheel(shown - speed * time * step / TIMING_STEP_PX);
+        value = current();
+        wheelFrame = requestAnimationFrame(roll);
+      };
+      wheelFrame = requestAnimationFrame(roll);
+    };
+    ruler.addEventListener("pointerup", release);
+    ruler.addEventListener("pointercancel", release);
+    ruler.addEventListener("keydown", (event) => {
+      const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[event.key];
+      if (!steps) return;
+      event.preventDefault();
+      event.stopPropagation();
+      nudge(steps);
+    });
+
+    let entered = false;
+    number.addEventListener("focus", () => {
+      entered = true;
+      number.select();
+    });
+    number.addEventListener("click", () => {
+      if (entered) number.select();
+      entered = false;
+    });
+    number.addEventListener("input", () => {
+      const ms = TIMING_SCOPES[scope].read(number.value.replace("\u2212", "-").replace(",", "."));
+      if (Number.isFinite(ms)) setValue(ms);
+    });
+    number.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") number.blur();
+      const steps = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+      if (!steps) return;
+      event.preventDefault();
+      nudge(steps);
+      number.value = signedTiming(current(), scope);
+    });
+    number.addEventListener("blur", drawText);
+    reset.addEventListener("click", () => {
+      rolling = false;
+      setValue(0);
+      ruler.focus({ preventScroll: true });
+    });
+
+    function pickScope(button) {
+      const before = TIMING_SCOPES[scope].step;
+      if (button.dataset.scope === scope) return;
+      scope = button.dataset.scope;
+      scopeSwitch.dataset.scope = scope;
+      for (const other of scopeButtons) {
+        other.setAttribute("aria-checked", String(other === button));
+        other.tabIndex = other === button ? 0 : -1;
+      }
+      // Keep the wheel where it is, then turn it to the other value.
+      shown = shown / before * TIMING_SCOPES[scope].step;
+      seen = current();
+      drawText();
+      settle();
+      rollDigits();
+    }
+    scopeButtons.forEach((button, i) => {
+      button.addEventListener("click", () => pickScope(button));
+      button.addEventListener("keydown", (event) => {
+        if (!event.key.startsWith("Arrow")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next = scopeButtons[1 - i];
+        next.focus();
+        pickScope(next);
+      });
+    });
+
+    new ResizeObserver(() => {
+      width = ruler.clientWidth;
+      height = ruler.clientHeight;
+      drawWheel();
+    }).observe(ruler);
+    // The wheel's numbers are drawn, not laid out, so they need a redraw once the font is in.
+    fontLinkEl?.addEventListener("load", () => {
+      document.fonts.load("500 12px " + TIMING_FONT).then(drawWheel).catch(() => {});
+    });
+    rest();
+    return { el: root, sync, rest };
+  }
+  const dial = buildTimingDial();
+  return dial;
+}
