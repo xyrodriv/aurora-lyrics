@@ -6865,6 +6865,10 @@
     .ym-sl-op-btn:active { transform: scale(.96); }
     .ym-sl-op-btn.quiet { padding: 0 9px; background: transparent; }
     .ym-sl-op-btn.danger { background: #d5123f; }
+    .ym-sl-op-quality { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+    .ym-sl-op-quality .ym-sl-op-btn { flex: 1 0 auto; padding: 0 10px; }
+    .ym-sl-op .ym-sl-op-quality .ym-sl-op-btn[aria-checked="true"] { background: #fff; color: #1b1b20; }
+    .ym-sl-op-share .ym-sl-op-quality-note { margin-top: 12px; font-size: 13px; }
     .ym-sl-op-field {
       flex: 1 1 0;
       min-width: 0;

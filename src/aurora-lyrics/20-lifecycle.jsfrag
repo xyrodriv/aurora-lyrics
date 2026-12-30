@@ -132,6 +132,7 @@
     // Immediate: teardown is removing this script's UI, so a 220ms fade could
     // leave the overlay behind if the context goes away first.
     exitFullscreenMode(true);
+    stopVideoQuality();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     stopHousekeeping();

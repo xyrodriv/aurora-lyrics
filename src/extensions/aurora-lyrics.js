@@ -9520,6 +9520,10 @@
     .ym-sl-op-btn:active { transform: scale(.96); }
     .ym-sl-op-btn.quiet { padding: 0 9px; background: transparent; }
     .ym-sl-op-btn.danger { background: #d5123f; }
+    .ym-sl-op-quality { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+    .ym-sl-op-quality .ym-sl-op-btn { flex: 1 0 auto; padding: 0 10px; }
+    .ym-sl-op .ym-sl-op-quality .ym-sl-op-btn[aria-checked="true"] { background: #fff; color: #1b1b20; }
+    .ym-sl-op-share .ym-sl-op-quality-note { margin-top: 12px; font-size: 13px; }
     .ym-sl-op-field {
       flex: 1 1 0;
       min-width: 0;
@@ -10791,6 +10795,7 @@
         optionRow("Cached lyrics", [songCacheStatus, cacheWarning],
           h("div", { class: "ym-sl-op-actions" }, cacheClear), cacheChoices),
       ]],
+      ["video", "Video", [buildVideoQuality()]],
     ];
     const optionTabs = optionSections.map(([id, label], index) => {
       const tab = h("button", {
@@ -10877,6 +10882,7 @@
           chooseCache(false);
           timingDial.rest();
           refreshFileTabState();
+          renderVideoQuality();
         }
         wasClosed = closed;
       }).observe(optionsOverlay, { attributes: true, attributeFilter: ["class"] });
@@ -26302,6 +26308,7 @@
     // Immediate: teardown is removing this script's UI, so a 220ms fade could
     // leave the overlay behind if the context goes away first.
     exitFullscreenMode(true);
+    stopVideoQuality();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     stopHousekeeping();
@@ -26415,6 +26422,193 @@
     tabMountParent = null;
     jumpButton = null;
     detachMessageListener();
+  }
+
+  /* ===================== video quality ===================== */
+  // YouTube Music has no quality menu, but its player still accepts one. "auto"
+  // leaves the player alone.
+  const VIDEO_QUALITY_KEY = "ym-sl-video-quality";
+  const VIDEO_QUALITY_HEIGHTS = {
+    tiny: 144, small: 240, medium: 360, large: 480, hd720: 720, hd1080: 1080,
+    hd1440: 1440, hd2160: 2160, hd2880: 2880, hd4320: 4320, highres: 4320,
+  };
+  const VIDEO_QUALITY_CHOICES = [
+    ["auto", "Auto"], ["large", "480p"], ["hd720", "720p"], ["hd1080", "1080p"],
+    ["hd1440", "1440p"], ["hd2160", "4K"], ["hd4320", "8K"],
+  ];
+  const VIDEO_LOAD_METHODS = [
+    "loadVideoByPlayerVars", "cueVideoByPlayerVars", "preloadVideoByPlayerVars",
+    "queueNextVideo", "enqueueVideoByPlayerVars",
+  ];
+  let videoQualityChoice = "auto";
+  let videoQualityPlayer = null;
+  let videoQualityRestore = null;
+  let videoQualityTimer = 0;
+  let videoQualityRefreshedId = "";
+  let videoQualityUI = null;
+
+  const videoQualityLabel = (level) => {
+    const height = VIDEO_QUALITY_HEIGHTS[level];
+    return { 2160: "4K", 2880: "5K", 4320: "8K" }[height] || (height ? height + "p" : "");
+  };
+  const wantsAbove1080 = () => VIDEO_QUALITY_HEIGHTS[videoQualityChoice] > 1080;
+
+  // The best level at or under the choice, or the lowest one when all are above it.
+  function pickVideoQuality(choice, available) {
+    const levels = available.filter((level) => VIDEO_QUALITY_HEIGHTS[level])
+      .sort((a, b) => VIDEO_QUALITY_HEIGHTS[b] - VIDEO_QUALITY_HEIGHTS[a]);
+    return levels.find((level) => VIDEO_QUALITY_HEIGHTS[level] <= VIDEO_QUALITY_HEIGHTS[choice]) || levels.at(-1) || "";
+  }
+
+  // A gapless load only offers levels up to 1080p, so ask for a normal one when
+  // the choice is higher. Songs without a video keep gapless playback.
+  function hookVideoLoads(player) {
+    const hooks = VIDEO_LOAD_METHODS.filter((name) => typeof player[name] === "function").map((name) => {
+      const original = player[name];
+      const wrapped = function (vars, ...rest) {
+        const hasVideo = vars && typeof vars === "object" && ![true, 1, "1", "True"].includes(vars.audio_only);
+        return original.call(this, hasVideo && wantsAbove1080() ? { ...vars, prefer_gapless: false } : vars, ...rest);
+      };
+      player[name] = wrapped;
+      return () => { if (player[name] === wrapped) player[name] = original; };
+    });
+    return () => hooks.forEach((restore) => restore());
+  }
+
+  async function connectVideoQualityPlayer() {
+    const player = await document.querySelector("ytmusic-player")?.getPlayer?.();
+    if (!player || player === videoQualityPlayer) return;
+    videoQualityRestore?.();
+    videoQualityPlayer = player;
+    videoQualityRestore = hookVideoLoads(player);
+  }
+
+  // The level list arrives a moment after the video does, hence the retries.
+  function applyVideoQuality(tries = 12) {
+    clearTimeout(videoQualityTimer);
+    if (videoQualityChoice === "auto") {
+      renderVideoQuality();
+      return;
+    }
+    connectVideoQualityPlayer().then(() => {
+      clearTimeout(videoQualityTimer);
+      const player = videoQualityPlayer;
+      if (videoQualityChoice === "auto" || adBreakIsPlaying()) return;
+      const available = player?.getAvailableQualityLevels?.() || [];
+      const target = pickVideoQuality(videoQualityChoice, available);
+      if (!target) {
+        if (tries > 0) videoQualityTimer = setTimeout(applyVideoQuality, 400, tries - 1);
+        return;
+      }
+      const response = player.getPlayerResponse?.();
+      if (response?.videoDetails?.musicVideoType === "MUSIC_VIDEO_TYPE_ATV") return;
+      const id = player.getVideoData?.()?.video_id || "";
+      const best = Math.max(...available.map((level) => VIDEO_QUALITY_HEIGHTS[level] || 0));
+      // This video was loaded gapless before the choice was made. Ask once more.
+      if (wantsAbove1080() && best <= 1080 && id !== videoQualityRefreshedId &&
+          response?.streamingData?.adaptiveFormats?.some((format) => format.height > 1080)) {
+        videoQualityRefreshedId = id;
+        player.updateVideoData?.({ prefer_gapless: false }, true);
+        videoQualityTimer = setTimeout(applyVideoQuality, 1000, tries);
+        return;
+      }
+      player.setPlaybackQualityRange?.(target, target);
+    }).catch((error) => alWarn("video quality failed:", error)).finally(renderVideoQuality);
+  }
+
+  function setVideoQuality(choice) {
+    const wasAuto = videoQualityChoice === "auto";
+    videoQualityChoice = choice;
+    videoQualityRefreshedId = "";
+    try { window.localStorage.setItem(VIDEO_QUALITY_KEY, choice); } catch (_) {}
+    if (choice === "auto" && !wasAuto) releaseVideoQuality();
+    applyVideoQuality();
+  }
+
+  // The player remembers the last level it was given, so hand control back.
+  function releaseVideoQuality() {
+    try { videoQualityPlayer?.setPlaybackQualityRange?.("auto", "auto"); } catch (_) {}
+  }
+
+  function onVideoQualityEvent(event) {
+    if (event.target?.tagName !== "VIDEO") return;
+    if (event.type === "loadedmetadata") applyVideoQuality();
+    else renderVideoQuality();
+  }
+
+  function startVideoQuality() {
+    try {
+      const saved = window.localStorage.getItem(VIDEO_QUALITY_KEY);
+      if (VIDEO_QUALITY_CHOICES.some(([value]) => value === saved)) videoQualityChoice = saved;
+    } catch (_) {}
+    // Media events do not bubble, but they can be captured.
+    document.addEventListener("loadedmetadata", onVideoQualityEvent, true);
+    document.addEventListener("resize", onVideoQualityEvent, true);
+    applyVideoQuality();
+  }
+
+  function stopVideoQuality() {
+    clearTimeout(videoQualityTimer);
+    document.removeEventListener("loadedmetadata", onVideoQualityEvent, true);
+    document.removeEventListener("resize", onVideoQualityEvent, true);
+    if (videoQualityChoice !== "auto") releaseVideoQuality();
+    videoQualityChoice = "auto";
+    videoQualityRestore?.();
+    videoQualityRestore = videoQualityPlayer = videoQualityUI = null;
+  }
+
+  function buildVideoQuality() {
+    const status = h("p", { role: "status" });
+    const buttons = VIDEO_QUALITY_CHOICES.map(([value, label]) =>
+      h("button", { type: "button", role: "radio", class: "ym-sl-op-btn", "data-quality": value, text: label }));
+    const group = h("div", { class: "ym-sl-op-quality", role: "radiogroup", "aria-label": "Video quality" }, ...buttons);
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => setVideoQuality(button.dataset.quality));
+      button.addEventListener("keydown", (event) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const shown = buttons.filter((item) => !item.hidden);
+        const next = shown[(shown.indexOf(button) + step + shown.length) % shown.length];
+        next.focus({ preventScroll: true });
+        next.click();
+      });
+    });
+    const note = h("p", { class: "ym-sl-op-quality-note" });
+    videoQualityUI = { status, buttons, note };
+    renderVideoQuality();
+    return h("div", { class: "ym-sl-op-share" }, h("h3", { text: "Video quality" }), status, group, note);
+  }
+
+  function renderVideoQuality() {
+    if (!videoQualityUI) return;
+    const { status, buttons, note } = videoQualityUI;
+    const player = videoQualityPlayer || document.getElementById("movie_player");
+    const hasVideo = player?.getPlayerResponse?.()?.videoDetails?.musicVideoType !== "MUSIC_VIDEO_TYPE_ATV";
+    const best = hasVideo ? pickVideoQuality("highres", player?.getAvailableQualityLevels?.() || []) : "";
+    const now = videoQualityLabel(player?.getPlaybackQuality?.());
+    status.textContent = adBreakIsPlaying() ? "Waiting for the ad to end."
+      : best && now ? `Playing in ${now}. This video goes up to ${videoQualityLabel(best)}.`
+        : "This song has no video.";
+
+    // Without a video there is no limit to go by, so every choice shows.
+    const limit = VIDEO_QUALITY_HEIGHTS[best] || Infinity;
+    const shown = buttons.filter((button) => {
+      button.hidden = VIDEO_QUALITY_HEIGHTS[button.dataset.quality] > limit;
+      return !button.hidden;
+    });
+    // A choice this video can't reach stays saved, and the best one here is lit.
+    const picked = shown.find((button) => button.dataset.quality === videoQualityChoice);
+    const lit = picked || shown.at(-1);
+    for (const button of buttons) {
+      button.setAttribute("aria-checked", String(button === lit));
+      button.tabIndex = button === lit ? 0 : -1;
+    }
+    note.textContent = !picked ? `You picked ${videoQualityLabel(videoQualityChoice)}. Videos that have it will use it.`
+      : videoQualityChoice === "auto" ? "YouTube Music picks the quality."
+        : wantsAbove1080() ? "Uses a lot more data. Videos without it play at their best quality."
+          : "Videos without it play at the closest quality below.";
   }
 
   /* ===================== AMLL (Apple-Music-style) renderer =====================
@@ -30574,6 +30768,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // the control feels native. Registered after buildUI() because the redirect
     // needs panelEl, which buildUI() creates.
     installNativeFullscreenRedirect();
+    startVideoQuality();
     window.postMessage({ type: "ytmod-settings-request", id: EXT_ID }, "*");
     // Also pull Aurora Bloom's settings so the MV blurred-backdrop brightness
     // (whose slider lives in that add-on) is right even if its panel is never

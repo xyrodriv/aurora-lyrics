@@ -602,6 +602,7 @@
         optionRow("Cached lyrics", [songCacheStatus, cacheWarning],
           h("div", { class: "ym-sl-op-actions" }, cacheClear), cacheChoices),
       ]],
+      ["video", "Video", [buildVideoQuality()]],
     ];
     const optionTabs = optionSections.map(([id, label], index) => {
       const tab = h("button", {
@@ -688,6 +689,7 @@
           chooseCache(false);
           timingDial.rest();
           refreshFileTabState();
+          renderVideoQuality();
         }
         wasClosed = closed;
       }).observe(optionsOverlay, { attributes: true, attributeFilter: ["class"] });

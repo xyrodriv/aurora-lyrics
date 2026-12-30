@@ -9,6 +9,7 @@
     // the control feels native. Registered after buildUI() because the redirect
     // needs panelEl, which buildUI() creates.
     installNativeFullscreenRedirect();
+    startVideoQuality();
     window.postMessage({ type: "ytmod-settings-request", id: EXT_ID }, "*");
     // Also pull Aurora Bloom's settings so the MV blurred-backdrop brightness
     // (whose slider lives in that add-on) is right even if its panel is never
