@@ -8,8 +8,7 @@
         "**Animated artist banners**\nArtist pages now play the artist's moving banner from Apple Music when there is one. The background follows its colors.",
         "**Artist logos**\nSee the artist's own logo instead of their name when Apple Music has one.",
         "**Aurora sky**\nA new background made of soft curtains of light in the colors of your music. On music videos it follows the video live, with each color where it is on screen. Pick it under Background style in the Dynamic add-on, then change its speed, wave height and glow.",
-        "**Video quality**\nPick the quality your music videos play in, up to 8K when the video has it. Find it in the Video tab under Options.",
-        "**A welcome tour**\nThe welcome page now has a player you can try out. It shows where Options is and helps you pin Aurora Lyrics. Open it again any time from the popup."
+        "**Video quality**\nPick the quality your music videos play in, up to 8K when the video has it. Find it in the Video tab under Options."
       ],
       "improvements": [
         "**Matching credits**\nThe credits under the lyrics now look the same in every lyric style.",
