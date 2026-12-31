@@ -4852,7 +4852,10 @@ var LyricPlayerBase = class extends EventTarget {
     const result = this.layoutCalculator.commit(session, ctx.scrollOffset);
     if (result.hasInterlude && canDisplayInterlude && interlude) {
       const nextLineIndex = interlude.anchorLineIndex + 1;
-      const targetX = this.currentLyricGroups[nextLineIndex]?.mainLine.getLine().isDuet ?? false ? this.size[0] - this.layoutState.interludeDotsSize[0] : 0;
+      // Aurora: the dots lead into the next line, so they start where it does.
+      const nextLine = this.currentLyricGroups[nextLineIndex]?.mainLine.getLine();
+      const dotsRoom = this.size[0] - this.layoutState.interludeDotsSize[0];
+      const targetX = nextLine?.isCentered ? dotsRoom / 2 : nextLine?.isDuet ? dotsRoom : 0;
       this.interludeDots.setTransform(targetX, result.interludeY + dotMargin, strategy.snapPosY || !this.getEnableSpring());
     }
     const visual = this.visualFrame;
@@ -5810,6 +5813,7 @@ var LyricLineGroup = class extends LyricLineGroupBase {
     this.element.className = lyric_player_module_default.lyricLineWrapper;
     this.element.dataset.amllRole = "line-wrapper";
     if (mainLine.getLine().isDuet) this.element.classList.add(lyric_player_module_default.isDuetWrapper);
+    if (mainLine.getLine().isCentered) this.element.classList.add("aurora-centered");
     this.element.appendChild(mainLine.getElement());
     this.posY.setPosition(window.innerHeight * 2);
     lyricPlayer.resizeObserver.observe(this.element);

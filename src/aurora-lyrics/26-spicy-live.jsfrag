@@ -182,6 +182,7 @@
           StartTime: leadStart,
           EndTime: leadEnd,
           OppositeAligned: !!(line && line.OppositeAligned),
+          Centered: !!(line && line.Centered),
           __ymIndex: index,
           Singer: line.Singer || null,
           // NOT `Background`: Spicy's line cleaner treats any line with a

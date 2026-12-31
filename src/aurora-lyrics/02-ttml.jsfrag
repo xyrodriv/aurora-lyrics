@@ -229,6 +229,22 @@
     return agents;
   }
 
+  // Voices that belong to no single side: everyone together (type "group") and
+  // tags or ad-libs (type "other"). Go by the type, not the id: "v3" is just as
+  // often a third solo singer. v1000 and v2000 are the ids Apple uses for the
+  // two, so they count when a file leaves the type out.
+  function parseCenteredAgents(xml) {
+    const types = new Map([["v1000", "group"], ["v2000", "other"]]);
+    const agentRe = /<ttm:agent\b([^>]*)>/gi;
+    let match;
+    while ((match = agentRe.exec(xml))) {
+      const attrs = attrsOf(match[1]);
+      const id = attrs["xml:id"] || attrs.id || "";
+      if (id && attrs.type) types.set(id, attrs.type.toLowerCase());
+    }
+    return new Set([...types].filter(([, type]) => type === "group" || type === "other").map(([id]) => id));
+  }
+
   // A singer's name belongs above the FIRST line they sing, not on every line of
   // their part, so each run of lines gets one label. The lead is labelled the
   // same way, so a song that opens on its artist shows that artist above the
@@ -238,7 +254,7 @@
     if (!agents || !agents.size) return;
     let previousPart = null;
     for (const line of lines) {
-      const part = line.oppositeAligned
+      const part = line.oppositeAligned || line.centered
         ? line.agent || "v2"
         : primaryAgent || "lead";
       const startsRun = part !== previousPart;
@@ -281,19 +297,30 @@
       if (agent) agentCounts.set(agent, (agentCounts.get(agent) || 0) + 1);
     }
 
+    // Shared voices sit in the middle, unless they sing most of the song: then
+    // they are its lead and keep the lead's side.
+    const centeredAgents = parseCenteredAgents(xml);
+    let agentedLines = 0;
+    let centeredLines = 0;
+    for (const [agent, count] of agentCounts) {
+      agentedLines += count;
+      if (centeredAgents.has(agent)) centeredLines += count;
+    }
+    if (centeredLines * 2 > agentedLines) centeredAgents.clear();
+
     // The primary artist is the one with the most timed lines. Ties keep the
     // first-seen agent (harmless); the case that matters is a duet opening on the
     // partner's line, where the majority vote still lands on the real lead.
     let primaryAgent = "";
     let primaryCount = -1;
     for (const [agent, count] of agentCounts) {
-      if (count > primaryCount) {
+      if (count > primaryCount && !centeredAgents.has(agent)) {
         primaryCount = count;
         primaryAgent = agent;
       }
     }
     if (!primaryAgent) {
-      const firstAgented = rawLines.find((l) => l.agent);
+      const firstAgented = rawLines.find((l) => l.agent && !centeredAgents.has(l.agent));
       primaryAgent = firstAgented ? firstAgented.agent : "";
     }
 
@@ -407,7 +434,8 @@
         // Which singer the line points at. The names live in the head, so this
         // id is resolved into a label by attachSingerLabels below.
         agent,
-        oppositeAligned: !!agent && !!primaryAgent && agent !== primaryAgent,
+        oppositeAligned: !!agent && !!primaryAgent && agent !== primaryAgent && !centeredAgents.has(agent),
+        centered: centeredAgents.has(agent),
         // True when the line carried at least one genuinely-timed span. Lines
         // without it are rendered as a static block, not karaoke.
         timed: hasSpanTiming,
@@ -599,6 +627,7 @@
           LineTimed: true,
           Timed: true,
           OppositeAligned: !!line.oppositeAligned,
+          Centered: !!line.centered,
           Singer: line.singer || null,
           Lead: {
             StartTime: line.start,
@@ -613,6 +642,7 @@
         LineTimed: !hasWordTiming,
         Timed: !!(line.timed || line.positioned),
         OppositeAligned: !!line.oppositeAligned,
+        Centered: !!line.centered,
         Singer: line.singer || null,
         Lead: {
           StartTime: line.start,

@@ -408,6 +408,22 @@
     return agents;
   }
 
+  // Voices that belong to no single side: everyone together (type "group") and
+  // tags or ad-libs (type "other"). Go by the type, not the id: "v3" is just as
+  // often a third solo singer. v1000 and v2000 are the ids Apple uses for the
+  // two, so they count when a file leaves the type out.
+  function parseCenteredAgents(xml) {
+    const types = new Map([["v1000", "group"], ["v2000", "other"]]);
+    const agentRe = /<ttm:agent\b([^>]*)>/gi;
+    let match;
+    while ((match = agentRe.exec(xml))) {
+      const attrs = attrsOf(match[1]);
+      const id = attrs["xml:id"] || attrs.id || "";
+      if (id && attrs.type) types.set(id, attrs.type.toLowerCase());
+    }
+    return new Set([...types].filter(([, type]) => type === "group" || type === "other").map(([id]) => id));
+  }
+
   // A singer's name belongs above the FIRST line they sing, not on every line of
   // their part, so each run of lines gets one label. The lead is labelled the
   // same way, so a song that opens on its artist shows that artist above the
@@ -417,7 +433,7 @@
     if (!agents || !agents.size) return;
     let previousPart = null;
     for (const line of lines) {
-      const part = line.oppositeAligned
+      const part = line.oppositeAligned || line.centered
         ? line.agent || "v2"
         : primaryAgent || "lead";
       const startsRun = part !== previousPart;
@@ -460,19 +476,30 @@
       if (agent) agentCounts.set(agent, (agentCounts.get(agent) || 0) + 1);
     }
 
+    // Shared voices sit in the middle, unless they sing most of the song: then
+    // they are its lead and keep the lead's side.
+    const centeredAgents = parseCenteredAgents(xml);
+    let agentedLines = 0;
+    let centeredLines = 0;
+    for (const [agent, count] of agentCounts) {
+      agentedLines += count;
+      if (centeredAgents.has(agent)) centeredLines += count;
+    }
+    if (centeredLines * 2 > agentedLines) centeredAgents.clear();
+
     // The primary artist is the one with the most timed lines. Ties keep the
     // first-seen agent (harmless); the case that matters is a duet opening on the
     // partner's line, where the majority vote still lands on the real lead.
     let primaryAgent = "";
     let primaryCount = -1;
     for (const [agent, count] of agentCounts) {
-      if (count > primaryCount) {
+      if (count > primaryCount && !centeredAgents.has(agent)) {
         primaryCount = count;
         primaryAgent = agent;
       }
     }
     if (!primaryAgent) {
-      const firstAgented = rawLines.find((l) => l.agent);
+      const firstAgented = rawLines.find((l) => l.agent && !centeredAgents.has(l.agent));
       primaryAgent = firstAgented ? firstAgented.agent : "";
     }
 
@@ -586,7 +613,8 @@
         // Which singer the line points at. The names live in the head, so this
         // id is resolved into a label by attachSingerLabels below.
         agent,
-        oppositeAligned: !!agent && !!primaryAgent && agent !== primaryAgent,
+        oppositeAligned: !!agent && !!primaryAgent && agent !== primaryAgent && !centeredAgents.has(agent),
+        centered: centeredAgents.has(agent),
         // True when the line carried at least one genuinely-timed span. Lines
         // without it are rendered as a static block, not karaoke.
         timed: hasSpanTiming,
@@ -778,6 +806,7 @@
           LineTimed: true,
           Timed: true,
           OppositeAligned: !!line.oppositeAligned,
+          Centered: !!line.centered,
           Singer: line.singer || null,
           Lead: {
             StartTime: line.start,
@@ -792,6 +821,7 @@
         LineTimed: !hasWordTiming,
         Timed: !!(line.timed || line.positioned),
         OppositeAligned: !!line.oppositeAligned,
+        Centered: !!line.centered,
         Singer: line.singer || null,
         Lead: {
           StartTime: line.start,
@@ -6730,6 +6760,18 @@
       text-align: right;
       transform-origin: right center;
     }
+    /* Lines everyone sings, and tags, sit in the middle. */
+    #ym-sl-panel.SpicyRenderer .SpicyLyricsScrollContainer .line.Centered.Centered {
+      width: 100%;
+      box-sizing: border-box;
+      justify-content: center;
+      padding-inline: 7cqw;
+      text-align: center;
+      transform-origin: center !important;
+    }
+    #ym-sl-panel.SpicyRenderer .line.Centered .line-singer {
+      align-items: center;
+    }
     /* Per-kind weight. The bundled face tops out at 700, so extra weight comes
        from a hairline text-stroke rather than a synthetic bold. The stroke is
        TRANSPARENT on purpose: a stroke is still part of the
@@ -7218,6 +7260,9 @@
     }
     #ym-sl-panel.SpicyRenderer .line.musical-line.OppositeAligned .dotGroup {
       margin-left: auto;
+    }
+    #ym-sl-panel.SpicyRenderer .line.musical-line.Centered .dotGroup {
+      margin-inline: auto;
     }
     #ym-sl-panel.SpicyRenderer .line.musical-line.playing .dotGroup {
       overflow: visible;
@@ -24222,9 +24267,16 @@
     });
   }
 
-  function makeDotLine(startMs, endMs, oppositeAligned) {
+  // The side a line sits on. Its background vocals and the dots leading into it
+  // follow it there.
+  function alignLine(element, line) {
+    element.classList.toggle("OppositeAligned", !!line.OppositeAligned);
+    element.classList.toggle("Centered", !!line.Centered);
+  }
+
+  function makeDotLine(startMs, endMs, nextLine) {
     const lineElement = h("div", { class: "line musical-line" });
-    if (oppositeAligned) lineElement.classList.add("OppositeAligned");
+    alignLine(lineElement, nextLine);
     const dotGroup = h("div", { class: "dotGroup" });
     const total = Math.max(1, endMs - startMs);
     const base = total / 3;
@@ -24756,7 +24808,7 @@
 
     const firstStart = content[0] && content[0].Lead ? content[0].Lead.StartTime * 1000 : 0;
     if (firstStart >= GAP_DOTS_AFTER_SECONDS * 1000) {
-      addLine(makeDotLine(0, firstStart, !!content[0].OppositeAligned));
+      addLine(makeDotLine(0, firstStart, content[0]));
     }
 
     content.forEach((contentLine, index) => {
@@ -24780,9 +24832,7 @@
       if (lineModel.LineTimed) {
         lineElement.classList.add("line-timed");
       }
-      if (contentLine.OppositeAligned) {
-        lineElement.classList.add("OppositeAligned");
-      }
+      alignLine(lineElement, contentLine);
       if (isRtl(lead.Syllables.map((word) => word.Text).join(" "))) {
         lineElement.classList.add("rtl");
       }
@@ -24827,9 +24877,7 @@
         if (isRtl(background.Syllables.map((word) => word.Text).join(" "))) {
           backgroundElement.classList.add("rtl");
         }
-        if (contentLine.OppositeAligned) {
-          backgroundElement.classList.add("OppositeAligned");
-        }
+        alignLine(backgroundElement, contentLine);
         appendWords(backgroundElement, backgroundModel, background.Syllables, true, noKaraoke);
         appendTranslation(backgroundElement, index, backgroundIndex);
         backgroundElement.addEventListener("click", (event) => {
@@ -24851,7 +24899,7 @@
           addLine(makeDotLine(
             gapStart,
             gapEnd,
-            !!content[index + 1].OppositeAligned
+            content[index + 1]
           ));
         }
       }
@@ -27258,6 +27306,18 @@
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
   align-items: flex-end;
 }
+/* Lines everyone sings, and tags, sit in the middle. In a duet song they share
+   the space the engine keeps free beside each voice between both sides. */
+#ym-sl-amll-host .aurora-centered { align-items: center; }
+#ym-sl-amll-host .aurora-centered .FmKaba_lyricLine {
+  text-align: center;
+  transform-origin: 50%;
+}
+#ym-sl-amll-host .FmKaba_hasDuetLine .aurora-centered .FmKaba_lyricLine { padding-inline: 7.5%; }
+#ym-sl-amll-host .aurora-centered .FmKaba_lyricMainLine { text-align: center; }
+#ym-sl-amll-host .aurora-centered .FmKaba_bgWrapper { transform-origin: 50% 0; }
+#ym-sl-amll-host .aurora-centered .FmKaba_bgWrapperTop { transform-origin: 50% 100%; }
+#ym-sl-amll-host .aurora-centered .FmKaba_lyricLine > .line-singer { align-items: center; }
 #ym-sl-amll-host .FmKaba_lyricLine > .line-singer > .line-singer-real {
   font-size: .72em;
   font-weight: 600;
@@ -27879,6 +27939,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         endTime: (lead.EndTime || 0) * 1000,
         isBG: false,
         isDuet: !!line.OppositeAligned,
+        isCentered: !!line.Centered,
         // Aurora: the singer whose part this line starts, if any. AMLL ignores
         // fields it does not know, and amllInjectSingerLabels reads this one
         // back off the line the engine built, so nothing else has to line up
@@ -29395,10 +29456,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return part;
   }
 
-  function braccatoContentHasDuet(content) {
-    return (content || []).some((line) => line && line.OppositeAligned);
-  }
-
   // The engine's own line-synced path turns each word into a zero-duration part
   // and staggers the words by this much (its
   // --blyrics-line-synced-animation-delay default). ALRC rows are already
@@ -29424,7 +29481,6 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
 
   function braccatoLyrics(content) {
     const source = Array.isArray(content) ? content : [];
-    const hasDuet = braccatoContentHasDuet(source);
     const gapMs = (typeof GAP_DOTS_AFTER_SECONDS === "number" ? GAP_DOTS_AFTER_SECONDS : 10) * 1000;
     const out = [];
     let cursor = 0;
@@ -29470,7 +29526,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         startTimeMs: start,
         durationMs: Math.max(0, end - start),
         words: syllablesToText(lead.Syllables),
-        agent: hasDuet ? (line.OppositeAligned ? "v2" : "v1") : "v1",
+        // v1000 is the id the engine's own styles centre.
+        agent: line.Centered ? "v1000" : line.OppositeAligned ? "v2" : "v1",
       };
       // A line-synced track has no per-syllable windows. The engine's own
       // line-synced path (a zero-duration part per word) is what makes the
@@ -30288,6 +30345,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           StartTime: leadStart,
           EndTime: leadEnd,
           OppositeAligned: !!(line && line.OppositeAligned),
+          Centered: !!(line && line.Centered),
           __ymIndex: index,
           Singer: line.Singer || null,
           // NOT `Background`: Spicy's line cleaner treats any line with a

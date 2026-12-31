@@ -4492,6 +4492,18 @@
       text-align: right;
       transform-origin: right center;
     }
+    /* Lines everyone sings, and tags, sit in the middle. */
+    #ym-sl-panel.SpicyRenderer .SpicyLyricsScrollContainer .line.Centered.Centered {
+      width: 100%;
+      box-sizing: border-box;
+      justify-content: center;
+      padding-inline: 7cqw;
+      text-align: center;
+      transform-origin: center !important;
+    }
+    #ym-sl-panel.SpicyRenderer .line.Centered .line-singer {
+      align-items: center;
+    }
     /* Per-kind weight. The bundled face tops out at 700, so extra weight comes
        from a hairline text-stroke rather than a synthetic bold. The stroke is
        TRANSPARENT on purpose: a stroke is still part of the
@@ -4980,6 +4992,9 @@
     }
     #ym-sl-panel.SpicyRenderer .line.musical-line.OppositeAligned .dotGroup {
       margin-left: auto;
+    }
+    #ym-sl-panel.SpicyRenderer .line.musical-line.Centered .dotGroup {
+      margin-inline: auto;
     }
     #ym-sl-panel.SpicyRenderer .line.musical-line.playing .dotGroup {
       overflow: visible;

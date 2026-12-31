@@ -267,7 +267,7 @@
 
     const firstStart = content[0] && content[0].Lead ? content[0].Lead.StartTime * 1000 : 0;
     if (firstStart >= GAP_DOTS_AFTER_SECONDS * 1000) {
-      addLine(makeDotLine(0, firstStart, !!content[0].OppositeAligned));
+      addLine(makeDotLine(0, firstStart, content[0]));
     }
 
     content.forEach((contentLine, index) => {
@@ -291,9 +291,7 @@
       if (lineModel.LineTimed) {
         lineElement.classList.add("line-timed");
       }
-      if (contentLine.OppositeAligned) {
-        lineElement.classList.add("OppositeAligned");
-      }
+      alignLine(lineElement, contentLine);
       if (isRtl(lead.Syllables.map((word) => word.Text).join(" "))) {
         lineElement.classList.add("rtl");
       }
@@ -338,9 +336,7 @@
         if (isRtl(background.Syllables.map((word) => word.Text).join(" "))) {
           backgroundElement.classList.add("rtl");
         }
-        if (contentLine.OppositeAligned) {
-          backgroundElement.classList.add("OppositeAligned");
-        }
+        alignLine(backgroundElement, contentLine);
         appendWords(backgroundElement, backgroundModel, background.Syllables, true, noKaraoke);
         appendTranslation(backgroundElement, index, backgroundIndex);
         backgroundElement.addEventListener("click", (event) => {
@@ -362,7 +358,7 @@
           addLine(makeDotLine(
             gapStart,
             gapEnd,
-            !!content[index + 1].OppositeAligned
+            content[index + 1]
           ));
         }
       }

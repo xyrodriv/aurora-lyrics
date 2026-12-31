@@ -526,6 +526,20 @@ function applySingers(lyrics: any) {
 	});
 }
 
+// Lines everyone sings, and tags, sit in the middle, together with their
+// background vocals and the dots leading into them.
+function applyCentered(lyrics: any) {
+	lyrics.Content.forEach((line: any, index: number) => {
+		if (!line || !line.Centered) return;
+		const key = line.__ymIndex != null ? line.__ymIndex : index;
+		page.querySelectorAll<HTMLElement>(`.line[data-ym-trans-key^="${key}:"]`).forEach((element) => {
+			element.classList.add("Centered");
+			const before = element.previousElementSibling;
+			if (before && before.classList.contains("musical-line")) before.classList.add("Centered");
+		});
+	});
+}
+
 function applyTranslations(translations: any) {
 	const map = translations && typeof translations === "object" ? translations : {};
 	const lines = page.querySelectorAll<HTMLElement>(".line");
@@ -663,6 +677,7 @@ const loadIncomingLyrics = (lyrics: any, credits: string, translations: any) => 
 		lyricsLoaded = true;
 		tagTranslationKeys(lyrics);
 		applySingers(lyrics);
+		applyCentered(lyrics);
 		smoothLayer = page.querySelector<HTMLElement>(".VirtualLyricsContainer");
 		appendCredits(credits);
 		smoothMax = smoothMaxScroll();

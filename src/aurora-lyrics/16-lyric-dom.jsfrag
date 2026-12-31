@@ -152,9 +152,16 @@
     });
   }
 
-  function makeDotLine(startMs, endMs, oppositeAligned) {
+  // The side a line sits on. Its background vocals and the dots leading into it
+  // follow it there.
+  function alignLine(element, line) {
+    element.classList.toggle("OppositeAligned", !!line.OppositeAligned);
+    element.classList.toggle("Centered", !!line.Centered);
+  }
+
+  function makeDotLine(startMs, endMs, nextLine) {
     const lineElement = h("div", { class: "line musical-line" });
-    if (oppositeAligned) lineElement.classList.add("OppositeAligned");
+    alignLine(lineElement, nextLine);
     const dotGroup = h("div", { class: "dotGroup" });
     const total = Math.max(1, endMs - startMs);
     const base = total / 3;

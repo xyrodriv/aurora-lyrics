@@ -422,6 +422,18 @@ export const AMLL_CSS = `.amll-lyric-player {
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
   align-items: flex-end;
 }
+/* Lines everyone sings, and tags, sit in the middle. In a duet song they share
+   the space the engine keeps free beside each voice between both sides. */
+#ym-sl-amll-host .aurora-centered { align-items: center; }
+#ym-sl-amll-host .aurora-centered .FmKaba_lyricLine {
+  text-align: center;
+  transform-origin: 50%;
+}
+#ym-sl-amll-host .FmKaba_hasDuetLine .aurora-centered .FmKaba_lyricLine { padding-inline: 7.5%; }
+#ym-sl-amll-host .aurora-centered .FmKaba_lyricMainLine { text-align: center; }
+#ym-sl-amll-host .aurora-centered .FmKaba_bgWrapper { transform-origin: 50% 0; }
+#ym-sl-amll-host .aurora-centered .FmKaba_bgWrapperTop { transform-origin: 50% 100%; }
+#ym-sl-amll-host .aurora-centered .FmKaba_lyricLine > .line-singer { align-items: center; }
 #ym-sl-amll-host .FmKaba_lyricLine > .line-singer > .line-singer-real {
   font-size: .72em;
   font-weight: 600;

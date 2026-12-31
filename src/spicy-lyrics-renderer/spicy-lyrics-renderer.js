@@ -3747,6 +3747,17 @@
       element.prepend(label);
     });
   }
+  function applyCentered(lyrics) {
+    lyrics.Content.forEach((line, index) => {
+      if (!line || !line.Centered) return;
+      const key = line.__ymIndex != null ? line.__ymIndex : index;
+      page.querySelectorAll(`.line[data-ym-trans-key^="${key}:"]`).forEach((element) => {
+        element.classList.add("Centered");
+        const before = element.previousElementSibling;
+        if (before && before.classList.contains("musical-line")) before.classList.add("Centered");
+      });
+    });
+  }
   function applyTranslations(translations) {
     const map = translations && typeof translations === "object" ? translations : {};
     const lines = page.querySelectorAll(".line");
@@ -3862,6 +3873,7 @@
       lyricsLoaded = true;
       tagTranslationKeys(lyrics);
       applySingers(lyrics);
+      applyCentered(lyrics);
       smoothLayer = page.querySelector(".VirtualLyricsContainer");
       appendCredits(credits);
       smoothMax = smoothMaxScroll();
