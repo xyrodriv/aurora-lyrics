@@ -6,7 +6,28 @@
     --disc-cover: clamp(210px, 17vw, 304px);
     --disc-gap: clamp(32px, 3.1vw, 62px);
 
-    font-family: Satoshi, sans-serif;
+    /* Text keeps YouTube Music's own fonts, or the Spicy Lyrics font when that
+       is on for the whole page. Satoshi is a switch in the add-on's settings. */
+    --aurora-head-font: "YouTube Sans", Roboto, sans-serif;
+    --aurora-head-weight: 700;
+    --aurora-head-spacing: -0.02em;
+    --aurora-text-weight: 500;
+  }
+  html.ym-yt-font [data-aurora-album] {
+    --aurora-head-font: SpicyLyrics, Roboto, sans-serif;
+  }
+  html.ym-theme-albumSatoshi [data-aurora-album] {
+    --aurora-head-font: Satoshi, sans-serif;
+    --aurora-head-weight: 800;
+    --aurora-head-spacing: -0.042em;
+    --aurora-text-weight: 550;
+  }
+  /* Icons drawn as letters must keep their own font. */
+  html.ym-theme-albumSatoshi
+    [data-aurora-album]
+    :is(#primary, #secondary)
+    *:not(iron-icon, yt-icon, tp-yt-iron-icon, .material-icons, .material-icons-extended) {
+    font-family: Satoshi, sans-serif !important;
   }
   [data-aurora-album] > .background-gradient::before {
     content: "";
@@ -71,7 +92,6 @@
     padding: 0 !important;
     overflow: hidden;
     border-radius: 20px;
-    box-shadow: 0 18px 42px #04041145;
   }
   [data-aurora-album] ytmusic-responsive-header-renderer .thumbnail :is(#image, img) {
     width: 100% !important;
@@ -109,26 +129,36 @@
     margin-bottom: 12px !important;
   }
   [data-aurora-album] ytmusic-responsive-header-renderer h1 .title {
-    font:
-      800 clamp(48px, 3.7vw, 72px)/1.08 Satoshi,
-      sans-serif !important;
-    letter-spacing: -0.042em !important;
+    font-weight: var(--aurora-head-weight) !important;
+    font-size: clamp(48px, 3.7vw, 72px) !important;
+    line-height: 1.08 !important;
+    letter-spacing: var(--aurora-head-spacing) !important;
     text-align: left !important;
     max-height: none !important;
     white-space: normal !important;
     overflow-wrap: anywhere;
+    /* YouTube cuts titles off after two lines, right at the edge of the line.
+       That also cut the bottom of letters like g, so show the whole title. */
+    display: block !important;
+    overflow: visible !important;
+    -webkit-line-clamp: none !important;
   }
   [data-aurora-album]
     ytmusic-responsive-header-renderer
     :is(.subtitle, .second-subtitle, .description, #description-button) {
     text-align: left !important;
-    font:
-      550 16px/1.45 Satoshi,
-      sans-serif !important;
+    font-weight: var(--aurora-text-weight) !important;
+    font-size: 16px !important;
+    line-height: 1.45 !important;
     color: #ffffffc7 !important;
   }
   [data-aurora-album] ytmusic-responsive-header-renderer #description-button {
     padding: 0 !important;
+  }
+  /* YouTube sizes this box for its own smaller text, which cuts the second line
+     in half. The two-line limit still applies. */
+  [data-aurora-album] ytmusic-responsive-header-renderer .description {
+    max-height: none !important;
   }
   [data-aurora-album] ytmusic-responsive-header-renderer #header-description {
     margin-top: 5px !important;
@@ -160,9 +190,9 @@
     justify-content: flex-start !important;
   }
   [data-aurora-album] .strapline :is(.strapline-text, a) {
-    font:
-      720 20px/1.4 Satoshi,
-      sans-serif !important;
+    font-weight: 700 !important;
+    font-size: 20px !important;
+    line-height: 1.4 !important;
     letter-spacing: -0.02em;
   }
   [data-aurora-album] .strapline .strapline-thumbnail {
@@ -192,21 +222,23 @@
     margin-top: 0 !important;
   }
   [data-aurora-album] .aurora-disc-head {
+    font-family: var(--aurora-head-font);
     height: 55px;
     display: flex;
     align-items: center;
     color: #fff;
-    letter-spacing: -0.04em;
-    font:
-      800 27px Satoshi,
-      sans-serif;
+    letter-spacing: var(--aurora-head-spacing);
+    font-weight: var(--aurora-head-weight);
+    font-size: 27px;
+    line-height: normal;
     border-bottom: 1px solid #ffffff25;
     margin-bottom: 10px;
   }
   [data-aurora-album] .aurora-disc-head small {
-    font:
-      600 15px Satoshi,
-      sans-serif;
+    font-family: Roboto, Arial, sans-serif;
+    font-weight: var(--aurora-text-weight);
+    font-size: 15px;
+    line-height: normal;
     color: #ffffff99;
     letter-spacing: 0;
     margin-left: auto;
@@ -233,9 +265,9 @@
     min-width: 0;
   }
   [data-aurora-album] ytmusic-responsive-list-item-renderer[is-album-detail-page] .title {
-    font:
-      700 17px/1.4 Satoshi,
-      sans-serif !important;
+    font-weight: 700 !important;
+    font-size: 17px !important;
+    line-height: 1.4 !important;
   }
   [data-aurora-album] ytmusic-responsive-list-item-renderer[is-album-detail-page] .secondary-flex-columns {
     flex: 0 0 24% !important;
@@ -244,9 +276,9 @@
   [data-aurora-album]
     ytmusic-responsive-list-item-renderer[is-album-detail-page]
     :is(.index, .fixed-column, .secondary-flex-columns yt-formatted-string) {
-    font:
-      550 15px/1.4 Satoshi,
-      sans-serif !important;
+    font-weight: var(--aurora-text-weight) !important;
+    font-size: 15px !important;
+    line-height: 1.4 !important;
     color: #ffffffab !important;
     font-variant-numeric: tabular-nums !important;
   }

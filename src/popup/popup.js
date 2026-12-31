@@ -427,6 +427,8 @@ const WORDS = {
   artistLogos: { label: "Artist logos", note: "Shows a logo instead of the name when there is one. Sends the artist's name to Aurora." },
   artistColors: { label: "Match the background to the banner", note: "Needs Background turned on." },
   playlistColors: { label: "Match the background to the playlist", note: "Needs Background turned on." },
+  playlistSatoshi: { label: "Use the Satoshi font", note: "Off matches the font on the rest of YouTube Music." },
+  albumSatoshi: { label: "Use the Satoshi font", note: "Off matches the font on the rest of YouTube Music." },
   showArt: { label: "Show the cover" },
   kawarp: { label: "Moving background" },
   step: { label: "Each press skips" },

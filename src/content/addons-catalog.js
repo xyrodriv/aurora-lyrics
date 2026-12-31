@@ -58,6 +58,7 @@ const AVAILABLE = [
     jsUrl: chrome.runtime.getURL("src/extensions/collection-pages.js"),
     settings: [
       { key: "playlistColors", label: "Use playlist cover for Kawarp", note: "While browsing a playlist, use its artwork instead of the current song. Custom backgrounds take priority.", type: "toggle", default: true },
+      { key: "playlistSatoshi", label: "Satoshi font", note: "Off uses YouTube Music’s font, or the Spicy Lyrics font if you turned that on.", type: "toggle", default: false },
     ],
   },
   {
@@ -72,7 +73,9 @@ const AVAILABLE = [
     lastUpdated: "2026-12-21",
     cssUrl: chrome.runtime.getURL("src/extensions/album-pages.css"),
     jsUrl: chrome.runtime.getURL("src/extensions/collection-pages.js"),
-    settings: [],
+    settings: [
+      { key: "albumSatoshi", label: "Satoshi font", note: "Off uses YouTube Music’s font, or the Spicy Lyrics font if you turned that on.", type: "toggle", default: false },
+    ],
   },
   {
     id: "ytmod-dynamic",
