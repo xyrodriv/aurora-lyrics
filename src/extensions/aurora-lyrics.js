@@ -1706,7 +1706,7 @@
   // so it draws once per real video frame and cannot outrun the source.
   const FS_BG_RENDER_FPS = 60;
   const FS_BG_FRAME_INTERVAL_MS = 1000 / FS_BG_RENDER_FPS;
-  const FS_IDLE_HIDE_MS = 2000; // no input for this long -> hide cursor + controls
+  const FS_IDLE_HIDE_MS = 2800; // no input for this long -> hide cursor + controls
   // Where Lyrics Only holds the active line, as a fraction of the screen height.
   // Every renderer uses it. The Spicy frame has its own copy in entry.ts.
   const FS_HITS_ALIGN_POSITION = 0.45;
@@ -3879,13 +3879,16 @@
       margin: -18px 0 0 -18px;
       pointer-events: none;
       opacity: 0;
-      transform: translate(var(--ym-sl-fs-idle-ring-x, 0px), var(--ym-sl-fs-idle-ring-y, 0px)) scale(1);
+      /* Its own property, so only the shrink animates and the ring never slides
+         over from where it was last shown. */
+      translate: var(--ym-sl-fs-idle-ring-x, 0px) var(--ym-sl-fs-idle-ring-y, 0px);
+      transform: scale(1);
       transition: opacity .3s ease, transform .3s ease;
     }
     .ym-sl-fs-idle-ring.visible { opacity: 1; }
     .ym-sl-fs-idle-ring.leaving {
       opacity: 0;
-      transform: translate(var(--ym-sl-fs-idle-ring-x, 0px), var(--ym-sl-fs-idle-ring-y, 0px)) scale(.55);
+      transform: scale(.55);
     }
     .ym-sl-fs-idle-ring-svg { display: block; width: 36px; height: 36px; }
     .ym-sl-fs-idle-ring-track {
@@ -3915,7 +3918,7 @@
       /* Keep the indicator (it is informative) but drop the shrink travel. */
       .ym-sl-fs-idle-ring, .ym-sl-fs-idle-ring.leaving { transition: opacity .2s ease; }
       .ym-sl-fs-idle-ring.leaving {
-        transform: translate(var(--ym-sl-fs-idle-ring-x, 0px), var(--ym-sl-fs-idle-ring-y, 0px)) scale(1);
+        transform: scale(1);
       }
     }
     .ym-sl-fs-controls button,
@@ -4254,7 +4257,7 @@
       opacity: 1;
     }
     /* Hide with the cursor. The overlay drops into
-       .ym-sl-fs-idle after FS_IDLE_HIDE_MS (2s) without input - the same state
+       .ym-sl-fs-idle after FS_IDLE_HIDE_MS without input - the same state
        that hides the cursor - so the list goes with it and the corner is clean.
        It returns to its entry offset so leaving mirrors arriving.
        pointer-events: none matters as much as opacity: without it the list stays
@@ -8301,7 +8304,7 @@
         transition: background-color .22s ease;
         z-index: 4;
       }
-      /* Idle is exempt on purpose: the class lands after 2s without input, and
+      /* Idle is exempt on purpose: the class lands once there is no input, and
          a pointer resting on the art still reports :hover - without this the
          button would stay up over a hidden cursor forever. Stage is exempt too:
          its artwork is the composition (full-height, with the dock over it), so
@@ -9003,6 +9006,9 @@
       }
       .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-artist {
         font-size: max(14px, calc(var(--ym-am-cover) * .0357));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-byline.has-artist.has-writers .ym-sl-fs-title-sep {
+        font-size: max(12px, calc(var(--ym-am-cover) * .0305));
       }
       .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
         font-size: max(12px, calc(var(--ym-am-cover) * .0292));
@@ -14981,9 +14987,8 @@
      that the cursor is about to vanish. Any input hides it
      and restarts the countdown. */
   // Movement must pause this long before the ring appears. A shorter delay
-  // (260ms) fires constantly during ordinary mouse use; 700ms only triggers on
-  // a genuine stop.
-  const FS_IDLE_RING_DELAY_MS = 700;
+  // fires during ordinary mouse use, even at 700ms; 1.5s is a genuine stop.
+  const FS_IDLE_RING_DELAY_MS = 1500;
   const FS_IDLE_RING_FILL_MS = Math.max(400, FS_IDLE_HIDE_MS - FS_IDLE_RING_DELAY_MS);
   const FS_IDLE_RING_R = 15; // SVG radius inside a 36x36 viewBox
   const FS_IDLE_RING_CIRC = (2 * Math.PI * FS_IDLE_RING_R).toFixed(2);

@@ -1614,9 +1614,8 @@
      that the cursor is about to vanish. Any input hides it
      and restarts the countdown. */
   // Movement must pause this long before the ring appears. A shorter delay
-  // (260ms) fires constantly during ordinary mouse use; 700ms only triggers on
-  // a genuine stop.
-  const FS_IDLE_RING_DELAY_MS = 700;
+  // fires during ordinary mouse use, even at 700ms; 1.5s is a genuine stop.
+  const FS_IDLE_RING_DELAY_MS = 1500;
   const FS_IDLE_RING_FILL_MS = Math.max(400, FS_IDLE_HIDE_MS - FS_IDLE_RING_DELAY_MS);
   const FS_IDLE_RING_R = 15; // SVG radius inside a 36x36 viewBox
   const FS_IDLE_RING_CIRC = (2 * Math.PI * FS_IDLE_RING_R).toFixed(2);

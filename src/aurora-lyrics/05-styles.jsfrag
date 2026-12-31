@@ -1512,13 +1512,16 @@
       margin: -18px 0 0 -18px;
       pointer-events: none;
       opacity: 0;
-      transform: translate(var(--ym-sl-fs-idle-ring-x, 0px), var(--ym-sl-fs-idle-ring-y, 0px)) scale(1);
+      /* Its own property, so only the shrink animates and the ring never slides
+         over from where it was last shown. */
+      translate: var(--ym-sl-fs-idle-ring-x, 0px) var(--ym-sl-fs-idle-ring-y, 0px);
+      transform: scale(1);
       transition: opacity .3s ease, transform .3s ease;
     }
     .ym-sl-fs-idle-ring.visible { opacity: 1; }
     .ym-sl-fs-idle-ring.leaving {
       opacity: 0;
-      transform: translate(var(--ym-sl-fs-idle-ring-x, 0px), var(--ym-sl-fs-idle-ring-y, 0px)) scale(.55);
+      transform: scale(.55);
     }
     .ym-sl-fs-idle-ring-svg { display: block; width: 36px; height: 36px; }
     .ym-sl-fs-idle-ring-track {
@@ -1548,7 +1551,7 @@
       /* Keep the indicator (it is informative) but drop the shrink travel. */
       .ym-sl-fs-idle-ring, .ym-sl-fs-idle-ring.leaving { transition: opacity .2s ease; }
       .ym-sl-fs-idle-ring.leaving {
-        transform: translate(var(--ym-sl-fs-idle-ring-x, 0px), var(--ym-sl-fs-idle-ring-y, 0px)) scale(1);
+        transform: scale(1);
       }
     }
     .ym-sl-fs-controls button,
@@ -1887,7 +1890,7 @@
       opacity: 1;
     }
     /* Hide with the cursor. The overlay drops into
-       .ym-sl-fs-idle after FS_IDLE_HIDE_MS (2s) without input - the same state
+       .ym-sl-fs-idle after FS_IDLE_HIDE_MS without input - the same state
        that hides the cursor - so the list goes with it and the corner is clean.
        It returns to its entry offset so leaving mirrors arriving.
        pointer-events: none matters as much as opacity: without it the list stays
@@ -5515,7 +5518,7 @@
         transition: background-color .22s ease;
         z-index: 4;
       }
-      /* Idle is exempt on purpose: the class lands after 2s without input, and
+      /* Idle is exempt on purpose: the class lands once there is no input, and
          a pointer resting on the art still reports :hover - without this the
          button would stay up over a hidden cursor forever. Stage is exempt too:
          its artwork is the composition (full-height, with the dock over it), so
@@ -6217,6 +6220,9 @@
       }
       .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-artist {
         font-size: max(14px, calc(var(--ym-am-cover) * .0357));
+      }
+      .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-byline.has-artist.has-writers .ym-sl-fs-title-sep {
+        font-size: max(12px, calc(var(--ym-am-cover) * .0305));
       }
       .ym-sl-fs-overlay.ym-sl-fs-wide.ym-sl-fs-has-video:not(.ym-sl-fs-mode-hits) .ym-sl-fs-title-byline.has-writers .ym-sl-fs-title-writers {
         font-size: max(12px, calc(var(--ym-am-cover) * .0292));
