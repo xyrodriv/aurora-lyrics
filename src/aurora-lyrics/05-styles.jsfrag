@@ -7059,6 +7059,10 @@
       animation: ym-sl-fs-comment-in .5s cubic-bezier(.23, 1, .32, 1) backwards, ym-sl-fs-comment-posted 1.8s ease-out .2s backwards;
     }
     .ym-sl-fs-comment-replies { font-size: .94em; }
+    /* Replies to replies step in a little less, so a deep thread keeps room for
+       its text. From the fourth level on they stay in line. */
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies { margin-left: -1.9em; font-size: 1em; }
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies { margin-left: -3.55em; }
     .ym-sl-fs-comment-replies .ym-sl-fs-comment { padding: 9px 0; }
     .ym-sl-fs-comment-replies .ym-sl-fs-comment:first-child { padding-top: 16px; }
     .ym-sl-fs-comment.is-skeleton :is(i, .ym-sl-fs-comment-avatar) {

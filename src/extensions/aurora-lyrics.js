@@ -9845,6 +9845,10 @@
       animation: ym-sl-fs-comment-in .5s cubic-bezier(.23, 1, .32, 1) backwards, ym-sl-fs-comment-posted 1.8s ease-out .2s backwards;
     }
     .ym-sl-fs-comment-replies { font-size: .94em; }
+    /* Replies to replies step in a little less, so a deep thread keeps room for
+       its text. From the fourth level on they stay in line. */
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies { margin-left: -1.9em; font-size: 1em; }
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies .ym-sl-fs-comment-replies { margin-left: -3.55em; }
     .ym-sl-fs-comment-replies .ym-sl-fs-comment { padding: 9px 0; }
     .ym-sl-fs-comment-replies .ym-sl-fs-comment:first-child { padding-top: 16px; }
     .ym-sl-fs-comment.is-skeleton :is(i, .ym-sl-fs-comment-avatar) {
@@ -17528,6 +17532,48 @@
     for (const item of findFsCommentData(json.frameworkUpdates, "engagementToolbarSurfaceEntityPayload")) commands.set(item.key, item);
     const actionOf = (command) => command?.innertubeCommand?.performCommentActionEndpoint?.action || "";
     const page = { rows: [], next: "", header: null };
+    const readRow = (item) => {
+      const thread = item.commentThreadRenderer;
+      const model = (thread?.commentViewModel || item).commentViewModel;
+      const comment = payloads.get(model?.commentKey);
+      const text = comment?.properties?.content?.content;
+      if (!comment || !text) return null;
+      const state = states.get(model.toolbarStateKey || comment.properties.toolbarStateKey);
+      const surface = commands.get(model.toolbarSurfaceKey);
+      const dialog = surface?.replyCommand?.innertubeCommand?.createCommentReplyDialogEndpoint?.dialog?.commentReplyDialogRenderer;
+      const replyButton = dialog?.replyButton?.buttonRenderer;
+      const replyParams = replyButton?.serviceEndpoint?.createCommentReplyEndpoint?.createReplyParams;
+      // Replies to a reply come inside it. Only its own rest is behind a token,
+      // so a token from deeper down must not be taken for it.
+      const inner = thread?.replies?.commentRepliesRenderer?.subThreads || [];
+      const rest = inner.length ? inner.find((part) => part.continuationItemRenderer) : thread?.replies;
+      return {
+        id: comment.properties.commentId || "",
+        text,
+        liked: /_LIKED$/.test(state?.likeState || ""),
+        like: actionOf(surface?.likeCommand),
+        unlike: actionOf(surface?.unlikeCommand),
+        likesWhenLiked: (comment.toolbar?.likeCountLiked || "").trim(),
+        reply: replyParams ? {
+          params: replyParams,
+          label: fsCommentRuns(replyButton.text) || "Reply",
+          placeholder: fsCommentRuns(dialog.placeholderText) || "Add a reply...",
+        } : null,
+        time: comment.properties.publishedTime || "",
+        author: comment.author?.displayName || "",
+        avatar: comment.author?.avatarThumbnailUrl || "",
+        byArtist: !!(comment.author?.isCreator || comment.author?.isArtist),
+        likes: (comment.toolbar?.likeCountNotliked || "").trim(),
+        likesLabel: comment.toolbar?.likeCountA11y || "",
+        hearted: state?.heartState === "TOOLBAR_HEART_STATE_HEARTED",
+        pinned: fsCommentRuns(model.pinnedText) || (typeof model.pinnedText === "string" ? model.pinnedText : ""),
+        thread: inner.filter((part) => part.commentThreadRenderer).map(readRow).filter(Boolean),
+        replies: rest ? fsCommentToken(rest) : "",
+        repliesLabel: fsCommentRuns(thread?.replies?.commentRepliesRenderer?.viewReplies?.buttonRenderer?.text) ||
+          comment.toolbar?.replyCountA11y || "Replies",
+        hideLabel: fsCommentRuns(thread?.replies?.commentRepliesRenderer?.hideReplies?.buttonRenderer?.text),
+      };
+    };
     // The last two are the answers to posting a comment and a reply.
     for (const command of [...(json.onResponseReceivedEndpoints || []), ...(json.actions || [])]) {
       const posted = (command.createCommentAction || command.createCommentReplyAction)?.contents;
@@ -17559,40 +17605,8 @@
           page.next = fsCommentToken(item.continuationItemRenderer);
           continue;
         }
-        const thread = item.commentThreadRenderer;
-        const model = (thread?.commentViewModel || item).commentViewModel;
-        const comment = payloads.get(model?.commentKey);
-        const text = comment?.properties?.content?.content;
-        if (!comment || !text) continue;
-        const state = states.get(model.toolbarStateKey || comment.properties.toolbarStateKey);
-        const surface = commands.get(model.toolbarSurfaceKey);
-        const dialog = surface?.replyCommand?.innertubeCommand?.createCommentReplyDialogEndpoint?.dialog?.commentReplyDialogRenderer;
-        const replyButton = dialog?.replyButton?.buttonRenderer;
-        const replyParams = replyButton?.serviceEndpoint?.createCommentReplyEndpoint?.createReplyParams;
-        page.rows.push({
-          id: comment.properties.commentId || "",
-          text,
-          liked: /_LIKED$/.test(state?.likeState || ""),
-          like: actionOf(surface?.likeCommand),
-          unlike: actionOf(surface?.unlikeCommand),
-          likesWhenLiked: (comment.toolbar?.likeCountLiked || "").trim(),
-          reply: replyParams ? {
-            params: replyParams,
-            label: fsCommentRuns(replyButton.text) || "Reply",
-            placeholder: fsCommentRuns(dialog.placeholderText) || "Add a reply...",
-          } : null,
-          time: comment.properties.publishedTime || "",
-          author: comment.author?.displayName || "",
-          avatar: comment.author?.avatarThumbnailUrl || "",
-          byArtist: !!(comment.author?.isCreator || comment.author?.isArtist),
-          likes: (comment.toolbar?.likeCountNotliked || "").trim(),
-          likesLabel: comment.toolbar?.likeCountA11y || "",
-          hearted: state?.heartState === "TOOLBAR_HEART_STATE_HEARTED",
-          pinned: fsCommentRuns(model.pinnedText) || (typeof model.pinnedText === "string" ? model.pinnedText : ""),
-          replies: thread?.replies ? fsCommentToken(thread.replies) : "",
-          repliesLabel: fsCommentRuns(thread?.replies?.commentRepliesRenderer?.viewReplies?.buttonRenderer?.text) ||
-            comment.toolbar?.replyCountA11y || "Replies",
-        });
+        const row = readRow(item);
+        if (row) page.rows.push(row);
       }
     }
     return page;
@@ -17852,7 +17866,7 @@
         h("span", { class: "ym-sl-fs-comment-author" + (row.byArtist ? " is-artist" : "") }, row.author),
         h("span", { class: "ym-sl-fs-comment-date" }, row.time)),
       text, more, foot);
-    if (row.replies || row.reply) addFsCommentReplies(row, foot, body);
+    if (row.replies || row.thread.length || row.reply) addFsCommentReplies(row, foot, body);
     return h("li", { class: "ym-sl-fs-comment", "data-id": row.id, style: "--i:" + Math.min(index, 9) }, avatar, body);
   }
 
@@ -17862,11 +17876,9 @@
     const items = rows.filter((row) => !known.has(row.id)).map(buildFsComment);
     list.append(...items);
     // Read every height first, then write, so a page of comments lays out once.
-    const long = items.map((item) => {
-      const text = item.querySelector(".ym-sl-fs-comment-text");
-      return text.scrollHeight > text.clientHeight + 2;
-    });
-    items.forEach((item, i) => { item.querySelector(".ym-sl-fs-comment-more").hidden = !long[i]; });
+    const texts = items.flatMap((item) => [...item.querySelectorAll(".ym-sl-fs-comment-text")]);
+    const long = texts.map((text) => text.scrollHeight > text.clientHeight + 2);
+    texts.forEach((text, i) => { text.nextElementSibling.hidden = !long[i]; });
   }
 
   function addFsCommentReplies(row, foot, body) {
@@ -17875,11 +17887,21 @@
     const label = h("span", null, row.repliesLabel);
     const toggle = h("button", { type: "button", class: "ym-sl-fs-comment-toggle", "aria-expanded": "false" },
       label, svgPathIcon(FS_COMMENT_ICONS.chevron));
-    toggle.hidden = !row.replies;
+    toggle.hidden = !row.replies && !row.thread.length;
+    // A reply's own replies are not counted, only offered: "View replies".
+    const openLabel = row.thread.length && row.hideLabel || row.repliesLabel;
     let token = row.replies;
     let busy = false;
     const more = h("button", { type: "button", class: "ym-sl-fs-comment-more", hidden: "" }, "More replies");
     box.append(more);
+    // Replies that came along with this one are open from the start.
+    if (row.thread.length) {
+      list.append(...row.thread.map(buildFsComment));
+      box.hidden = false;
+      toggle.setAttribute("aria-expanded", "true");
+      label.textContent = openLabel;
+      more.hidden = !token;
+    }
     const load = async () => {
       if (busy || !token || !fsComments) return;
       busy = true;
@@ -17910,6 +17932,7 @@
     more.addEventListener("click", load);
     const show = async (open) => {
       toggle.setAttribute("aria-expanded", String(open));
+      label.textContent = open ? openLabel : row.repliesLabel;
       if (open && token && !list.childElementCount) return load();
       if (open) return void glideFsCommentHeight(box, () => { box.hidden = false; box.classList.remove("is-closed"); });
       await glideFsCommentHeight(box, () => box.classList.add("is-closed"));
