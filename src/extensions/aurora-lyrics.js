@@ -411,7 +411,8 @@
   // Voices that belong to no single side: everyone together (type "group") and
   // tags or ad-libs (type "other"). Go by the type, not the id: "v3" is just as
   // often a third solo singer. v1000 and v2000 are the ids Apple uses for the
-  // two, so they count when a file leaves the type out.
+  // two, so they count when a file leaves the type out. A "v2" typed "other" is
+  // the second singer in real files, so it keeps its side.
   function parseCenteredAgents(xml) {
     const types = new Map([["v1000", "group"], ["v2000", "other"]]);
     const agentRe = /<ttm:agent\b([^>]*)>/gi;
@@ -421,7 +422,8 @@
       const id = attrs["xml:id"] || attrs.id || "";
       if (id && attrs.type) types.set(id, attrs.type.toLowerCase());
     }
-    return new Set([...types].filter(([, type]) => type === "group" || type === "other").map(([id]) => id));
+    const isCentered = ([id, type]) => type === "group" || (type === "other" && id !== "v2");
+    return new Set([...types].filter(isCentered).map(([id]) => id));
   }
 
   // A singer's name belongs above the FIRST line they sing, not on every line of
