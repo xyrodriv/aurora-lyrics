@@ -276,6 +276,7 @@
   const MOVE_MS = 520;
 
   const CSS = `
+    @property --stage-end { syntax: "<length>"; inherits: false; initial-value: 30px; }
     @property --feather { syntax: "<number>"; inherits: false; initial-value: 0; }
     .pip-doc, .pip-doc body { margin: 0; height: 100%; overflow: hidden; background: #0d0c0e; }
     .pip {
@@ -538,8 +539,8 @@
     .pip-spicy { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: none; color-scheme: normal; }
     .pip.ad .pip-engine { opacity: .25; }
     .pip-stage {
-      -webkit-mask-image: linear-gradient(transparent, #000 26px, #000 calc(100% - 30px), transparent);
-      mask-image: linear-gradient(transparent, #000 26px, #000 calc(100% - 30px), transparent);
+      -webkit-mask-image: linear-gradient(transparent, #000 26px, #000 calc(100% - var(--stage-end)), transparent calc(100% - var(--stage-end) + 30px));
+      mask-image: linear-gradient(transparent, #000 26px, #000 calc(100% - var(--stage-end)), transparent calc(100% - var(--stage-end) + 30px));
     }
     #ym-sl-panel.pip-panel .ym-sl-braccato { padding-inline: 14px; }
     #ym-sl-panel.pip-panel #ym-sl-amll-host {
@@ -674,6 +675,32 @@
       grid-template: "." calc(var(--media-h) - 66px) "head" auto "stage" minmax(0, 1fr) "controls" auto / minmax(0, 1fr);
       padding-top: 0;
     }
+    /* Under a cover the lyrics run to the bottom of the window, and the controls
+       come in over them on hover. */
+    .pip[data-layout="stack"][data-media="hero"][data-video="off"] .pip-controls {
+      position: relative;
+      z-index: 1;
+      transition: opacity .28s ease;
+    }
+    .pip[data-layout="stack"][data-media="hero"][data-video="off"] .pip-head > .pip-icon { transition: transform .16s var(--ease), background-color .16s ease, opacity .28s ease; }
+    .pip[data-layout="stack"][data-media="hero"][data-video="off"]:not(.awake, :has(:focus-visible)) :is(.pip-controls, .pip-head > .pip-icon) { opacity: 0; }
+    .pip[data-layout="stack"][data-media="hero"][data-video="off"]:not([data-hold]) .pip-stage {
+      grid-row: 3 / 5;
+      margin-bottom: -8px;
+      --stage-end: 116px;
+      transition: --stage-end .28s ease;
+    }
+    .pip[data-layout="stack"][data-media="hero"][data-video="off"]:not([data-hold], .awake, :has(:focus-visible)) .pip-stage { --stage-end: 30px; }
+    .pip[data-layout="stack"][data-media="hero"][data-video="off"] .pip-jump { bottom: 96px; }
+    /* The current line sits higher here (data-lift). Spicy and Apple Music keep it
+       at a set share of their own height (--line), so starting them above the
+       visible area puts it at --line-y without leaving a gap at the bottom. */
+    .pip-stage[data-lift] .pip-engine { top: min(0px, (var(--line-y) - var(--line) * 100%) / (1 - var(--line))); }
+    .pip-engine { --line: 0; --line-y: 0px; }
+    .pip-engine[data-renderer="spicy"] { --line: .36; --line-y: 62px; }
+    .pip-engine[data-renderer="amll"] { --line: .42; --line-y: 62px; }
+    /* Better Lyrics cannot scroll its first line down, so it moves its own target. */
+    .pip-stage[data-lift] #ym-sl-panel.pip-panel .ym-sl-braccato { padding-top: 0; --blyrics-target-scroll-pos-ratio: .22; }
     /* A video on top keeps its whole picture, and only its last bit fades. The
        title would sit on the video, so just the buttons are left, on hover. */
     .pip[data-video="on"][data-feather="down"] .pip-media {
@@ -1588,6 +1615,8 @@
           if (hold) root.dataset.hold = "";
         }
         stageBox = hold;
+        lifted = layout === "stack" && hero && !videoOn;
+        if (!hold) stage.toggleAttribute("data-lift", lifted);
         shape = nextShape;
         root.dataset.layout = layout;
         root.dataset.media = spot.place;
@@ -1651,6 +1680,7 @@
         holdTimer = win.setTimeout(() => {
           stageBox = false;
           delete root.dataset.hold;
+          stage.toggleAttribute("data-lift", lifted);
           // The renderer lays its lines out again here, while nothing shows.
           stage.animate([{ opacity: 0 }, { opacity: 1 }], { id: "pip-move", duration: 320, delay: 50, fill: "backwards", easing: "ease-out" });
           out.cancel();
@@ -1675,6 +1705,7 @@
     let featherTimer = 0;
     let holdTimer = 0;
     let stageBox = false; // the lyrics are fading out in their old place
+    let lifted = false; // the current line belongs higher; applied once they have faded out
     let saveTimer = 0;
     on(win, "resize", () => {
       arrange(true, true);
