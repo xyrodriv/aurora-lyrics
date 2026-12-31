@@ -21,6 +21,7 @@ const parts = [
   "08-fullscreen-controls.jsfrag",
   "09-fullscreen-media.jsfrag",
   "10-fullscreen-entry.jsfrag",
+  "34-fullscreen-comments.jsfrag",
   "11-fullscreen-next-up.jsfrag",
   "12-track-offset-sync.jsfrag",
   "29-lyric-requests.jsfrag",

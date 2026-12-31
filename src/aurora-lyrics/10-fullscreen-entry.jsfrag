@@ -117,6 +117,7 @@
     fsActionPill.appendChild(fsSearchBtn);
     fsOverlay.appendChild(fsActionPill);
     mountFsAvSwitch();
+    mountFsComments();
     refreshEmptyRequest();
 
     refreshFsTitle();
@@ -299,6 +300,7 @@
       // Owns creating AND updating the sharp cover card, so a skip that lands
       // before the new artwork URL exists cannot leave the pane empty.
       reconcileFsMediaArt();
+      syncFsComments();
     }, 2000);
 
     // Native fullscreen is requested near the top of enterFullscreenMode(),
@@ -474,6 +476,7 @@
       fsSavedHtmlOverflow = null;
     }
     unmountFsAvSwitch();
+    unmountFsComments();
     if (fsOverlay) fsOverlay.remove();
     fsOverlay = null;
     // These renderers outlive the overlay inside the restored panel; put their
@@ -636,7 +639,8 @@
       exitFullscreenMode();
       return;
     }
-    if (searchPanelEl?.contains(event.target) || !handleFsArrowKey(event)) return;
+    if (searchPanelEl?.contains(event.target) || fsComments?.root.contains(event.target) ||
+      !handleFsArrowKey(event)) return;
     event.preventDefault();
     event.stopPropagation();
   }

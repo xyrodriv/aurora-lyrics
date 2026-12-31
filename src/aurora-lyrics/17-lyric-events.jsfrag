@@ -217,6 +217,7 @@
      track change so the next song starts on a fresh layer tree, while keeping the
      panel, scroll box, settings and skeleton machinery intact. */
   function recycleLyricsSurfaceForTrackChange() {
+    syncFsComments();
     if (!linesRoot || !linesRoot.parentElement) return;
     const fresh = h("div", { class: "VirtualLyricsContainer" });
     linesRoot.replaceWith(fresh);

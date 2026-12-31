@@ -1031,6 +1031,8 @@
   // Mirror the native Premium switch. YouTube owns the actual change,
   // including queue position, playback preference and the paired video ID.
   let fsAvSwitch = null;
+  // Lyrics or comments. Built with the comments, seated here.
+  let fsViewSwitch = null;
   let fsAvNative = null;
   let fsAvObserver = null;
 
@@ -1051,25 +1053,31 @@
   // fullscreen is on. Portrait turns it into a hover overlay.
   const fsVideoRowViewport = window.matchMedia("(min-aspect-ratio: 1 / 1) and (min-height: 861px)");
 
-  // The side layouts seat the switch in the volume row, so the slider makes
+  function seatFsSwitch(root, host, first) {
+    if (!root || !host || root.parentElement === host) return;
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    // A moved node counts as new, which would replay its entry fade.
+    root.style.transition = "none";
+    if (first) host.prepend(root);
+    else host.append(root);
+    void getComputedStyle(root).opacity;
+    root.style.transition = "";
+    focused?.focus({ preventScroll: true });
+  }
+
+  // The side layouts seat song/video in the volume row, so the slider makes
   // room for it. Every other layout keeps it in the overlay's corner.
-  function placeFsAvSwitch() {
-    if (!fsAvSwitch) return;
+  // Lyrics/comments leads the top-right buttons, which Lyrics Only has its own
+  // copy of.
+  function placeFsSwitches() {
+    if (!fsOverlay) return;
     const has = (name) => fsOverlay.classList.contains("ym-sl-fs-" + name);
     const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
-    const inRow = row && !["mode-hits", "stage"].some(has) &&
+    const avInRow = row && !["mode-hits", "stage"].some(has) &&
       (!has("has-video") || fsVideoRowViewport.matches ||
         (has("wide") && !fsPortraitViewport.matches));
-    const host = inRow ? row : fsOverlay;
-    if (fsAvSwitch.parentElement === host) return;
-    const focused = fsAvSwitch.contains(document.activeElement) ? document.activeElement : null;
-    // A moved node counts as new, which would replay its entry fade.
-    fsAvSwitch.style.transition = "none";
-    if (inRow) row.prepend(fsAvSwitch);
-    else fsOverlay.appendChild(fsAvSwitch);
-    void getComputedStyle(fsAvSwitch).opacity;
-    fsAvSwitch.style.transition = "";
-    focused?.focus({ preventScroll: true });
+    seatFsSwitch(fsAvSwitch, avInRow ? row : fsOverlay, avInRow);
+    seatFsSwitch(fsViewSwitch, fsOverlay.querySelector(has("mode-hits") ? ".ym-sl-fs-hits-top-utils" : ".ym-sl-fs-controls"), true);
   }
 
   let fsAvGlide = [];
@@ -1121,7 +1129,7 @@
 
   function syncFsAvSwitch() {
     if (!fsAvSwitch) return;
-    placeFsAvSwitch();
+    placeFsSwitches();
     const native = document.querySelector("ytmusic-av-toggle");
     if (native !== fsAvNative) {
       fsAvObserver.disconnect();
@@ -1656,7 +1664,7 @@
     if (!fsHavePointer) return false;
     const el = document.elementFromPoint(fsLastPointerX, fsLastPointerY);
     return !!(el && (el.closest(".ym-sl-fs-player-controls") ||
-      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av, .ym-sl-fs-hits-top-utils")));
+      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av, .ym-sl-fs-view, .ym-sl-fs-hits-top-utils")));
   }
 
   // Any activity: hide the ring while the pointer is moving, then re-arm it to
@@ -1699,7 +1707,8 @@
     if (!fsActive || !fsOverlay) return;
     // A pointer resting on the transport/top chrome is still using the UI.
     // Keep the cursor and controls visible instead of starting the idle hide.
-    if (fsPointerOverChrome() || fsAvSwitch?.querySelector(":focus-visible")) {
+    if (fsPointerOverChrome() || fsAvSwitch?.querySelector(":focus-visible") ||
+      fsViewSwitch?.querySelector(":focus-visible")) {
       fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
       return;
     }

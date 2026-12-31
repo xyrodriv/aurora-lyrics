@@ -2615,7 +2615,7 @@
        rendered (and out of the a11y tree) all the time and only changes
        opacity. Search sits on the left and Request on the right when the track
        can be requested; both are icon-only with a tooltip. */
-    .ym-sl-fs-av {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) {
       --av-size: clamp(36px, 3.2vw, 44px);
       position: absolute;
       z-index: 31;
@@ -2632,16 +2632,16 @@
       pointer-events: auto;
       transition: opacity .27s ease, transform .36s cubic-bezier(.2,.75,.25,1);
     }
-    .ym-sl-fs-av[hidden] { display: none; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view)[hidden] { display: none; }
     @starting-style {
-      .ym-sl-fs-av { opacity: 0; transform: translateY(7px); }
+      :is(.ym-sl-fs-av, .ym-sl-fs-view) { opacity: 0; transform: translateY(7px); }
     }
     .ym-sl-fs-overlay.ym-sl-fs-idle > .ym-sl-fs-av:not(:has(:focus-visible)) {
       opacity: 0;
       transform: translateY(7px);
       pointer-events: none;
     }
-    .ym-sl-fs-av::before {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view)::before {
       content: "";
       position: absolute;
       inset: 4px auto auto 4px;
@@ -2651,8 +2651,8 @@
       border-radius: 50%;
       transition: transform .31s cubic-bezier(.3,.04,.16,1);
     }
-    .ym-sl-fs-av[data-mode="video"]::before { transform: translateX(calc(100% + 4px)); }
-    .ym-sl-fs-av button {
+    :is(.ym-sl-fs-av[data-mode="video"], .ym-sl-fs-view[data-mode="comments"])::before { transform: translateX(calc(100% + 4px)); }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button {
       position: relative;
       display: grid;
       place-items: center;
@@ -2666,16 +2666,16 @@
       cursor: pointer;
       transition: color .22s ease, background .18s ease;
     }
-    .ym-sl-fs-av button[aria-pressed="true"] { color: #25272b; }
-    .ym-sl-fs-av button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
-    .ym-sl-fs-av button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-    .ym-sl-fs-av svg {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button[aria-pressed="true"] { color: #25272b; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) svg {
       width: 48%; height: 48%; fill: none; stroke: currentColor;
       stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
       transition: transform .18s ease;
     }
-    .ym-sl-fs-av button:active svg { transform: scale(.86); }
-    .ym-sl-fs-av button::after {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button:active svg { transform: scale(.86); }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button::after {
       content: attr(aria-label) / "";
       position: absolute;
       bottom: calc(100% + 12px);
@@ -2689,7 +2689,40 @@
       transform: translateY(4px);
       transition: opacity .16s ease, transform .2s ease;
     }
-    .ym-sl-fs-av button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+    /* Lyrics or comments: the same switch, first of the top-right buttons. It
+       hides and shows with them. The negative margins keep the taller pill from
+       moving them. */
+    .ym-sl-fs-overlay .ym-sl-fs-view {
+      --av-size: 32px;
+      position: relative;
+      left: auto;
+      bottom: auto;
+      z-index: 1;
+      flex: none;
+      align-self: center;
+      margin: -6px 4px -6px 0;
+    }
+    .ym-sl-fs-overlay .ym-sl-fs-view button {
+      width: var(--av-size);
+      height: var(--av-size);
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      color: rgba(255,255,255,.78);
+      transform: none;
+      transition: color .22s ease, background .18s ease;
+    }
+    .ym-sl-fs-overlay .ym-sl-fs-view button[aria-pressed="true"] { color: #25272b; }
+    .ym-sl-fs-overlay .ym-sl-fs-view button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
+    .ym-sl-fs-overlay .ym-sl-fs-view svg { width: 50%; height: 50%; }
+    /* Its neighbours use plain titles, and a label here would cover the comments. */
+    .ym-sl-fs-overlay .ym-sl-fs-view button::after { content: none; }
     /* Side layouts: the switch is a flex item of the volume row. The negative
        margins keep the taller pill from changing the row's height, and it hides
        and shows with the rest of the controls. */
@@ -2721,9 +2754,9 @@
       padding-left: clamp(98px, 7vw, 118px);
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-av, .ym-sl-fs-av::before, .ym-sl-fs-av button,
-      .ym-sl-fs-av button::after, .ym-sl-fs-av svg,
-      .ym-sl-fs-volume-group > .ym-sl-fs-av button { transition: none; }
+      :is(.ym-sl-fs-av, .ym-sl-fs-view), :is(.ym-sl-fs-av, .ym-sl-fs-view)::before, :is(.ym-sl-fs-av, .ym-sl-fs-view) button,
+      :is(.ym-sl-fs-av, .ym-sl-fs-view) button::after, :is(.ym-sl-fs-av, .ym-sl-fs-view) svg,
+      .ym-sl-fs-volume-group > .ym-sl-fs-av button, .ym-sl-fs-overlay .ym-sl-fs-view button { transition: none; }
     }
 
     .ym-sl-fs-cta {
@@ -9418,6 +9451,325 @@
         transition: opacity .22s ease;
       }
     }
+    /* ===== fullscreen comments =============================================
+       They take the lyrics' place. The lyrics leave quickly and the comments
+       rise in one after another; going back is faster than arriving. */
+    .ym-sl-fs-comments {
+      --fc-soft: rgba(255, 255, 255, .62);
+      position: absolute;
+      inset: clamp(64px, 9vh, 104px) clamp(20px, 3vw, 56px) clamp(24px, 4vh, 44px);
+      z-index: 101;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 820px;
+      margin: 0 auto;
+      color: #fff;
+      font-size: clamp(14px, .5vw + 7.5px, 19px);
+      line-height: 1.5;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(18px);
+      transition: opacity .18s ease-out, transform .18s ease-out, visibility 0s linear .18s;
+    }
+    /* Small text needs more contrast over a bright cover than the lyrics do. */
+    .ym-sl-fs-comments::before {
+      content: "";
+      position: absolute;
+      inset: -12% -16%;
+      z-index: -1;
+      background: radial-gradient(closest-side, rgba(0, 0, 0, .4), rgba(0, 0, 0, .3) 55%, transparent);
+      pointer-events: none;
+    }
+    :where(.ym-sl-fs-overlay:not(.ym-sl-fs-stage):has(> .ym-sl-fs-av:not([hidden]))) .ym-sl-fs-comments { bottom: 84px; }
+    .ym-sl-fs-mode-hits .ym-sl-fs-comments { bottom: max(132px, 84px + 6vh); }
+    @media (max-width: 860px) {
+      .ym-sl-fs-mode-hits .ym-sl-fs-comments { bottom: 212px; }
+    }
+    .ym-sl-fs-comments-open .ym-sl-fs-comments {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+      pointer-events: auto;
+      transition: opacity .3s ease-out .08s, transform .5s cubic-bezier(.23, 1, .32, 1) .08s, visibility 0s;
+    }
+    /* The whole panel, with its notices and chips. It is inert meanwhile. */
+    .ym-sl-fs-lyrics > .ym-sl-panel { transition: opacity .3s ease-out .06s; }
+    .ym-sl-fs-comments-open .ym-sl-fs-lyrics > .ym-sl-panel {
+      opacity: 0 !important;
+      visibility: hidden;
+      transition: opacity .18s ease-out, visibility 0s linear .18s;
+    }
+    .ym-sl-fs-comments-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 40px;
+      padding: 0 14px;
+    }
+    .ym-sl-fs-comments-count {
+      margin: 0;
+      font: inherit;
+      font-size: 1.75em;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -.015em;
+    }
+    .ym-sl-fs-comments-sorts {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      flex: none;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(16, 18, 22, .42);
+      animation: ym-sl-fs-comment-in .4s cubic-bezier(.23, 1, .32, 1) backwards;
+    }
+    .ym-sl-fs-comments-sorts[hidden] { display: none; }
+    .ym-sl-fs-comments-sorts::before {
+      content: "";
+      position: absolute;
+      inset: 4px 50% 4px 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .78);
+      transition: transform .31s cubic-bezier(.3, .04, .16, 1);
+    }
+    .ym-sl-fs-comments-sorts[data-active="1"]::before { transform: translateX(100%); }
+    .ym-sl-fs-comments-sorts button {
+      position: relative;
+      padding: 7px 16px;
+      border: 0;
+      border-radius: 999px;
+      background: none;
+      color: rgba(255, 255, 255, .8);
+      font: inherit;
+      font-size: .87em;
+      font-weight: 600;
+      line-height: 1.25;
+      cursor: pointer;
+      transition: color .22s ease;
+    }
+    .ym-sl-fs-comments-sorts button[aria-pressed="true"] { color: #25272b; }
+    .ym-sl-fs-comments-sorts button[aria-pressed="false"]:hover { color: #fff; }
+    .ym-sl-fs-comments-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      outline: none;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, .24) transparent;
+      -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 56px), transparent);
+      mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 56px), transparent);
+    }
+    .ym-sl-fs-comments-scroll > .ym-sl-fs-comment-list { padding: 14px 0 48px; }
+    .ym-sl-fs-comment-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    @keyframes ym-sl-fs-comment-in {
+      from { opacity: 0; transform: translateY(16px); }
+    }
+    .ym-sl-fs-comment {
+      display: grid;
+      grid-template-columns: 2.6em minmax(0, 1fr);
+      gap: 0 .95em;
+      padding: 13px 14px;
+      border-radius: 18px;
+      animation: ym-sl-fs-comment-in .5s cubic-bezier(.23, 1, .32, 1) calc(var(--i) * 38ms) backwards;
+      transition: background-color .2s ease;
+    }
+    @media (hover: hover) {
+      .ym-sl-fs-comments-scroll > .ym-sl-fs-comment-list > .ym-sl-fs-comment:not(.is-skeleton):hover { background: rgba(255, 255, 255, .055); }
+    }
+    .ym-sl-fs-comment-avatar {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 2.6em;
+      height: 2.6em;
+      overflow: hidden;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .16);
+      color: rgba(255, 255, 255, .8);
+      font-weight: 700;
+    }
+    .ym-sl-fs-comment-avatar img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .ym-sl-fs-comment-body { min-width: 0; }
+    .ym-sl-fs-comment-head {
+      display: flex;
+      align-items: baseline;
+      gap: .6em;
+      font-size: .87em;
+    }
+    .ym-sl-fs-comment-author {
+      overflow: hidden;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ym-sl-fs-comment-author.is-artist {
+      padding: 1px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .82);
+      color: #1c1e22;
+    }
+    .ym-sl-fs-comment-date { flex: none; color: var(--fc-soft); }
+    .ym-sl-fs-comment-pin {
+      display: flex;
+      align-items: center;
+      gap: .4em;
+      margin-bottom: 3px;
+      color: var(--fc-soft);
+      font-size: .8em;
+      font-weight: 600;
+    }
+    .ym-sl-fs-comment-text {
+      display: -webkit-box;
+      margin: 3px 0 0;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      color: rgba(255, 255, 255, .94);
+      font-weight: 500;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 5;
+    }
+    .ym-sl-fs-comment-text.is-open { display: block; }
+    .ym-sl-fs-comments :is(.ym-sl-fs-comment-time, .ym-sl-fs-comment-more, .ym-sl-fs-comment-toggle) {
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-time {
+      padding: 0 .4em;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, .16);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      transition: background-color .18s ease;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-time:hover { background: rgba(255, 255, 255, .3); }
+    .ym-sl-fs-comments .ym-sl-fs-comment-more {
+      display: block;
+      padding: 4px 0;
+      color: var(--fc-soft);
+      font-size: .87em;
+      font-weight: 700;
+      transition: color .18s ease;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-more[hidden] { display: none; }
+    .ym-sl-fs-comments :is(.ym-sl-fs-comment-more, .ym-sl-fs-comment-toggle):hover { color: #fff; }
+    .ym-sl-fs-comment-foot {
+      display: flex;
+      align-items: center;
+      gap: 1.1em;
+      margin-top: 5px;
+      color: var(--fc-soft);
+      font-size: .87em;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .ym-sl-fs-comment-foot:empty { display: none; }
+    .ym-sl-fs-comment-foot > * { display: inline-flex; align-items: center; gap: .4em; }
+    .ym-sl-fs-comments svg {
+      width: 1.2em;
+      height: 1.2em;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .ym-sl-fs-comment-heart { color: #ff6b81; }
+    .ym-sl-fs-comment-heart svg { fill: currentColor; stroke: none; }
+    .ym-sl-fs-comments .ym-sl-fs-comment-toggle {
+      padding: 4px 10px;
+      margin: -4px -10px;
+      border-radius: 999px;
+      color: rgba(255, 255, 255, .84);
+      transition: color .18s ease, background-color .18s ease, transform .16s ease-out;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-toggle:hover { background: rgba(255, 255, 255, .1); }
+    .ym-sl-fs-comments :is(.ym-sl-fs-comment-toggle, .ym-sl-fs-comments-retry):active { transform: scale(.97); }
+    .ym-sl-fs-comment-toggle svg { transition: transform .3s cubic-bezier(.23, 1, .32, 1); }
+    .ym-sl-fs-comment-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+    @keyframes ym-sl-fs-comment-wait {
+      50% { opacity: .4; }
+    }
+    .ym-sl-fs-comment-toggle.is-busy { animation: ym-sl-fs-comment-wait 1s ease-in-out infinite; }
+    .ym-sl-fs-comment-replies[hidden] { display: none; }
+    .ym-sl-fs-comment-replies.is-closed { height: 0; overflow: hidden; }
+    .ym-sl-fs-comment-replies { font-size: .94em; }
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment { padding: 9px 0; }
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment:first-child { padding-top: 16px; }
+    .ym-sl-fs-comment.is-skeleton :is(i, .ym-sl-fs-comment-avatar) {
+      background: rgba(255, 255, 255, .13);
+      animation: ym-sl-fs-comment-wait 1.5s ease-in-out calc(var(--i) * 90ms) infinite;
+    }
+    .ym-sl-fs-comment.is-skeleton i {
+      display: block;
+      height: .8em;
+      margin: .35em 0 .6em;
+      border-radius: 999px;
+    }
+    .ym-sl-fs-comments-end { height: 1px; }
+    .ym-sl-fs-comments-end.is-busy {
+      width: 26px;
+      height: 26px;
+      margin: -30px auto 24px;
+      border: 2.5px solid rgba(255, 255, 255, .22);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: ym-sl-fs-comment-turn .7s linear infinite;
+    }
+    @keyframes ym-sl-fs-comment-turn {
+      to { transform: rotate(1turn); }
+    }
+    .ym-sl-fs-comments-note {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 16px;
+      height: 100%;
+      color: rgba(255, 255, 255, .8);
+      font-size: 1.12em;
+      font-weight: 600;
+      text-align: center;
+      animation: ym-sl-fs-comment-in .4s cubic-bezier(.23, 1, .32, 1) backwards;
+    }
+    .ym-sl-fs-comments-note p { margin: 0; }
+    .ym-sl-fs-comments .ym-sl-fs-comments-retry {
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .86);
+      color: #1c1e22;
+      font: inherit;
+      font-size: .87em;
+      cursor: pointer;
+      transition: transform .16s ease-out;
+    }
+    .ym-sl-fs-comments :is(button, .ym-sl-fs-comments-scroll):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .ym-sl-fs-comments .ym-sl-fs-comments-scroll:focus-visible { outline-offset: -2px; border-radius: 18px; }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-comments, .ym-sl-fs-comments-open .ym-sl-fs-comments { transform: none; transition: opacity .18s ease; }
+      .ym-sl-fs-comments *, .ym-sl-fs-comments *::before { animation: none !important; transition: none !important; }
+    }
     /* ===== Options =======================================================
        One sheet of glass, no boxes inside it. Lives on <body>, see buildUI. */
     .ym-sl-op {
@@ -12182,7 +12534,7 @@
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
     // Before the dock is measured below, since the switch shares its last row.
-    placeFsAvSwitch();
+    placeFsSwitches();
     moveFsNextUpFrom(nextUpStart);
     const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
@@ -13922,6 +14274,8 @@
   // Mirror the native Premium switch. YouTube owns the actual change,
   // including queue position, playback preference and the paired video ID.
   let fsAvSwitch = null;
+  // Lyrics or comments. Built with the comments, seated here.
+  let fsViewSwitch = null;
   let fsAvNative = null;
   let fsAvObserver = null;
 
@@ -13942,25 +14296,31 @@
   // fullscreen is on. Portrait turns it into a hover overlay.
   const fsVideoRowViewport = window.matchMedia("(min-aspect-ratio: 1 / 1) and (min-height: 861px)");
 
-  // The side layouts seat the switch in the volume row, so the slider makes
+  function seatFsSwitch(root, host, first) {
+    if (!root || !host || root.parentElement === host) return;
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    // A moved node counts as new, which would replay its entry fade.
+    root.style.transition = "none";
+    if (first) host.prepend(root);
+    else host.append(root);
+    void getComputedStyle(root).opacity;
+    root.style.transition = "";
+    focused?.focus({ preventScroll: true });
+  }
+
+  // The side layouts seat song/video in the volume row, so the slider makes
   // room for it. Every other layout keeps it in the overlay's corner.
-  function placeFsAvSwitch() {
-    if (!fsAvSwitch) return;
+  // Lyrics/comments leads the top-right buttons, which Lyrics Only has its own
+  // copy of.
+  function placeFsSwitches() {
+    if (!fsOverlay) return;
     const has = (name) => fsOverlay.classList.contains("ym-sl-fs-" + name);
     const row = fsOverlay.querySelector(".ym-sl-fs-volume-group");
-    const inRow = row && !["mode-hits", "stage"].some(has) &&
+    const avInRow = row && !["mode-hits", "stage"].some(has) &&
       (!has("has-video") || fsVideoRowViewport.matches ||
         (has("wide") && !fsPortraitViewport.matches));
-    const host = inRow ? row : fsOverlay;
-    if (fsAvSwitch.parentElement === host) return;
-    const focused = fsAvSwitch.contains(document.activeElement) ? document.activeElement : null;
-    // A moved node counts as new, which would replay its entry fade.
-    fsAvSwitch.style.transition = "none";
-    if (inRow) row.prepend(fsAvSwitch);
-    else fsOverlay.appendChild(fsAvSwitch);
-    void getComputedStyle(fsAvSwitch).opacity;
-    fsAvSwitch.style.transition = "";
-    focused?.focus({ preventScroll: true });
+    seatFsSwitch(fsAvSwitch, avInRow ? row : fsOverlay, avInRow);
+    seatFsSwitch(fsViewSwitch, fsOverlay.querySelector(has("mode-hits") ? ".ym-sl-fs-hits-top-utils" : ".ym-sl-fs-controls"), true);
   }
 
   let fsAvGlide = [];
@@ -14012,7 +14372,7 @@
 
   function syncFsAvSwitch() {
     if (!fsAvSwitch) return;
-    placeFsAvSwitch();
+    placeFsSwitches();
     const native = document.querySelector("ytmusic-av-toggle");
     if (native !== fsAvNative) {
       fsAvObserver.disconnect();
@@ -14547,7 +14907,7 @@
     if (!fsHavePointer) return false;
     const el = document.elementFromPoint(fsLastPointerX, fsLastPointerY);
     return !!(el && (el.closest(".ym-sl-fs-player-controls") ||
-      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av, .ym-sl-fs-hits-top-utils")));
+      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av, .ym-sl-fs-view, .ym-sl-fs-hits-top-utils")));
   }
 
   // Any activity: hide the ring while the pointer is moving, then re-arm it to
@@ -14590,7 +14950,8 @@
     if (!fsActive || !fsOverlay) return;
     // A pointer resting on the transport/top chrome is still using the UI.
     // Keep the cursor and controls visible instead of starting the idle hide.
-    if (fsPointerOverChrome() || fsAvSwitch?.querySelector(":focus-visible")) {
+    if (fsPointerOverChrome() || fsAvSwitch?.querySelector(":focus-visible") ||
+      fsViewSwitch?.querySelector(":focus-visible")) {
       fsIdleTimer = setTimeout(hideFsChrome, FS_IDLE_HIDE_MS);
       return;
     }
@@ -16125,6 +16486,7 @@
     fsActionPill.appendChild(fsSearchBtn);
     fsOverlay.appendChild(fsActionPill);
     mountFsAvSwitch();
+    mountFsComments();
     refreshEmptyRequest();
 
     refreshFsTitle();
@@ -16307,6 +16669,7 @@
       // Owns creating AND updating the sharp cover card, so a skip that lands
       // before the new artwork URL exists cannot leave the pane empty.
       reconcileFsMediaArt();
+      syncFsComments();
     }, 2000);
 
     // Native fullscreen is requested near the top of enterFullscreenMode(),
@@ -16482,6 +16845,7 @@
       fsSavedHtmlOverflow = null;
     }
     unmountFsAvSwitch();
+    unmountFsComments();
     if (fsOverlay) fsOverlay.remove();
     fsOverlay = null;
     // These renderers outlive the overlay inside the restored panel; put their
@@ -16644,7 +17008,8 @@
       exitFullscreenMode();
       return;
     }
-    if (searchPanelEl?.contains(event.target) || !handleFsArrowKey(event)) return;
+    if (searchPanelEl?.contains(event.target) || fsComments?.root.contains(event.target) ||
+      !handleFsArrowKey(event)) return;
     event.preventDefault();
     event.stopPropagation();
   }
@@ -16989,6 +17354,424 @@
    * different weights. A track change updates the text while the whole block
    * plays the cover-art scroll and fade.
    */
+
+  /* ---- fullscreen comments -----------------------------------------------
+     A second switch, styled like the song/video one, swaps the lyrics for the
+     song's YouTube comments. YouTube Music only loads its own comments while
+     its Comments tab is on screen, so this asks for the same data and draws it
+     in our own view. It is read-only: posting and liking need YouTube's page. */
+  let fsComments = null;
+  let fsCommentsOpen = false;
+  const FS_COMMENTS_TIMEOUT_MS = 12000;
+  const FS_COMMENT_TIME = /(?<![\d:])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\d:])/g;
+  const FS_COMMENT_ICONS = {
+    like: "M7 10v11M7 10l4.2-7.4a2 2 0 0 1 3.7 1.3L14 9h5.2a2 2 0 0 1 2 2.4l-1.6 8a2 2 0 0 1-2 1.6H7M7 10H3.8A.8.8 0 0 0 3 10.8v9.4a.8.8 0 0 0 .8.8H7",
+    heart: "M12 20.5S3.5 15.6 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4c0 6.3-8.5 11.2-8.5 11.2Z",
+    pin: "M12 16v5M8 3.5h8M9 3.5v6.2L6.5 13v3h11v-3L15 9.7V3.5",
+    chevron: "m6 9.5 6 6 6-6",
+  };
+
+  // Every value stored under this key, at any depth, in document order.
+  function findFsCommentData(source, key, found = []) {
+    if (!source || typeof source !== "object") return found;
+    for (const name of Object.keys(source)) {
+      if (name === key) found.push(source[name]);
+      else findFsCommentData(source[name], key, found);
+    }
+    return found;
+  }
+
+  const fsCommentRuns = (text) => text?.simpleText || (text?.runs || []).map((run) => run.text).join("");
+  const fsCommentToken = (source) => findFsCommentData(source, "continuationCommand")[0]?.token || "";
+
+  // One page of comments or replies: { rows, next, header }.
+  function readFsComments(json) {
+    const payloads = new Map();
+    for (const item of findFsCommentData(json.frameworkUpdates, "commentEntityPayload")) payloads.set(item.key, item);
+    const hearts = new Set(findFsCommentData(json.frameworkUpdates, "engagementToolbarStateEntityPayload")
+      .filter((state) => state.heartState === "TOOLBAR_HEART_STATE_HEARTED").map((state) => state.key));
+    const page = { rows: [], next: "", header: null };
+    for (const command of json.onResponseReceivedEndpoints || []) {
+      const items = (command.reloadContinuationItemsCommand || command.appendContinuationItemsAction)?.continuationItems;
+      for (const item of items || []) {
+        if (item.commentsHeaderRenderer) {
+          const header = item.commentsHeaderRenderer;
+          page.header = {
+            count: fsCommentRuns(header.countText),
+            sorts: (header.sortMenu?.sortFilterSubMenuRenderer?.subMenuItems || []).map((sort) => ({
+              title: sort.title,
+              selected: !!sort.selected,
+              token: sort.continuation?.reloadContinuationData?.continuation || fsCommentToken(sort),
+            })).filter((sort) => sort.title && sort.token),
+          };
+          continue;
+        }
+        if (item.continuationItemRenderer) {
+          page.next = fsCommentToken(item.continuationItemRenderer);
+          continue;
+        }
+        const thread = item.commentThreadRenderer;
+        const model = (thread?.commentViewModel || item).commentViewModel;
+        const comment = payloads.get(model?.commentKey);
+        const text = comment?.properties?.content?.content;
+        if (!comment || !text) continue;
+        page.rows.push({
+          text,
+          time: comment.properties.publishedTime || "",
+          author: comment.author?.displayName || "",
+          avatar: comment.author?.avatarThumbnailUrl || "",
+          byArtist: !!(comment.author?.isCreator || comment.author?.isArtist),
+          likes: (comment.toolbar?.likeCountNotliked || "").trim(),
+          likesLabel: comment.toolbar?.likeCountA11y || "",
+          hearted: hearts.has(comment.properties.toolbarStateKey),
+          pinned: fsCommentRuns(model.pinnedText) || (typeof model.pinnedText === "string" ? model.pinnedText : ""),
+          replies: thread?.replies ? fsCommentToken(thread.replies) : "",
+          repliesLabel: fsCommentRuns(thread?.replies?.commentRepliesRenderer?.viewReplies?.buttonRenderer?.text) ||
+            comment.toolbar?.replyCountA11y || "Replies",
+        });
+      }
+    }
+    return page;
+  }
+
+  async function requestFsComments(body, signal) {
+    const context = window.ytcfg?.get?.("INNERTUBE_CONTEXT");
+    if (!context) throw new Error("YouTube Music is not ready");
+    const response = await fetch("/youtubei/v1/next?prettyPrint=false", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ context, ...body }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(FS_COMMENTS_TIMEOUT_MS)]),
+    });
+    if (!response.ok) throw new Error("Comments request failed: " + response.status);
+    return response.json();
+  }
+
+  // The Comments tab is the one that holds a section list. Its title is
+  // translated, so it cannot be found by name.
+  async function requestFsCommentsStart(videoId, signal) {
+    const json = await requestFsComments({ videoId }, signal);
+    for (const tab of findFsCommentData(json.contents, "tabRenderer")) {
+      const token = tab.content?.sectionListRenderer?.continuations?.[0]?.reloadContinuationData?.continuation;
+      if (token) return token;
+    }
+    return "";
+  }
+
+  // Runs a change that alters an element's height and glides to the new one.
+  function glideFsCommentHeight(el, change) {
+    const from = el.getBoundingClientRect().height;
+    el.getAnimations().forEach((animation) => animation.cancel());
+    change();
+    const to = el.getBoundingClientRect().height;
+    if (!fsMotionOK() || Math.abs(from - to) < 1) return Promise.resolve();
+    return el.animate(
+      [{ height: from + "px", overflow: "hidden" }, { height: to + "px", overflow: "hidden" }],
+      { duration: Math.min(420, 220 + Math.abs(to - from) * .35), easing: "cubic-bezier(.23, 1, .32, 1)" }
+    ).finished.catch(() => {});
+  }
+
+  // Times such as 1:23 become buttons that jump there.
+  function fillFsCommentText(el, text) {
+    const duration = window.YTMod?.player?.getDurationMs?.() || 0;
+    let from = 0;
+    for (const match of text.matchAll(FS_COMMENT_TIME)) {
+      const ms = ((Number(match[1]) || 0) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000;
+      if (!duration || ms >= duration) continue;
+      el.append(text.slice(from, match.index), h("button", {
+        type: "button",
+        class: "ym-sl-fs-comment-time",
+        "aria-label": "Play from " + match[0],
+        onclick: () => window.YTMod?.player?.seek?.(ms),
+      }, match[0]));
+      from = match.index + match[0].length;
+    }
+    el.append(text.slice(from));
+  }
+
+  function buildFsComment(row, index) {
+    const avatar = h("span", { class: "ym-sl-fs-comment-avatar", "aria-hidden": "true" },
+      (row.author.replace(/^@/, "")[0] || "?").toUpperCase());
+    if (row.avatar) {
+      const image = h("img", { src: row.avatar, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+      image.addEventListener("error", () => image.remove());
+      avatar.append(image);
+    }
+    const text = h("p", { class: "ym-sl-fs-comment-text", dir: "auto" });
+    fillFsCommentText(text, row.text);
+    const more = h("button", { type: "button", class: "ym-sl-fs-comment-more", hidden: "", "aria-expanded": "false" }, "Read more");
+    more.addEventListener("click", () => {
+      const open = more.getAttribute("aria-expanded") !== "true";
+      more.setAttribute("aria-expanded", String(open));
+      more.textContent = open ? "Show less" : "Read more";
+      glideFsCommentHeight(text, () => text.classList.toggle("is-open", open));
+    });
+    const foot = h("div", { class: "ym-sl-fs-comment-foot" });
+    if (row.likes && row.likes !== "0") {
+      foot.append(h("span", { class: "ym-sl-fs-comment-likes" },
+        svgPathIcon(FS_COMMENT_ICONS.like),
+        h("span", { "aria-hidden": "true" }, row.likes),
+        h("span", { class: "ym-sl-fs-cta-sr" }, row.likesLabel || row.likes + " likes")));
+    }
+    if (row.hearted) {
+      foot.append(h("span", { class: "ym-sl-fs-comment-heart", role: "img", "aria-label": "Loved by the artist" },
+        svgPathIcon(FS_COMMENT_ICONS.heart)));
+    }
+    const body = h("div", { class: "ym-sl-fs-comment-body" });
+    if (row.pinned) body.append(h("div", { class: "ym-sl-fs-comment-pin" }, svgPathIcon(FS_COMMENT_ICONS.pin), row.pinned));
+    body.append(
+      h("div", { class: "ym-sl-fs-comment-head" },
+        h("span", { class: "ym-sl-fs-comment-author" + (row.byArtist ? " is-artist" : "") }, row.author),
+        h("span", { class: "ym-sl-fs-comment-date" }, row.time)),
+      text, more, foot);
+    if (row.replies) addFsCommentReplies(row, foot, body);
+    return h("li", { class: "ym-sl-fs-comment", style: "--i:" + Math.min(index, 9) }, avatar, body);
+  }
+
+  function appendFsComments(list, rows) {
+    const items = rows.map(buildFsComment);
+    list.append(...items);
+    // Read every height first, then write, so a page of comments lays out once.
+    const long = items.map((item) => {
+      const text = item.querySelector(".ym-sl-fs-comment-text");
+      return text.scrollHeight > text.clientHeight + 2;
+    });
+    items.forEach((item, i) => { item.querySelector(".ym-sl-fs-comment-more").hidden = !long[i]; });
+  }
+
+  function addFsCommentReplies(row, foot, body) {
+    const list = h("ul", { class: "ym-sl-fs-comment-list" });
+    const box = h("div", { class: "ym-sl-fs-comment-replies", hidden: "" }, list);
+    const label = h("span", null, row.repliesLabel);
+    const toggle = h("button", { type: "button", class: "ym-sl-fs-comment-toggle", "aria-expanded": "false" },
+      label, svgPathIcon(FS_COMMENT_ICONS.chevron));
+    let token = row.replies;
+    let busy = false;
+    const more = h("button", { type: "button", class: "ym-sl-fs-comment-more", hidden: "" }, "More replies");
+    box.append(more);
+    const load = async () => {
+      if (busy || !token || !fsComments) return;
+      busy = true;
+      toggle.classList.add("is-busy");
+      const { signal } = fsComments.request;
+      try {
+        const page = readFsComments(await requestFsComments({ continuation: token }, signal));
+        if (signal.aborted) return;
+        token = page.next;
+        await glideFsCommentHeight(box, () => {
+          box.hidden = false;
+          appendFsComments(list, page.rows);
+          more.textContent = "More replies";
+          more.hidden = !token;
+        });
+      } catch (_) {
+        if (signal.aborted) return;
+        glideFsCommentHeight(box, () => {
+          box.hidden = false;
+          more.textContent = "Couldn't load replies. Try again";
+          more.hidden = false;
+        });
+      } finally {
+        busy = false;
+        toggle.classList.remove("is-busy");
+      }
+    };
+    more.addEventListener("click", load);
+    toggle.addEventListener("click", async () => {
+      const open = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open && !list.childElementCount) return load();
+      if (open) return void glideFsCommentHeight(box, () => { box.hidden = false; box.classList.remove("is-closed"); });
+      await glideFsCommentHeight(box, () => box.classList.add("is-closed"));
+      if (toggle.getAttribute("aria-expanded") === "false") box.hidden = true;
+    });
+    foot.append(toggle);
+    body.append(box);
+  }
+
+  function fsCommentsSkeleton() {
+    const rows = Array.from({ length: 7 }, (_, i) => h("li", { class: "ym-sl-fs-comment is-skeleton", style: "--i:" + i },
+      h("span", { class: "ym-sl-fs-comment-avatar" }),
+      h("div", { class: "ym-sl-fs-comment-body" },
+        h("i", { style: "width:" + [26, 34, 22, 30, 24, 32, 28][i] + "%" }),
+        h("i", { style: "width:" + [92, 78, 96, 64, 88, 72, 90][i] + "%" }),
+        h("i", { style: "width:" + [58, 0, 71, 0, 40, 0, 62][i] + "%" }))));
+    return h("ul", { class: "ym-sl-fs-comment-list", "aria-hidden": "true" }, ...rows);
+  }
+
+  // Fades the old content out, then puts the new content in. A newer load that
+  // starts during the fade wins.
+  async function swapFsComments(view, signal, ...content) {
+    const { scroll } = view;
+    if (scroll.childElementCount && fsCommentsOpen && fsMotionOK()) {
+      await scroll.animate([{ opacity: 0 }], { duration: 140, easing: "ease-out" }).finished.catch(() => {});
+    }
+    if (signal.aborted) return false;
+    scroll.replaceChildren(...content);
+    scroll.scrollTop = 0;
+    return true;
+  }
+
+  function showFsCommentsNote(view, signal, text, retry) {
+    const note = h("div", { class: "ym-sl-fs-comments-note", role: "status" }, h("p", null, text));
+    if (retry) note.append(h("button", { type: "button", class: "ym-sl-fs-comments-retry", onclick: retry }, "Try again"));
+    return swapFsComments(view, signal, note);
+  }
+
+  function paintFsCommentSorts(view, header) {
+    if (!header) return;
+    view.count.textContent = header.count || "Comments";
+    if (view.sorts.childElementCount || header.sorts.length !== 2) return;
+    header.sorts.forEach((sort, index) => {
+      const button = h("button", { type: "button", "aria-pressed": String(sort.selected) }, sort.title);
+      button.addEventListener("click", () => {
+        if (button.getAttribute("aria-pressed") === "true") return;
+        for (const other of view.sorts.children) other.setAttribute("aria-pressed", String(other === button));
+        view.sorts.dataset.active = index;
+        loadFsComments(view.videoId, sort.token);
+      });
+      if (sort.selected) view.sorts.dataset.active = index;
+      view.sorts.append(button);
+    });
+    view.sorts.hidden = false;
+  }
+
+  async function loadFsComments(videoId, sortToken = "") {
+    const view = fsComments;
+    if (!view) return;
+    view.request?.abort();
+    const request = view.request = new AbortController();
+    const { signal } = request;
+    view.videoId = videoId;
+    view.more.disconnect();
+    if (!sortToken) {
+      view.count.textContent = "Comments";
+      view.sorts.replaceChildren();
+      view.sorts.hidden = true;
+    }
+    view.root.setAttribute("aria-busy", "true");
+    const waiting = swapFsComments(view, signal, fsCommentsSkeleton());
+    const retry = () => loadFsComments(videoId, sortToken);
+    try {
+      const token = sortToken || await requestFsCommentsStart(videoId, signal);
+      const page = token ? readFsComments(await requestFsComments({ continuation: token }, signal)) : null;
+      await waiting;
+      if (signal.aborted) return;
+      paintFsCommentSorts(view, page?.header);
+      if (!page || !page.rows.length) {
+        await showFsCommentsNote(view, signal, !page || !page.header?.sorts.length
+          ? "Comments are off for this one." : "No comments yet.");
+        return;
+      }
+      const list = h("ul", { class: "ym-sl-fs-comment-list" });
+      const end = h("div", { class: "ym-sl-fs-comments-end", "aria-hidden": "true" });
+      if (!await swapFsComments(view, signal, list, end)) return;
+      appendFsComments(list, page.rows);
+      view.page = { list, end, next: page.next, busy: false };
+      if (page.next) view.more.observe(end);
+    } catch (_) {
+      await waiting;
+      if (!signal.aborted) await showFsCommentsNote(view, signal, "Couldn't load the comments.", retry);
+    } finally {
+      if (!signal.aborted) view.root.removeAttribute("aria-busy");
+    }
+  }
+
+  async function loadMoreFsComments() {
+    const view = fsComments;
+    const page = view?.page;
+    if (!page?.next || page.busy) return;
+    const { signal } = view.request;
+    page.busy = true;
+    page.end.classList.add("is-busy");
+    let failed = false;
+    try {
+      const more = readFsComments(await requestFsComments({ continuation: page.next }, signal));
+      if (signal.aborted) return;
+      appendFsComments(page.list, more.rows);
+      page.next = more.next;
+    } catch (_) {
+      failed = true;
+    }
+    if (signal.aborted) return;
+    page.busy = false;
+    page.end.classList.remove("is-busy");
+    // Observe again so a list that is still short keeps filling. After a
+    // failure, wait for the next scroll instead of asking in a loop.
+    view.more.unobserve(page.end);
+    if (!page.next) return;
+    if (failed) view.scroll.addEventListener("scroll", () => view.more.observe(page.end), { once: true });
+    else view.more.observe(page.end);
+  }
+
+  // Follows the song while the comments are open. Safe to call at any time.
+  function syncFsComments() {
+    if (!fsComments || !fsCommentsOpen) return;
+    const videoId = getCurrentTrack()?.videoId || "";
+    if (videoId && videoId !== fsComments.videoId) loadFsComments(videoId);
+  }
+
+  function setFsCommentsOpen(open) {
+    if (!fsComments || open === fsCommentsOpen) return;
+    fsCommentsOpen = open;
+    handleFsActivity();
+    fsViewSwitch.dataset.mode = open ? "comments" : "lyrics";
+    for (const button of fsViewSwitch.children) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === fsViewSwitch.dataset.mode));
+    }
+    fsOverlay.classList.toggle("ym-sl-fs-comments-open", open);
+    panelEl.inert = open;
+    // A song without lyrics gives the column away. Comments need it back.
+    setFsNoLyricsState(fsNoLyricsWanted);
+    if (open) syncFsComments();
+  }
+
+  function mountFsComments() {
+    fsCommentsOpen = false;
+    fsNoLyricsWanted = false;
+    const count = h("h2", { class: "ym-sl-fs-comments-count", "aria-live": "polite" }, "Comments");
+    const sorts = h("div", { class: "ym-sl-fs-comments-sorts", role: "group", "aria-label": "Sort comments", hidden: "" });
+    const scroll = h("div", { class: "ym-sl-fs-comments-scroll", tabindex: "0", role: "region", "aria-label": "Comments" });
+    const root = h("section", { class: "ym-sl-fs-comments" },
+      h("header", { class: "ym-sl-fs-comments-top" }, count, sorts), scroll);
+    root.style.fontFamily = fsTitleEl.style.fontFamily;
+    // Keep YouTube Music's own shortcuts out of the way while reading.
+    root.addEventListener("keydown", (event) => { if (event.key !== "Escape") event.stopPropagation(); });
+    fsComments = {
+      root, count, sorts, scroll, request: null, page: null, videoId: "",
+      more: new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMoreFsComments();
+      }, { root: scroll, rootMargin: "0px 0px 700px" }),
+    };
+
+    fsViewSwitch = h("div", { class: "ym-sl-fs-view", role: "group", "aria-label": "Lyrics or comments", "data-mode": "lyrics" });
+    const add = (mode, label, path) => {
+      const button = h("button", { type: "button", "data-mode": mode, title: label, "aria-label": label,
+        "aria-pressed": String(mode === "lyrics") }, svgPathIcon(path));
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setFsCommentsOpen(mode === "comments");
+      });
+      fsViewSwitch.append(button);
+    };
+    add("lyrics", "Lyrics", "M4 6h16M4 12h11M4 18h14");
+    add("comments", "Comments", "M20.5 11.5a7.8 7.8 0 0 1-11.6 6.8L3.5 20l1.7-5a7.8 7.8 0 1 1 15.3-3.5Z");
+    fsViewSwitch.addEventListener("focusin", handleFsActivity);
+    fsViewSwitch.addEventListener("keydown", (event) => {
+      if (event.key === " " || event.key === "Enter") event.stopPropagation();
+    });
+    fsLyricsHost.append(root);
+    placeFsSwitches();
+  }
+
+  function unmountFsComments() {
+    fsComments?.request?.abort();
+    fsComments?.more.disconnect();
+    fsComments = fsViewSwitch = null;
+    fsCommentsOpen = false;
+    if (panelEl) panelEl.inert = false;
+  }
 
   /* ---- fullscreen "Next up" list ----------------------------------------
      The shared player reader keeps Song and Video in a single queue slot. */
@@ -19127,8 +19910,14 @@
     if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-nolyr-motion");
   }
 
+  // What the song asks for. Open comments keep the column, so it can differ from
+  // what is on screen.
+  let fsNoLyricsWanted = false;
+
   function setFsNoLyricsState(on, animateChange = true) {
     const overlay = fsOverlay;
+    fsNoLyricsWanted = on;
+    if (fsCommentsOpen) on = false;
     if (!overlay || on === overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
     const forcingSide = on && overlay.classList.contains("ym-sl-fs-mode-hits");
     const animate = animateChange && fsLayoutApplied && fsMotionOK() &&
@@ -23858,6 +24647,7 @@
       closeSearchPanelAnimated();
       return;
     }
+    setFsCommentsOpen(false);
     if (!reopening || panel._recording !== getTrackKey(getCurrentTrack())) {
       const track = getCurrentTrack();
       panel._recording = getTrackKey(track);
@@ -24857,6 +25647,7 @@
      track change so the next song starts on a fresh layer tree, while keeping the
      panel, scroll box, settings and skeleton machinery intact. */
   function recycleLyricsSurfaceForTrackChange() {
+    syncFsComments();
     if (!linesRoot || !linesRoot.parentElement) return;
     const fresh = h("div", { class: "VirtualLyricsContainer" });
     linesRoot.replaceWith(fresh);

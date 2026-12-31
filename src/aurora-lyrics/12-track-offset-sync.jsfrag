@@ -1382,8 +1382,14 @@
     if (!keepTransition) fsOverlay?.classList.remove("ym-sl-fs-nolyr-motion");
   }
 
+  // What the song asks for. Open comments keep the column, so it can differ from
+  // what is on screen.
+  let fsNoLyricsWanted = false;
+
   function setFsNoLyricsState(on, animateChange = true) {
     const overlay = fsOverlay;
+    fsNoLyricsWanted = on;
+    if (fsCommentsOpen) on = false;
     if (!overlay || on === overlay.classList.contains("ym-sl-fs-no-lyrics")) return;
     const forcingSide = on && overlay.classList.contains("ym-sl-fs-mode-hits");
     const animate = animateChange && fsLayoutApplied && fsMotionOK() &&

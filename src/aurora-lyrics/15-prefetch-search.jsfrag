@@ -488,6 +488,7 @@
       closeSearchPanelAnimated();
       return;
     }
+    setFsCommentsOpen(false);
     if (!reopening || panel._recording !== getTrackKey(getCurrentTrack())) {
       const track = getCurrentTrack();
       panel._recording = getTrackKey(track);

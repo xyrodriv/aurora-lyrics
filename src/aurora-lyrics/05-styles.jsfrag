@@ -248,7 +248,7 @@
        rendered (and out of the a11y tree) all the time and only changes
        opacity. Search sits on the left and Request on the right when the track
        can be requested; both are icon-only with a tooltip. */
-    .ym-sl-fs-av {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) {
       --av-size: clamp(36px, 3.2vw, 44px);
       position: absolute;
       z-index: 31;
@@ -265,16 +265,16 @@
       pointer-events: auto;
       transition: opacity .27s ease, transform .36s cubic-bezier(.2,.75,.25,1);
     }
-    .ym-sl-fs-av[hidden] { display: none; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view)[hidden] { display: none; }
     @starting-style {
-      .ym-sl-fs-av { opacity: 0; transform: translateY(7px); }
+      :is(.ym-sl-fs-av, .ym-sl-fs-view) { opacity: 0; transform: translateY(7px); }
     }
     .ym-sl-fs-overlay.ym-sl-fs-idle > .ym-sl-fs-av:not(:has(:focus-visible)) {
       opacity: 0;
       transform: translateY(7px);
       pointer-events: none;
     }
-    .ym-sl-fs-av::before {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view)::before {
       content: "";
       position: absolute;
       inset: 4px auto auto 4px;
@@ -284,8 +284,8 @@
       border-radius: 50%;
       transition: transform .31s cubic-bezier(.3,.04,.16,1);
     }
-    .ym-sl-fs-av[data-mode="video"]::before { transform: translateX(calc(100% + 4px)); }
-    .ym-sl-fs-av button {
+    :is(.ym-sl-fs-av[data-mode="video"], .ym-sl-fs-view[data-mode="comments"])::before { transform: translateX(calc(100% + 4px)); }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button {
       position: relative;
       display: grid;
       place-items: center;
@@ -299,16 +299,16 @@
       cursor: pointer;
       transition: color .22s ease, background .18s ease;
     }
-    .ym-sl-fs-av button[aria-pressed="true"] { color: #25272b; }
-    .ym-sl-fs-av button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
-    .ym-sl-fs-av button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-    .ym-sl-fs-av svg {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button[aria-pressed="true"] { color: #25272b; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) svg {
       width: 48%; height: 48%; fill: none; stroke: currentColor;
       stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
       transition: transform .18s ease;
     }
-    .ym-sl-fs-av button:active svg { transform: scale(.86); }
-    .ym-sl-fs-av button::after {
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button:active svg { transform: scale(.86); }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button::after {
       content: attr(aria-label) / "";
       position: absolute;
       bottom: calc(100% + 12px);
@@ -322,7 +322,40 @@
       transform: translateY(4px);
       transition: opacity .16s ease, transform .2s ease;
     }
-    .ym-sl-fs-av button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+    :is(.ym-sl-fs-av, .ym-sl-fs-view) button:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+    /* Lyrics or comments: the same switch, first of the top-right buttons. It
+       hides and shows with them. The negative margins keep the taller pill from
+       moving them. */
+    .ym-sl-fs-overlay .ym-sl-fs-view {
+      --av-size: 32px;
+      position: relative;
+      left: auto;
+      bottom: auto;
+      z-index: 1;
+      flex: none;
+      align-self: center;
+      margin: -6px 4px -6px 0;
+    }
+    .ym-sl-fs-overlay .ym-sl-fs-view button {
+      width: var(--av-size);
+      height: var(--av-size);
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      color: rgba(255,255,255,.78);
+      transform: none;
+      transition: color .22s ease, background .18s ease;
+    }
+    .ym-sl-fs-overlay .ym-sl-fs-view button[aria-pressed="true"] { color: #25272b; }
+    .ym-sl-fs-overlay .ym-sl-fs-view button[aria-pressed="false"]:hover { color: white; background: #ffffff18; }
+    .ym-sl-fs-overlay .ym-sl-fs-view svg { width: 50%; height: 50%; }
+    /* Its neighbours use plain titles, and a label here would cover the comments. */
+    .ym-sl-fs-overlay .ym-sl-fs-view button::after { content: none; }
     /* Side layouts: the switch is a flex item of the volume row. The negative
        margins keep the taller pill from changing the row's height, and it hides
        and shows with the rest of the controls. */
@@ -354,9 +387,9 @@
       padding-left: clamp(98px, 7vw, 118px);
     }
     @media (prefers-reduced-motion: reduce) {
-      .ym-sl-fs-av, .ym-sl-fs-av::before, .ym-sl-fs-av button,
-      .ym-sl-fs-av button::after, .ym-sl-fs-av svg,
-      .ym-sl-fs-volume-group > .ym-sl-fs-av button { transition: none; }
+      :is(.ym-sl-fs-av, .ym-sl-fs-view), :is(.ym-sl-fs-av, .ym-sl-fs-view)::before, :is(.ym-sl-fs-av, .ym-sl-fs-view) button,
+      :is(.ym-sl-fs-av, .ym-sl-fs-view) button::after, :is(.ym-sl-fs-av, .ym-sl-fs-view) svg,
+      .ym-sl-fs-volume-group > .ym-sl-fs-av button, .ym-sl-fs-overlay .ym-sl-fs-view button { transition: none; }
     }
 
     .ym-sl-fs-cta {
@@ -6631,6 +6664,325 @@
       .ym-sl-fs-overlay.ym-sl-fs-has-video .ym-sl-fs-lyrics {
         transition: opacity .22s ease;
       }
+    }
+    /* ===== fullscreen comments =============================================
+       They take the lyrics' place. The lyrics leave quickly and the comments
+       rise in one after another; going back is faster than arriving. */
+    .ym-sl-fs-comments {
+      --fc-soft: rgba(255, 255, 255, .62);
+      position: absolute;
+      inset: clamp(64px, 9vh, 104px) clamp(20px, 3vw, 56px) clamp(24px, 4vh, 44px);
+      z-index: 101;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 820px;
+      margin: 0 auto;
+      color: #fff;
+      font-size: clamp(14px, .5vw + 7.5px, 19px);
+      line-height: 1.5;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(18px);
+      transition: opacity .18s ease-out, transform .18s ease-out, visibility 0s linear .18s;
+    }
+    /* Small text needs more contrast over a bright cover than the lyrics do. */
+    .ym-sl-fs-comments::before {
+      content: "";
+      position: absolute;
+      inset: -12% -16%;
+      z-index: -1;
+      background: radial-gradient(closest-side, rgba(0, 0, 0, .4), rgba(0, 0, 0, .3) 55%, transparent);
+      pointer-events: none;
+    }
+    :where(.ym-sl-fs-overlay:not(.ym-sl-fs-stage):has(> .ym-sl-fs-av:not([hidden]))) .ym-sl-fs-comments { bottom: 84px; }
+    .ym-sl-fs-mode-hits .ym-sl-fs-comments { bottom: max(132px, 84px + 6vh); }
+    @media (max-width: 860px) {
+      .ym-sl-fs-mode-hits .ym-sl-fs-comments { bottom: 212px; }
+    }
+    .ym-sl-fs-comments-open .ym-sl-fs-comments {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+      pointer-events: auto;
+      transition: opacity .3s ease-out .08s, transform .5s cubic-bezier(.23, 1, .32, 1) .08s, visibility 0s;
+    }
+    /* The whole panel, with its notices and chips. It is inert meanwhile. */
+    .ym-sl-fs-lyrics > .ym-sl-panel { transition: opacity .3s ease-out .06s; }
+    .ym-sl-fs-comments-open .ym-sl-fs-lyrics > .ym-sl-panel {
+      opacity: 0 !important;
+      visibility: hidden;
+      transition: opacity .18s ease-out, visibility 0s linear .18s;
+    }
+    .ym-sl-fs-comments-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 40px;
+      padding: 0 14px;
+    }
+    .ym-sl-fs-comments-count {
+      margin: 0;
+      font: inherit;
+      font-size: 1.75em;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -.015em;
+    }
+    .ym-sl-fs-comments-sorts {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      flex: none;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(16, 18, 22, .42);
+      animation: ym-sl-fs-comment-in .4s cubic-bezier(.23, 1, .32, 1) backwards;
+    }
+    .ym-sl-fs-comments-sorts[hidden] { display: none; }
+    .ym-sl-fs-comments-sorts::before {
+      content: "";
+      position: absolute;
+      inset: 4px 50% 4px 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .78);
+      transition: transform .31s cubic-bezier(.3, .04, .16, 1);
+    }
+    .ym-sl-fs-comments-sorts[data-active="1"]::before { transform: translateX(100%); }
+    .ym-sl-fs-comments-sorts button {
+      position: relative;
+      padding: 7px 16px;
+      border: 0;
+      border-radius: 999px;
+      background: none;
+      color: rgba(255, 255, 255, .8);
+      font: inherit;
+      font-size: .87em;
+      font-weight: 600;
+      line-height: 1.25;
+      cursor: pointer;
+      transition: color .22s ease;
+    }
+    .ym-sl-fs-comments-sorts button[aria-pressed="true"] { color: #25272b; }
+    .ym-sl-fs-comments-sorts button[aria-pressed="false"]:hover { color: #fff; }
+    .ym-sl-fs-comments-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      outline: none;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, .24) transparent;
+      -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 56px), transparent);
+      mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 56px), transparent);
+    }
+    .ym-sl-fs-comments-scroll > .ym-sl-fs-comment-list { padding: 14px 0 48px; }
+    .ym-sl-fs-comment-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    @keyframes ym-sl-fs-comment-in {
+      from { opacity: 0; transform: translateY(16px); }
+    }
+    .ym-sl-fs-comment {
+      display: grid;
+      grid-template-columns: 2.6em minmax(0, 1fr);
+      gap: 0 .95em;
+      padding: 13px 14px;
+      border-radius: 18px;
+      animation: ym-sl-fs-comment-in .5s cubic-bezier(.23, 1, .32, 1) calc(var(--i) * 38ms) backwards;
+      transition: background-color .2s ease;
+    }
+    @media (hover: hover) {
+      .ym-sl-fs-comments-scroll > .ym-sl-fs-comment-list > .ym-sl-fs-comment:not(.is-skeleton):hover { background: rgba(255, 255, 255, .055); }
+    }
+    .ym-sl-fs-comment-avatar {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 2.6em;
+      height: 2.6em;
+      overflow: hidden;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .16);
+      color: rgba(255, 255, 255, .8);
+      font-weight: 700;
+    }
+    .ym-sl-fs-comment-avatar img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .ym-sl-fs-comment-body { min-width: 0; }
+    .ym-sl-fs-comment-head {
+      display: flex;
+      align-items: baseline;
+      gap: .6em;
+      font-size: .87em;
+    }
+    .ym-sl-fs-comment-author {
+      overflow: hidden;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ym-sl-fs-comment-author.is-artist {
+      padding: 1px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .82);
+      color: #1c1e22;
+    }
+    .ym-sl-fs-comment-date { flex: none; color: var(--fc-soft); }
+    .ym-sl-fs-comment-pin {
+      display: flex;
+      align-items: center;
+      gap: .4em;
+      margin-bottom: 3px;
+      color: var(--fc-soft);
+      font-size: .8em;
+      font-weight: 600;
+    }
+    .ym-sl-fs-comment-text {
+      display: -webkit-box;
+      margin: 3px 0 0;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      color: rgba(255, 255, 255, .94);
+      font-weight: 500;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 5;
+    }
+    .ym-sl-fs-comment-text.is-open { display: block; }
+    .ym-sl-fs-comments :is(.ym-sl-fs-comment-time, .ym-sl-fs-comment-more, .ym-sl-fs-comment-toggle) {
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-time {
+      padding: 0 .4em;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, .16);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      transition: background-color .18s ease;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-time:hover { background: rgba(255, 255, 255, .3); }
+    .ym-sl-fs-comments .ym-sl-fs-comment-more {
+      display: block;
+      padding: 4px 0;
+      color: var(--fc-soft);
+      font-size: .87em;
+      font-weight: 700;
+      transition: color .18s ease;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-more[hidden] { display: none; }
+    .ym-sl-fs-comments :is(.ym-sl-fs-comment-more, .ym-sl-fs-comment-toggle):hover { color: #fff; }
+    .ym-sl-fs-comment-foot {
+      display: flex;
+      align-items: center;
+      gap: 1.1em;
+      margin-top: 5px;
+      color: var(--fc-soft);
+      font-size: .87em;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .ym-sl-fs-comment-foot:empty { display: none; }
+    .ym-sl-fs-comment-foot > * { display: inline-flex; align-items: center; gap: .4em; }
+    .ym-sl-fs-comments svg {
+      width: 1.2em;
+      height: 1.2em;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .ym-sl-fs-comment-heart { color: #ff6b81; }
+    .ym-sl-fs-comment-heart svg { fill: currentColor; stroke: none; }
+    .ym-sl-fs-comments .ym-sl-fs-comment-toggle {
+      padding: 4px 10px;
+      margin: -4px -10px;
+      border-radius: 999px;
+      color: rgba(255, 255, 255, .84);
+      transition: color .18s ease, background-color .18s ease, transform .16s ease-out;
+    }
+    .ym-sl-fs-comments .ym-sl-fs-comment-toggle:hover { background: rgba(255, 255, 255, .1); }
+    .ym-sl-fs-comments :is(.ym-sl-fs-comment-toggle, .ym-sl-fs-comments-retry):active { transform: scale(.97); }
+    .ym-sl-fs-comment-toggle svg { transition: transform .3s cubic-bezier(.23, 1, .32, 1); }
+    .ym-sl-fs-comment-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+    @keyframes ym-sl-fs-comment-wait {
+      50% { opacity: .4; }
+    }
+    .ym-sl-fs-comment-toggle.is-busy { animation: ym-sl-fs-comment-wait 1s ease-in-out infinite; }
+    .ym-sl-fs-comment-replies[hidden] { display: none; }
+    .ym-sl-fs-comment-replies.is-closed { height: 0; overflow: hidden; }
+    .ym-sl-fs-comment-replies { font-size: .94em; }
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment { padding: 9px 0; }
+    .ym-sl-fs-comment-replies .ym-sl-fs-comment:first-child { padding-top: 16px; }
+    .ym-sl-fs-comment.is-skeleton :is(i, .ym-sl-fs-comment-avatar) {
+      background: rgba(255, 255, 255, .13);
+      animation: ym-sl-fs-comment-wait 1.5s ease-in-out calc(var(--i) * 90ms) infinite;
+    }
+    .ym-sl-fs-comment.is-skeleton i {
+      display: block;
+      height: .8em;
+      margin: .35em 0 .6em;
+      border-radius: 999px;
+    }
+    .ym-sl-fs-comments-end { height: 1px; }
+    .ym-sl-fs-comments-end.is-busy {
+      width: 26px;
+      height: 26px;
+      margin: -30px auto 24px;
+      border: 2.5px solid rgba(255, 255, 255, .22);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: ym-sl-fs-comment-turn .7s linear infinite;
+    }
+    @keyframes ym-sl-fs-comment-turn {
+      to { transform: rotate(1turn); }
+    }
+    .ym-sl-fs-comments-note {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 16px;
+      height: 100%;
+      color: rgba(255, 255, 255, .8);
+      font-size: 1.12em;
+      font-weight: 600;
+      text-align: center;
+      animation: ym-sl-fs-comment-in .4s cubic-bezier(.23, 1, .32, 1) backwards;
+    }
+    .ym-sl-fs-comments-note p { margin: 0; }
+    .ym-sl-fs-comments .ym-sl-fs-comments-retry {
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .86);
+      color: #1c1e22;
+      font: inherit;
+      font-size: .87em;
+      cursor: pointer;
+      transition: transform .16s ease-out;
+    }
+    .ym-sl-fs-comments :is(button, .ym-sl-fs-comments-scroll):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .ym-sl-fs-comments .ym-sl-fs-comments-scroll:focus-visible { outline-offset: -2px; border-radius: 18px; }
+    @media (prefers-reduced-motion: reduce) {
+      .ym-sl-fs-comments, .ym-sl-fs-comments-open .ym-sl-fs-comments { transform: none; transition: opacity .18s ease; }
+      .ym-sl-fs-comments *, .ym-sl-fs-comments *::before { animation: none !important; transition: none !important; }
     }
     /* ===== Options =======================================================
        One sheet of glass, no boxes inside it. Lives on <body>, see buildUI. */

@@ -517,7 +517,7 @@
     fsStage = next;
     if (fsOverlay) fsOverlay.classList.toggle("ym-sl-fs-stage", fsStage);
     // Before the dock is measured below, since the switch shares its last row.
-    placeFsAvSwitch();
+    placeFsSwitches();
     moveFsNextUpFrom(nextUpStart);
     const fsStageBtn = fsCoverSwitch?.stageBtn;
     if (fsStageBtn) {
