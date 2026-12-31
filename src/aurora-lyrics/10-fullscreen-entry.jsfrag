@@ -633,7 +633,7 @@
     // YouTube's menu and its dialogs use the arrow keys and Escape themselves.
     if (fsSongMenuOpen()) return;
     if (event.key === "Escape") {
-      if (handleSearchEscape(event)) return;
+      if (handleSearchEscape(event) || handleFsCommentEscape(event)) return;
       // Let the browser leave native fullscreen; fullscreenchange unwinds the overlay.
       if (document.fullscreenElement) return;
       exitFullscreenMode();

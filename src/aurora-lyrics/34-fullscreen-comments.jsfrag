@@ -2,9 +2,13 @@
      A second switch, styled like the song/video one, swaps the lyrics for the
      song's YouTube comments. YouTube Music only loads its own comments while
      its Comments tab is on screen, so this asks for the same data and draws it
-     in our own view. It is read-only: posting and liking need YouTube's page. */
+     in our own view. Requests go through the page's own sender, which knows who
+     is signed in, so likes and comments work without this ever seeing the
+     login. Signed out, or without that sender, the view is read-only. */
   let fsComments = null;
   let fsCommentsOpen = false;
+  // What was being written when fullscreen closed: { videoId, text }.
+  let fsCommentDraft = null;
   const FS_COMMENTS_TIMEOUT_MS = 12000;
   const FS_COMMENT_TIME = /(?<![\d:])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\d:])/g;
   const FS_COMMENT_ICONS = {
@@ -31,15 +35,30 @@
   function readFsComments(json) {
     const payloads = new Map();
     for (const item of findFsCommentData(json.frameworkUpdates, "commentEntityPayload")) payloads.set(item.key, item);
-    const hearts = new Set(findFsCommentData(json.frameworkUpdates, "engagementToolbarStateEntityPayload")
-      .filter((state) => state.heartState === "TOOLBAR_HEART_STATE_HEARTED").map((state) => state.key));
+    const states = new Map();
+    for (const item of findFsCommentData(json.frameworkUpdates, "engagementToolbarStateEntityPayload")) states.set(item.key, item);
+    const commands = new Map();
+    for (const item of findFsCommentData(json.frameworkUpdates, "engagementToolbarSurfaceEntityPayload")) commands.set(item.key, item);
+    const actionOf = (command) => command?.innertubeCommand?.performCommentActionEndpoint?.action || "";
     const page = { rows: [], next: "", header: null };
-    for (const command of json.onResponseReceivedEndpoints || []) {
-      const items = (command.reloadContinuationItemsCommand || command.appendContinuationItemsAction)?.continuationItems;
+    // The last two are the answers to posting a comment and a reply.
+    for (const command of [...(json.onResponseReceivedEndpoints || []), ...(json.actions || [])]) {
+      const posted = (command.createCommentAction || command.createCommentReplyAction)?.contents;
+      const items = posted ? [posted] :
+        (command.reloadContinuationItemsCommand || command.appendContinuationItemsAction)?.continuationItems;
       for (const item of items || []) {
         if (item.commentsHeaderRenderer) {
           const header = item.commentsHeaderRenderer;
+          const box = header.createRenderer?.commentSimpleboxRenderer;
+          const submit = box?.submitButton?.buttonRenderer;
+          const params = submit?.serviceEndpoint?.createCommentEndpoint?.createCommentParams;
           page.header = {
+            create: params ? {
+              params,
+              label: fsCommentRuns(submit.text) || "Comment",
+              placeholder: fsCommentRuns(box.placeholderText) || "Add a comment...",
+              avatar: box.authorThumbnail?.thumbnails?.at(-1)?.url || "",
+            } : null,
             count: fsCommentRuns(header.countText),
             sorts: (header.sortMenu?.sortFilterSubMenuRenderer?.subMenuItems || []).map((sort) => ({
               title: sort.title,
@@ -58,15 +77,30 @@
         const comment = payloads.get(model?.commentKey);
         const text = comment?.properties?.content?.content;
         if (!comment || !text) continue;
+        const state = states.get(model.toolbarStateKey || comment.properties.toolbarStateKey);
+        const surface = commands.get(model.toolbarSurfaceKey);
+        const dialog = surface?.replyCommand?.innertubeCommand?.createCommentReplyDialogEndpoint?.dialog?.commentReplyDialogRenderer;
+        const replyButton = dialog?.replyButton?.buttonRenderer;
+        const replyParams = replyButton?.serviceEndpoint?.createCommentReplyEndpoint?.createReplyParams;
         page.rows.push({
+          id: comment.properties.commentId || "",
           text,
+          liked: /_LIKED$/.test(state?.likeState || ""),
+          like: actionOf(surface?.likeCommand),
+          unlike: actionOf(surface?.unlikeCommand),
+          likesWhenLiked: (comment.toolbar?.likeCountLiked || "").trim(),
+          reply: replyParams ? {
+            params: replyParams,
+            label: fsCommentRuns(replyButton.text) || "Reply",
+            placeholder: fsCommentRuns(dialog.placeholderText) || "Add a reply...",
+          } : null,
           time: comment.properties.publishedTime || "",
           author: comment.author?.displayName || "",
           avatar: comment.author?.avatarThumbnailUrl || "",
           byArtist: !!(comment.author?.isCreator || comment.author?.isArtist),
           likes: (comment.toolbar?.likeCountNotliked || "").trim(),
           likesLabel: comment.toolbar?.likeCountA11y || "",
-          hearted: hearts.has(comment.properties.toolbarStateKey),
+          hearted: state?.heartState === "TOOLBAR_HEART_STATE_HEARTED",
           pinned: fsCommentRuns(model.pinnedText) || (typeof model.pinnedText === "string" ? model.pinnedText : ""),
           replies: thread?.replies ? fsCommentToken(thread.replies) : "",
           repliesLabel: fsCommentRuns(thread?.replies?.commentRepliesRenderer?.viewReplies?.buttonRenderer?.text) ||
@@ -77,7 +111,17 @@
     return page;
   }
 
-  async function requestFsComments(body, signal) {
+  async function requestFsComments(body, signal, path = "/next") {
+    const limit = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(FS_COMMENTS_TIMEOUT_MS)]);
+    const sender = document.querySelector("ytmusic-app")?.networkManager;
+    if (typeof sender?.fetch === "function") {
+      // The page's request cannot be stopped, only ignored.
+      return Promise.race([sender.fetch(path, body), new Promise((_, reject) => {
+        if (limit.aborted) reject(limit.reason);
+        limit.addEventListener("abort", () => reject(limit.reason), { once: true });
+      })]);
+    }
+    if (path !== "/next") throw new Error("YouTube Music is not ready");
     const context = window.ytcfg?.get?.("INNERTUBE_CONTEXT");
     if (!context) throw new Error("YouTube Music is not ready");
     const response = await fetch("/youtubei/v1/next?prettyPrint=false", {
@@ -85,10 +129,27 @@
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ context, ...body }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(FS_COMMENTS_TIMEOUT_MS)]),
+      signal: limit,
     });
     if (!response.ok) throw new Error("Comments request failed: " + response.status);
     return response.json();
+  }
+
+  const fsCommentFailed = (json) => findFsCommentData(json, "status").some((status) => /FAILED/.test(status));
+
+  async function sendFsCommentLike(token) {
+    const json = await requestFsComments({ actions: [token] }, null, "/comment/perform_comment_action");
+    if (!json || fsCommentFailed(json)) throw new Error("The like was not saved");
+  }
+
+  // Posts a comment or a reply and returns it as a row.
+  async function sendFsComment(text, params, isReply) {
+    const json = await requestFsComments(
+      isReply ? { commentText: text, createReplyParams: params } : { commentText: text, createCommentParams: params },
+      null, isReply ? "/comment/create_comment_reply" : "/comment/create_comment");
+    const row = json && !fsCommentFailed(json) ? readFsComments(json).rows[0] : null;
+    if (!row) throw new Error("The comment was not posted");
+    return row;
   }
 
   // The Comments tab is the one that holds a section list. Its title is
@@ -133,14 +194,149 @@
     el.append(text.slice(from));
   }
 
-  function buildFsComment(row, index) {
+  function fsCommentAvatar(url, author) {
     const avatar = h("span", { class: "ym-sl-fs-comment-avatar", "aria-hidden": "true" },
-      (row.author.replace(/^@/, "")[0] || "?").toUpperCase());
-    if (row.avatar) {
-      const image = h("img", { src: row.avatar, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+      (author.replace(/^@/, "")[0] || "?").toUpperCase());
+    if (url) {
+      const image = h("img", { src: url, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
       image.addEventListener("error", () => image.remove());
       avatar.append(image);
     }
+    return avatar;
+  }
+
+  // Shows the new state at once, then saves it, and goes back if YouTube says no.
+  function buildFsCommentLike(row) {
+    const count = h("span", { "aria-hidden": "true" });
+    const button = h("button", { type: "button", class: "ym-sl-fs-comment-like" }, svgPathIcon(FS_COMMENT_ICONS.like), count);
+    let saved = row.liked;
+    let wanted = saved;
+    let busy = false;
+    const paint = () => {
+      const likes = wanted ? row.likesWhenLiked || row.likes : row.likes;
+      button.setAttribute("aria-pressed", String(wanted));
+      button.setAttribute("aria-label", "Like" + (likes && likes !== "0" ? ", " + likes : ""));
+      button.title = wanted ? "Unlike" : "Like";
+      count.textContent = likes === "0" ? "" : likes;
+    };
+    const save = async () => {
+      if (busy) return;
+      busy = true;
+      while (wanted !== saved) {
+        const next = wanted;
+        try {
+          await sendFsCommentLike(next ? row.like : row.unlike);
+          saved = next;
+        } catch (_) {
+          wanted = saved;
+          paint();
+          button.title = "Couldn't save that. Try again";
+          if (fsMotionOK()) button.animate({ translate: ["0", "-4px", "4px", "-2px", "0"] }, { duration: 320, easing: "ease-out" });
+        }
+      }
+      busy = false;
+    };
+    button.addEventListener("click", () => {
+      wanted = !wanted;
+      const before = count.textContent;
+      paint();
+      if (fsMotionOK()) {
+        if (wanted) button.firstChild.animate(
+          { scale: [1, .8, 1.32, 1], rotate: ["0deg", "8deg", "-14deg", "0deg"] },
+          { duration: 460, easing: "cubic-bezier(.23, 1, .32, 1)" });
+        if (count.textContent !== before) count.animate(
+          { translate: [wanted ? "0 .7em" : "0 -.7em", "0 0"], opacity: [0, 1] },
+          { duration: 260, easing: "cubic-bezier(.23, 1, .32, 1)" });
+      }
+      save();
+    });
+    paint();
+    return button;
+  }
+
+  // A box to write in. It opens up when used and keeps the text if posting fails.
+  function buildFsCommentForm({ placeholder, label, avatar = "", isReply = false, send, onCancel }) {
+    const input = h("textarea", { rows: "1", maxlength: "10000", placeholder, "aria-label": placeholder, dir: "auto" });
+    const note = h("span", { class: "ym-sl-fs-comment-form-note", role: "status" });
+    const cancel = h("button", { type: "button" }, "Cancel");
+    const post = h("button", { type: "submit", class: "is-main", disabled: "", title: "Ctrl + Enter" }, h("span", null, label));
+    const form = h("form", { class: "ym-sl-fs-comment-form" + (isReply ? " is-reply is-open" : "") },
+      fsCommentAvatar(avatar, ""),
+      h("div", { class: "ym-sl-fs-comment-form-body" }, input,
+        h("div", { class: "ym-sl-fs-comment-form-tools" }, h("div", null, note, cancel, post))));
+    let busy = false;
+    const close = () => {
+      input.value = "";
+      note.textContent = "";
+      post.disabled = true;
+      form.classList.remove("is-open");
+      input.blur();
+      onCancel?.();
+      syncFsComments();
+    };
+    form.fsClose = () => { if (!busy) close(); };
+    form.fsText = () => input.value;
+    form.fsWrite = (text) => {
+      input.value = text;
+      post.disabled = !text.trim();
+      form.classList.toggle("is-open", isReply || !!text);
+    };
+    input.addEventListener("focus", () => form.classList.add("is-open"));
+    input.addEventListener("input", () => { post.disabled = busy || !input.value.trim(); note.textContent = ""; });
+    form.addEventListener("focusout", (event) => {
+      if (!isReply && !busy && !input.value.trim() && !form.contains(event.relatedTarget)) form.classList.remove("is-open");
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+    cancel.addEventListener("click", form.fsClose);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (busy || !text) return;
+      busy = true;
+      post.disabled = input.readOnly = true;
+      note.textContent = "";
+      form.classList.add("is-busy");
+      try {
+        await send(text);
+        busy = false;
+        close();
+      } catch (error) {
+        busy = false;
+        post.disabled = false;
+        // A slow answer can still mean it was posted. Do not invite a double.
+        note.textContent = error?.name === "TimeoutError"
+          ? "No answer from YouTube. It may be posted, so check first." : "Couldn't post it. Try again.";
+      } finally {
+        input.readOnly = false;
+        form.classList.remove("is-busy");
+      }
+    });
+    return form;
+  }
+
+  // Makes room for a comment that was just posted, then lets it settle.
+  function growInFsComment(list, row, atStart) {
+    const known = row.id && [...list.children].find((item) => item.dataset.id === row.id);
+    if (known) return;
+    const item = buildFsComment(row, 0);
+    item.classList.add("is-new");
+    if (atStart) list.prepend(item);
+    else list.append(item);
+    const text = item.querySelector(".ym-sl-fs-comment-text");
+    item.querySelector(".ym-sl-fs-comment-more").hidden = text.scrollHeight <= text.clientHeight + 2;
+    if (!fsMotionOK()) return;
+    item.animate(
+      [{ height: 0, paddingBlock: 0, overflow: "hidden" }, { height: item.offsetHeight + "px", overflow: "hidden" }],
+      { duration: 420, easing: "cubic-bezier(.23, 1, .32, 1)" });
+  }
+
+  function buildFsComment(row, index) {
+    const avatar = fsCommentAvatar(row.avatar, row.author);
     const text = h("p", { class: "ym-sl-fs-comment-text", dir: "auto" });
     fillFsCommentText(text, row.text);
     const more = h("button", { type: "button", class: "ym-sl-fs-comment-more", hidden: "", "aria-expanded": "false" }, "Read more");
@@ -151,7 +347,8 @@
       glideFsCommentHeight(text, () => text.classList.toggle("is-open", open));
     });
     const foot = h("div", { class: "ym-sl-fs-comment-foot" });
-    if (row.likes && row.likes !== "0") {
+    if (row.like && row.unlike) foot.append(buildFsCommentLike(row));
+    else if (row.likes && row.likes !== "0") {
       foot.append(h("span", { class: "ym-sl-fs-comment-likes" },
         svgPathIcon(FS_COMMENT_ICONS.like),
         h("span", { "aria-hidden": "true" }, row.likes),
@@ -168,12 +365,14 @@
         h("span", { class: "ym-sl-fs-comment-author" + (row.byArtist ? " is-artist" : "") }, row.author),
         h("span", { class: "ym-sl-fs-comment-date" }, row.time)),
       text, more, foot);
-    if (row.replies) addFsCommentReplies(row, foot, body);
-    return h("li", { class: "ym-sl-fs-comment", style: "--i:" + Math.min(index, 9) }, avatar, body);
+    if (row.replies || row.reply) addFsCommentReplies(row, foot, body);
+    return h("li", { class: "ym-sl-fs-comment", "data-id": row.id, style: "--i:" + Math.min(index, 9) }, avatar, body);
   }
 
   function appendFsComments(list, rows) {
-    const items = rows.map(buildFsComment);
+    // A comment posted here can come back in a later page.
+    const known = new Set([...list.children].map((item) => item.dataset.id).filter(Boolean));
+    const items = rows.filter((row) => !known.has(row.id)).map(buildFsComment);
     list.append(...items);
     // Read every height first, then write, so a page of comments lays out once.
     const long = items.map((item) => {
@@ -189,6 +388,7 @@
     const label = h("span", null, row.repliesLabel);
     const toggle = h("button", { type: "button", class: "ym-sl-fs-comment-toggle", "aria-expanded": "false" },
       label, svgPathIcon(FS_COMMENT_ICONS.chevron));
+    toggle.hidden = !row.replies;
     let token = row.replies;
     let busy = false;
     const more = h("button", { type: "button", class: "ym-sl-fs-comment-more", hidden: "" }, "More replies");
@@ -221,16 +421,88 @@
       }
     };
     more.addEventListener("click", load);
-    toggle.addEventListener("click", async () => {
-      const open = toggle.getAttribute("aria-expanded") !== "true";
+    const show = async (open) => {
       toggle.setAttribute("aria-expanded", String(open));
-      if (open && !list.childElementCount) return load();
+      if (open && token && !list.childElementCount) return load();
       if (open) return void glideFsCommentHeight(box, () => { box.hidden = false; box.classList.remove("is-closed"); });
       await glideFsCommentHeight(box, () => box.classList.add("is-closed"));
       if (toggle.getAttribute("aria-expanded") === "false") box.hidden = true;
-    });
+    };
+    toggle.addEventListener("click", () => show(toggle.getAttribute("aria-expanded") !== "true"));
     foot.append(toggle);
+    if (row.reply) addFsCommentReplyForm(row, foot, body, async (posted) => {
+      if (toggle.getAttribute("aria-expanded") !== "true") await show(true);
+      toggle.hidden = false;
+      growInFsComment(list, posted, false);
+    });
     body.append(box);
+  }
+
+  function addFsCommentReplyForm(row, foot, body, onPosted) {
+    const slot = h("div", { class: "ym-sl-fs-comment-reply-slot", hidden: "" });
+    const open = h("button", { type: "button", class: "ym-sl-fs-comment-toggle", "aria-expanded": "false" }, row.reply.label);
+    const hide = async () => {
+      open.setAttribute("aria-expanded", "false");
+      await glideFsCommentHeight(slot, () => slot.classList.add("is-closed"));
+      if (open.getAttribute("aria-expanded") === "false") {
+        slot.replaceChildren();
+        slot.hidden = true;
+      }
+    };
+    open.addEventListener("click", () => {
+      if (open.getAttribute("aria-expanded") === "true") return void slot.querySelector("textarea")?.focus();
+      open.setAttribute("aria-expanded", "true");
+      const form = buildFsCommentForm({
+        ...row.reply,
+        avatar: fsComments?.avatar,
+        isReply: true,
+        send: async (text) => onPosted(await sendFsComment(text, row.reply.params, true)),
+        onCancel: hide,
+      });
+      slot.replaceChildren(form);
+      glideFsCommentHeight(slot, () => { slot.hidden = false; slot.classList.remove("is-closed"); });
+      form.querySelector("textarea").focus({ preventScroll: true });
+      form.scrollIntoView({ block: "nearest", behavior: fsMotionOK() ? "smooth" : "auto" });
+    });
+    foot.append(open);
+    body.append(slot);
+  }
+
+  // The box for a new comment sits above the list, once YouTube says this
+  // account can comment here.
+  function paintFsCommentForm(view, create) {
+    if (view.form || !create) return;
+    const { videoId } = view;
+    view.avatar = create.avatar;
+    view.form = buildFsCommentForm({
+      ...create,
+      send: async (text) => {
+        const row = await sendFsComment(text, create.params, false);
+        if (fsComments !== view || view.videoId !== videoId) return;
+        let list = view.page?.list;
+        if (!list?.isConnected) {
+          list = h("ul", { class: "ym-sl-fs-comment-list" });
+          view.scroll.replaceChildren(list);
+        }
+        view.scroll.scrollTo({ top: 0, behavior: fsMotionOK() ? "smooth" : "auto" });
+        growInFsComment(list, row, true);
+      },
+    });
+    if (fsCommentDraft?.videoId === videoId) view.form.fsWrite(fsCommentDraft.text);
+    fsCommentDraft = null;
+    view.scroll.before(view.form);
+  }
+
+  const fsCommentForms = () => fsComments ? [...fsComments.root.querySelectorAll(".ym-sl-fs-comment-form")] : [];
+
+  // Escape closes the box being written in before it leaves fullscreen.
+  function handleFsCommentEscape(event) {
+    const form = event.target.closest?.(".ym-sl-fs-comment-form");
+    if (!form || document.fullscreenElement) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    form.fsClose();
+    return true;
   }
 
   function fsCommentsSkeleton() {
@@ -264,6 +536,7 @@
 
   function paintFsCommentSorts(view, header) {
     if (!header) return;
+    paintFsCommentForm(view, header.create);
     view.count.textContent = header.count || "Comments";
     if (view.sorts.childElementCount || header.sorts.length !== 2) return;
     header.sorts.forEach((sort, index) => {
@@ -287,8 +560,11 @@
     const request = view.request = new AbortController();
     const { signal } = request;
     view.videoId = videoId;
+    view.page = null;
     view.more.disconnect();
     if (!sortToken) {
+      view.form?.remove();
+      view.form = null;
       view.count.textContent = "Comments";
       view.sorts.replaceChildren();
       view.sorts.hidden = true;
@@ -349,8 +625,10 @@
   }
 
   // Follows the song while the comments are open. Safe to call at any time.
+  // Something half written keeps the comments on the song it is about.
   function syncFsComments() {
     if (!fsComments || !fsCommentsOpen) return;
+    if (fsCommentForms().some((form) => form.classList.contains("is-busy") || form.fsText().trim())) return;
     const videoId = getCurrentTrack()?.videoId || "";
     if (videoId && videoId !== fsComments.videoId) loadFsComments(videoId);
   }
@@ -380,9 +658,11 @@
       h("header", { class: "ym-sl-fs-comments-top" }, count, sorts), scroll);
     root.style.fontFamily = fsTitleEl.style.fontFamily;
     // Keep YouTube Music's own shortcuts out of the way while reading.
-    root.addEventListener("keydown", (event) => { if (event.key !== "Escape") event.stopPropagation(); });
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      root.addEventListener(type, (event) => { if (event.key !== "Escape") event.stopPropagation(); });
+    }
     fsComments = {
-      root, count, sorts, scroll, request: null, page: null, videoId: "",
+      root, count, sorts, scroll, form: null, avatar: "", request: null, page: null, videoId: "",
       more: new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) loadMoreFsComments();
       }, { root: scroll, rootMargin: "0px 0px 700px" }),
@@ -409,6 +689,8 @@
   }
 
   function unmountFsComments() {
+    const text = fsComments?.form?.fsText().trim();
+    if (text) fsCommentDraft = { videoId: fsComments.videoId, text };
     fsComments?.request?.abort();
     fsComments?.more.disconnect();
     fsComments = fsViewSwitch = null;
