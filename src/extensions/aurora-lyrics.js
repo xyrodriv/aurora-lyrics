@@ -474,16 +474,15 @@
     return joined || text ? { text: joined || text, words } : null;
   }
 
-  // The lyrics written in Latin letters, which Apple-style files keep in the
-  // head as <transliteration xml:lang="ko-Latn"><text for="L1">, one entry for
-  // each line's itunes:key. Other scripts (kana for Japanese) are skipped.
-  function parseRomanizations(xml) {
+  // Apple-style files keep other versions of the lyrics in the head, such as
+  // <transliteration xml:lang="ko-Latn"><text for="L1">, one entry for each
+  // line's itunes:key. Reads those in the wanted languages, split into voices.
+  function parseHeadLines(xml, tag, wantsLang, readLead, readBackground) {
     const byLine = new Map();
-    const blockRe = /<transliteration\b([^>]*)>([\s\S]*?)<\/transliteration>/gi;
+    const blockRe = new RegExp("<" + tag + "\\b([^>]*)>([\\s\\S]*?)</" + tag + ">", "gi");
     let block;
     while ((block = blockRe.exec(xml))) {
-      const lang = attrsOf(block[1])["xml:lang"] || "";
-      if (lang && !/-latn\b/i.test(lang)) continue;
+      if (!wantsLang(attrsOf(block[1])["xml:lang"] || "")) continue;
       const textRe = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
       let match;
       while ((match = textRe.exec(block[2]))) {
@@ -493,24 +492,35 @@
         const nodes = parseSpanTree(body);
         const isBackground = (node) => node.attrs["ttm:role"] === "x-bg";
         const backgroundNodes = nodes.filter(isBackground);
+        const leadNodes = nodes.filter((node) => !isBackground(node));
         byLine.set(key, {
-          lead: parseRomanizedVoice(
-            nodes.filter((node) => !isBackground(node)),
-            body,
-            textOf(leadBodyWithoutBackground(body, backgroundNodes))
-          ),
-          background: backgroundNodes.map((node) => parseRomanizedVoice(
-            node.children, body, node.text.replace(/[()\uff08\uff09]/g, "").trim(), { stripParentheses: true })),
+          lead: readLead(textOf(leadBodyWithoutBackground(body, backgroundNodes)), leadNodes, body),
+          background: backgroundNodes.map((node) =>
+            readBackground(node.text.replace(/[()\uff08\uff09]/g, "").trim(), node, body)),
         });
       }
     }
     return byLine;
   }
 
+  // The lyrics written in Latin letters. Other scripts (kana for Japanese) are
+  // skipped.
+  function parseRomanizations(xml) {
+    return parseHeadLines(xml, "transliteration", (lang) => !lang || /-latn\b/i.test(lang),
+      (text, nodes, body) => parseRomanizedVoice(nodes, body, text),
+      (text, node, body) => parseRomanizedVoice(node.children, body, text, { stripParentheses: true }));
+  }
+
+  // The English translation somebody wrote into the file.
+  function parseTranslations(xml) {
+    return parseHeadLines(xml, "translation", (lang) => /^en\b/i.test(lang), (text) => text, (text) => text);
+  }
+
   // Returns the compact TTML form used by the YTMod adapter.
   function parseTTML(xml) {
     const parsed = [];
     const romanizations = parseRomanizations(xml);
+    const translations = parseTranslations(xml);
     const romanizedFor = (romanized, original) =>
       romanized && bareText(romanized.text) !== bareText(original) ? romanized : null;
     const lineRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
@@ -590,6 +600,7 @@
       // ttm:role="x-bg">` with the timing only on the child spans), so the
       // parser must never rely on the wrapper's timing.
       const romanization = romanizations.get(lineAttrs["itunes:key"]);
+      const translation = translations.get(lineAttrs["itunes:key"]);
       const background = backgroundNodes
         .map((node, nodeIndex) => {
           const rawBegin = node.attrs.begin || node.attrs["ttm:begin"];
@@ -626,6 +637,7 @@
             end: bgEnd,
             words: bgWords,
             romanized: romanizedFor(romanization?.background[nodeIndex], bgWords.map((word) => word.text).join("")),
+            translation: translation?.background[nodeIndex] || "",
           };
         })
         .filter(Boolean);
@@ -669,6 +681,7 @@
         background,
         text: plainText,
         romanized: romanizedFor(romanization?.lead, plainText),
+        translation: translation?.lead || "",
         // Which singer the line points at. The names live in the head, so this
         // id is resolved into a label by attachSingerLabels below.
         agent,
@@ -872,6 +885,7 @@
             EndTime: line.end,
             Syllables: buildRendererSyllables(syllables),
             Romanized: buildRendererRomanized(line.romanized),
+            Translation: line.translation || "",
           },
           Background: buildRendererBackground(line.background),
         };
@@ -888,6 +902,7 @@
           EndTime: line.end,
           Syllables: buildRendererSyllables(syllables),
           Romanized: buildRendererRomanized(line.romanized),
+          Translation: line.translation || "",
         },
         Background: buildRendererBackground(line.background),
       };
@@ -915,6 +930,7 @@
       EndTime: bg.end,
       Syllables: buildRendererSyllables(bg.words),
       Romanized: buildRendererRomanized(bg.romanized),
+      Translation: bg.translation || "",
     }));
   }
 
@@ -28599,7 +28615,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   /* ===================== on-device lyric translation =====================
      Chrome 138+ ships the Translator and LanguageDetector built-in AI APIs.
      Both run locally (a language pack may download once), so the lyrics are
-     never sent anywhere. Non-English lines get a small English line
+     never sent anywhere. A translation that came inside the lyric file is used
+     first, because a person wrote it with the whole song in view. Non-English lines get a small English line
      underneath, like a subtitle for the one line you are reading.
 
      Why a PLAN instead of translating each line as it is built:
@@ -28783,17 +28800,29 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     content.forEach((line, index) => {
       if (!line || !line.Lead || !Array.isArray(line.Lead.Syllables)) return;
       const text = syllablesToText(line.Lead.Syllables);
-      if (text.trim()) lines.push({ index, bgIndex: -1, text });
+      if (text.trim()) lines.push({ index, bgIndex: -1, text, given: line.Lead.Translation });
       (line.Background || []).forEach((background, bgIndex) => {
         if (!background || !Array.isArray(background.Syllables)) return;
         const bgText = syllablesToText(background.Syllables);
-        if (bgText.trim()) lines.push({ index, bgIndex, text: bgText });
+        if (bgText.trim()) lines.push({ index, bgIndex, text: bgText, given: background.Translation });
       });
     });
     if (!lines.length) return null;
 
+    // A file that repeats a line's own words is saying it is English already.
+    const given = lines.filter((line) => line.given);
+    for (const line of given) {
+      if (bareText(line.given) === bareText(line.text)) continue;
+      const key = autoTranslateKey(line.index, line.bgIndex);
+      atPlan.set(key, { key, text: line.text, source: "", translation: line.given, nodes: [] });
+      atOrder.push(key);
+    }
+
     const song = atSongScript(lines);
     if (!song) return null;
+    // Files leave out the lines that need no translation, and in Latin letters
+    // those look like any other.
+    if (given.length && song.scripts[0] === "latin") return null;
 
     if (song.scripts[0] === "latin") {
       const latin = [];
@@ -28814,7 +28843,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     }
 
     for (const line of lines) {
-      if (!atLineHasScript(line.text, song.scripts)) continue;
+      if (line.given || !atLineHasScript(line.text, song.scripts)) continue;
       const counts = atScriptCounts(line.text);
       if (atCountsTotal(counts) < AT_MIN_CJK_CHARS) continue;
       const entry = {
@@ -28827,7 +28856,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       atPlan.set(entry.key, entry);
       atOrder.push(entry.key);
     }
-    return atPlan.size ? { source: song.source, latin: null } : null;
+    return atOrder.some((key) => !atPlan.get(key).translation) ? { source: song.source, latin: null } : null;
   }
 
   async function autoTranslateBegin(content) {
@@ -28842,12 +28871,12 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     atHideChip();
     atSetDebug("");
     if (!Array.isArray(content) || !autoTranslateEnabled()) return;
+    const plan = atBuildPlan(content);
+    if (!plan) return;
     if (typeof Translator === "undefined" || typeof Translator.availability !== "function") {
       atNoteUnsupported();
       return;
     }
-    const plan = atBuildPlan(content);
-    if (!plan) return;
     atWorkingSource = plan.source;
     if (plan.latin) {
       const source = await atResolveLatin(plan.latin, false);

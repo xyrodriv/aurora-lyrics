@@ -1,7 +1,8 @@
   /* ===================== on-device lyric translation =====================
      Chrome 138+ ships the Translator and LanguageDetector built-in AI APIs.
      Both run locally (a language pack may download once), so the lyrics are
-     never sent anywhere. Non-English lines get a small English line
+     never sent anywhere. A translation that came inside the lyric file is used
+     first, because a person wrote it with the whole song in view. Non-English lines get a small English line
      underneath, like a subtitle for the one line you are reading.
 
      Why a PLAN instead of translating each line as it is built:
@@ -185,17 +186,29 @@
     content.forEach((line, index) => {
       if (!line || !line.Lead || !Array.isArray(line.Lead.Syllables)) return;
       const text = syllablesToText(line.Lead.Syllables);
-      if (text.trim()) lines.push({ index, bgIndex: -1, text });
+      if (text.trim()) lines.push({ index, bgIndex: -1, text, given: line.Lead.Translation });
       (line.Background || []).forEach((background, bgIndex) => {
         if (!background || !Array.isArray(background.Syllables)) return;
         const bgText = syllablesToText(background.Syllables);
-        if (bgText.trim()) lines.push({ index, bgIndex, text: bgText });
+        if (bgText.trim()) lines.push({ index, bgIndex, text: bgText, given: background.Translation });
       });
     });
     if (!lines.length) return null;
 
+    // A file that repeats a line's own words is saying it is English already.
+    const given = lines.filter((line) => line.given);
+    for (const line of given) {
+      if (bareText(line.given) === bareText(line.text)) continue;
+      const key = autoTranslateKey(line.index, line.bgIndex);
+      atPlan.set(key, { key, text: line.text, source: "", translation: line.given, nodes: [] });
+      atOrder.push(key);
+    }
+
     const song = atSongScript(lines);
     if (!song) return null;
+    // Files leave out the lines that need no translation, and in Latin letters
+    // those look like any other.
+    if (given.length && song.scripts[0] === "latin") return null;
 
     if (song.scripts[0] === "latin") {
       const latin = [];
@@ -216,7 +229,7 @@
     }
 
     for (const line of lines) {
-      if (!atLineHasScript(line.text, song.scripts)) continue;
+      if (line.given || !atLineHasScript(line.text, song.scripts)) continue;
       const counts = atScriptCounts(line.text);
       if (atCountsTotal(counts) < AT_MIN_CJK_CHARS) continue;
       const entry = {
@@ -229,7 +242,7 @@
       atPlan.set(entry.key, entry);
       atOrder.push(entry.key);
     }
-    return atPlan.size ? { source: song.source, latin: null } : null;
+    return atOrder.some((key) => !atPlan.get(key).translation) ? { source: song.source, latin: null } : null;
   }
 
   async function autoTranslateBegin(content) {
@@ -244,12 +257,12 @@
     atHideChip();
     atSetDebug("");
     if (!Array.isArray(content) || !autoTranslateEnabled()) return;
+    const plan = atBuildPlan(content);
+    if (!plan) return;
     if (typeof Translator === "undefined" || typeof Translator.availability !== "function") {
       atNoteUnsupported();
       return;
     }
-    const plan = atBuildPlan(content);
-    if (!plan) return;
     atWorkingSource = plan.source;
     if (plan.latin) {
       const source = await atResolveLatin(plan.latin, false);
