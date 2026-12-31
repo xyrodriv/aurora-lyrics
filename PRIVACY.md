@@ -1,6 +1,6 @@
 # Aurora Lyrics Privacy Policy
 
-**Last updated:** 16 December 2026
+**Last updated:** 31 December 2026
 
 Aurora Lyrics is a browser extension for YouTube Music. This document explains what it does with your information.
 
@@ -29,6 +29,12 @@ Aurora saves the artist, album, lookup time and result (an artwork URL or an emp
 Artist logos and animated banners are part of the optional Artist Profiles add-on and are on by default once you install it. To stop these lookups, turn off both **Artist logos** and **Animated banners** in its settings.
 
 While either is on, opening an artist page sends the artist's name to Aurora Community, which looks for a logo and a banner video on Apple Music's public pages. If Aurora Community cannot search Apple's catalog, your browser sends the artist's name to Apple's iTunes Search API at `itunes.apple.com` and passes the matching artist IDs to Aurora Community. Aurora Community saves the result with the artist's name, and keeps a hash of your IP address for about two days to limit abuse. It does not save which artists you looked up. If one is found, your browser downloads it from Apple's image or video servers, which receive your IP address.
+
+## YouTube comments
+
+In fullscreen you can read a song's comments. When you open them, the extension asks YouTube for them with your YouTube Music session, the same way the YouTube Music page does. If you like a comment, reply or write your own, that goes straight to YouTube and is public under your YouTube channel. YouTube handles it under its own privacy policy.
+
+Aurora does not receive, store or share the comments you read, like or write.
 
 ## Problem reports
 
@@ -112,6 +118,7 @@ For Chrome Web Store disclosure, the extension handles these categories:
 - **Website content** includes the video ID, title, artist, album and duration read from YouTube Music. Aurora uses these details to find lyrics and artwork, match offsets and handle lyric requests.
 - **Profile details** include a signed-in maker's public display name, avatar and profile URL. The extension saves these locally for the offset form. A display name is optional when posting an offset.
 - **Activity and submissions** include sync view counts, lyric requests, shared offsets and problem reports as described above.
+- **YouTube comments** are shown in fullscreen when you open them. Likes and comments you post go only to YouTube.
 - **Local storage** includes add-on settings, player preferences, cached lyrics and artwork results, imported TTML files and fullscreen choices.
 
 The Spicy Lyrics SDK's verification frame also processes your IP address and

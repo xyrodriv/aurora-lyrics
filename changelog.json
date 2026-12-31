@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "1.17.0",
+      "date": "2026-12-31",
+      "title": "Join the comments",
+      "features": [
+        "**Comments in fullscreen**\nRead the song's comments without leaving fullscreen. You can like them, reply, and write your own.",
+        "**A simpler popup**\nThe popup is redesigned, with settings in a clearer order and plainer words.",
+        "**Vocals in the middle**\nOn some songs from [Unison](https://unison.boidu.dev/), lines sung together now show in the middle instead of on the right. This only works when the song's lyrics say who is singing, so you won't see it everywhere.",
+        "**Synced romanization**\nThe romanized words now fill in time with the song, on songs that have them.",
+        "**Built-in translations**\nWhen a song's lyrics come with their own English translation, Aurora now uses it.",
+        "**Font choice for album and playlist pages**\nThese pages now match the font on the rest of YouTube Music. Prefer the old look? Turn on \"Use the Satoshi font\" in the Album Pages and Playlist Pages add-ons."
+      ],
+      "improvements": [
+        "**Hide sung lines in every style**\nLines can now fade away after they are sung, whichever lyric style you use.",
+        "**Softer Better Lyrics**\nThe Better Lyrics style has softer text and smoother blur.",
+        "**Translations that follow along**\nTranslations now light up along with the lyrics.",
+        "**Cleaner mini player**\nStage mode looks better when the picture-in-picture window is tall.",
+        "**Cleaner album and playlist pages**\nThe shadow behind the cover is gone, and long titles show in full."
+      ],
+      "fixes": [
+        "Fixed the bottom of letters like \"g\" getting cut off in album and playlist titles.",
+        "Fixed album and playlist descriptions getting cut in half.",
+        "Fixed lyrics far down the screen losing their blur.",
+        "Fixed translations being too dim or too close to the lyrics."
+      ]
+    },
+    {
       "version": "1.16.0",
       "date": "2026-12-30",
       "title": "Artist pages come alive",
