@@ -1032,6 +1032,7 @@
       const settings = bridge.settings();
       panel.classList.toggle("ym-sl-no-glow", !settings.glow);
       panel.classList.toggle("ym-sl-hide-sung", settings.fadePreviousLines);
+      panel.classList.toggle("ym-sl-depth-blur", settings.performanceMode !== "low");
       scroller.style.setProperty("--ym-sl-lyrics-scale", String(settings.size));
       // Read when a line is built, so this has to come before setLyrics.
       mod.setThemeSettings?.(new Map([["blyrics-letter-wave", String(settings.letterWave)]]));
@@ -1086,6 +1087,7 @@
         }
         panel.classList.toggle("ym-sl-no-glow", !settings.glow);
         panel.classList.toggle("ym-sl-hide-sung", settings.fadePreviousLines);
+        panel.classList.toggle("ym-sl-depth-blur", settings.performanceMode !== "low");
         scroller.style.setProperty("--ym-sl-lyrics-scale", String(settings.size));
         renderer.relayout();
       },

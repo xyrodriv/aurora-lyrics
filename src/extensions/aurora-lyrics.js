@@ -6062,6 +6062,8 @@
       --blyrics-translated-font-size: .5em;
       --blyrics-active-scale: 1;
       --blyrics-scale: .95;
+      /* Sung words are a soft white, like the other two styles. */
+      --blyrics-lyric-active-color: rgb(255 255 255 / .8);
       /* Sit the playing line higher than Better Lyrics' .37 default. */
       --blyrics-target-scroll-pos-ratio: .28;
       /* Keep the engine's timing variables at their bundle defaults; the
@@ -29325,8 +29327,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // The panel carries ym-sl-hide-sung when "Fade away previous lines" is on. The
     // engine marks finished lines, and they return while the reader is scrolling.
     const HIDE_SUNG_CSS =
-      "#ym-sl-panel.ym-sl-hide-sung .blyrics--line{transition:opacity .4s}" +
       "#ym-sl-panel.ym-sl-hide-sung .blyrics-container:not(.blyrics-user-scrolling) .aurora-sung{opacity:0}";
+    // Lines blur more the further they are from the one being sung, like the other
+    // two styles. The engine sets the distance; scrolling by hand clears the blur.
+    const DEPTH_BLUR_CSS =
+      "#ym-sl-panel .blyrics--line{transition:opacity .4s}" +
+      "#ym-sl-panel .blyrics--line.aurora-refocus{transition:opacity .4s,filter .3s ease-out}" +
+      [1, 2, 3, 4, 5].map((px) => "#ym-sl-panel.ym-sl-depth-blur .blyrics-container:not(.blyrics-user-scrolling) .blyrics--line[data-aurora-depth=\"" + px + "\"]{filter:blur(" + px + "px)}").join("");
     // The name dims and lights with its line. It takes the line's text color, so
     // a line that is not being sung keeps the engine's own dim level.
     const SINGER_CSS =
@@ -29334,7 +29341,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       "#ym-sl-panel .blyrics--line.blyrics--active > .line-singer{color:rgb(255 255 255/.78)}" +
       "#ym-sl-panel .blyrics--line > .line-singer > span{display:block}" +
       "#ym-sl-panel .blyrics--line > .line-singer > .line-singer-real{font-size:.72em;font-weight:600;opacity:.8}";
-    return scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + SINGER_CSS;
+    return scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + DEPTH_BLUR_CSS + "\n" + SINGER_CSS;
   }
 
   function braccatoOwnsTrack() {
@@ -29717,6 +29724,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     if (!panelEl) return;
     panelEl.classList.toggle("ym-sl-no-glow", currentSettings.braccatoGlow !== true);
     panelEl.classList.toggle("ym-sl-hide-sung", currentSettings.fadePreviousLines === true);
+    // Lyrics without timing have no line to focus on, and Low mode skips blur.
+    panelEl.classList.toggle("ym-sl-depth-blur", !staticLyricsActive && currentSettings.performanceMode !== "low");
   }
 
   function braccatoApplyContent(content) {

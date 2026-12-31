@@ -63,9 +63,15 @@ h1 { flex: 1; color: var(--ink); font-size: 18px; font-weight: 800; letter-spaci
 .wl-engine iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light; }
 .wl-engine #ym-sl-amll-host { --amll-lp-font-size: var(--lyric-size); }
 .wl-braccato { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; container-type: size; }
-.wl-braccato-lines { padding: 14cqh 14px 60cqh; font-size: var(--lyric-size); --blyrics-font-family: "SpicyLyrics"; --blyrics-font-size: var(--lyric-size); --blyrics-font-weight: 700; --blyrics-line-height: 1.25; --blyrics-padding: .5rem; --blyrics-active-scale: 1; --blyrics-scale: .95; --blyrics-target-scroll-pos-ratio: .37; }
+.wl-braccato-lines { padding: 14cqh 14px 60cqh; font-size: var(--lyric-size); --blyrics-font-family: "SpicyLyrics"; --blyrics-font-size: var(--lyric-size); --blyrics-font-weight: 700; --blyrics-line-height: 1.25; --blyrics-padding: .5rem; --blyrics-active-scale: 1; --blyrics-scale: .95; --blyrics-target-scroll-pos-ratio: .37; --blyrics-lyric-active-color: rgb(255 255 255 / .8); }
 .wl-braccato .blyrics--line { content-visibility: visible !important; }
-.wl-hide-sung .blyrics--line { transition: opacity .4s; }
+.wl-braccato .blyrics--line { transition: opacity .4s; }
+.wl-braccato .blyrics--line.aurora-refocus { transition: opacity .4s, filter .3s ease-out; }
+.wl-braccato .blyrics--line[data-aurora-depth="1"] { filter: blur(0.6px); }
+.wl-braccato .blyrics--line[data-aurora-depth="2"] { filter: blur(1.2px); }
+.wl-braccato .blyrics--line[data-aurora-depth="3"] { filter: blur(1.8px); }
+.wl-braccato .blyrics--line[data-aurora-depth="4"] { filter: blur(2.4px); }
+.wl-braccato .blyrics--line[data-aurora-depth="5"] { filter: blur(3px); }
 .wl-hide-sung .aurora-sung { opacity: 0; }
 
 .song { position: absolute; inset: auto 12px 11px; display: flex; align-items: center; gap: 4px; opacity: 0; visibility: hidden; }

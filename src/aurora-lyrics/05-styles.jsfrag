@@ -3824,6 +3824,8 @@
       --blyrics-translated-font-size: .5em;
       --blyrics-active-scale: 1;
       --blyrics-scale: .95;
+      /* Sung words are a soft white, like the other two styles. */
+      --blyrics-lyric-active-color: rgb(255 255 255 / .8);
       /* Sit the playing line higher than Better Lyrics' .37 default. */
       --blyrics-target-scroll-pos-ratio: .28;
       /* Keep the engine's timing variables at their bundle defaults; the

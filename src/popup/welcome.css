@@ -209,8 +209,15 @@ h1 {
   --blyrics-active-scale: 1;
   --blyrics-scale: .95;
   --blyrics-target-scroll-pos-ratio: .37;
+  --blyrics-lyric-active-color: rgb(255 255 255 / .8);
 }
 .wl-braccato .blyrics--line { content-visibility: visible !important; }
+.wl-braccato .blyrics--line.aurora-refocus { transition: filter .3s ease-out; }
+.wl-braccato .blyrics--line[data-aurora-depth="1"] { filter: blur(1px); }
+.wl-braccato .blyrics--line[data-aurora-depth="2"] { filter: blur(2px); }
+.wl-braccato .blyrics--line[data-aurora-depth="3"] { filter: blur(3px); }
+.wl-braccato .blyrics--line[data-aurora-depth="4"] { filter: blur(4px); }
+.wl-braccato .blyrics--line[data-aurora-depth="5"] { filter: blur(5px); }
 
 .cover { position: relative; align-self: center; justify-self: center; width: min(100%, 60vh, 540px); margin: 0; transform: translateY(50px) rotateY(-16deg) scale(.92); filter: blur(8px); }
 .cover > svg { display: block; width: 100%; aspect-ratio: 1; border-radius: 26px; box-shadow: 0 40px 90px -20px rgba(10, 0, 8, .75); }
