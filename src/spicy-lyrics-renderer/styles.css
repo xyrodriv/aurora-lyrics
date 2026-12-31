@@ -288,6 +288,21 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
 	opacity: 0.55;
 }
 
+/* In a word-timed song it fills from left to right. One background runs through
+   all of its rows, so a wrapped translation fills row after row. */
+@property --translation-unlit { syntax: "<number>"; inherits: false; initial-value: 1; }
+#SpicyLyricsPage.SpicyRenderer .line .translation > span {
+	--translation-edge: calc(var(--translation-fill, 0) * 112% - 12%);
+	-webkit-text-fill-color: transparent;
+	background: linear-gradient(to right, #fff var(--translation-edge), rgb(255 255 255 / var(--translation-unlit)) calc(var(--translation-edge) + 12%));
+	background-clip: text;
+	transition: --translation-unlit 0.24s ease-out;
+}
+
+#SpicyLyricsPage.SpicyRenderer .line.Active .translation > span {
+	--translation-unlit: 0.45;
+}
+
 /* Sit close to the romanization, which brings its own space below. */
 #SpicyLyricsPage.SpicyRenderer .line .RomanizedRow + .translation {
 	margin-top: -0.36em;

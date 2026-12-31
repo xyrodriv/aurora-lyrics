@@ -455,12 +455,18 @@ function appendCredits(markup: string) {
 	scrollContainer.appendChild(tail);
 }
 
+// The words of each word-timed line as they came in. Spicy ends its own copy of
+// a long note early.
+const sungWords = new WeakMap<HTMLElement, any[]>();
+
 function tagTranslationKeys(lyrics: any) {
 	const content = Array.isArray(lyrics && lyrics.Content) ? lyrics.Content : [];
 	const lines: any[] = activeLines() as any[];
 	if (!content.length || !lines.length) return;
-	const setKey = (line: any, key: string) => {
-		if (line && line.HTMLElement) line.HTMLElement.dataset.ymTransKey = key;
+	const setKey = (line: any, key: string, voice?: any) => {
+		if (!line || !line.HTMLElement) return;
+		line.HTMLElement.dataset.ymTransKey = key;
+		if (voice) sungWords.set(line.HTMLElement, voice.Syllables);
 	};
 	if (lyrics.Type === "Line") {
 		const entries = lines.filter((line) => line && line.HTMLElement && !line.DotLine && !line.BGLine);
@@ -500,7 +506,7 @@ function tagTranslationKeys(lyrics: any) {
 			const match = findLine(lead.StartTime, lead.EndTime, false);
 			if (match) {
 				used.add(match);
-				setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:-1`);
+				setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:-1`, lead);
 			}
 		}
 		(line && Array.isArray(line.Background) ? line.Background : []).forEach((bg: any, bgIndex: number) => {
@@ -508,7 +514,7 @@ function tagTranslationKeys(lyrics: any) {
 			const match = findLine(bg.StartTime, bg.EndTime, true);
 			if (!match) return;
 			used.add(match);
-			setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:${bg.__ymBgIndex != null ? bg.__ymBgIndex : bgIndex}`);
+			setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:${bg.__ymBgIndex != null ? bg.__ymBgIndex : bgIndex}`, bg);
 		});
 	});
 }
@@ -556,6 +562,38 @@ function applyCentered(lyrics: any) {
 	});
 }
 
+// A translation has no timing of its own, so in a word-timed song it fills in one
+// steady sweep from the first sung word to the end of the last, through any
+// pause. Languages read from the right stay plain.
+let translationFills: { element: HTMLElement; start: number; end: number; value: number }[] = [];
+
+function setTranslation(line: HTMLElement, node: HTMLElement, text: string) {
+	const words = sungWords.get(line);
+	if (!words || !words.length || /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text)) {
+		node.textContent = text;
+		return;
+	}
+	const element = document.createElement("span");
+	element.textContent = text;
+	node.replaceChildren(element);
+	translationFills.push({
+		element,
+		start: Math.min(...words.map((word: any) => word.StartTime)) * 1000,
+		end: Math.max(...words.map((word: any) => word.EndTime)) * 1000,
+		value: NaN,
+	});
+}
+
+function updateTranslationFills() {
+	for (const fill of translationFills) {
+		const progress = (position - fill.start) / Math.max(1, fill.end - fill.start);
+		const value = Math.round(Math.min(1, Math.max(0, progress)) * 1000) / 1000;
+		if (value === fill.value) continue;
+		fill.value = value;
+		fill.element.style.setProperty("--translation-fill", String(value));
+	}
+}
+
 function applyTranslations(translations: any) {
 	const map = translations && typeof translations === "object" ? translations : {};
 	const lines = page.querySelectorAll<HTMLElement>(".line");
@@ -577,9 +615,11 @@ function applyTranslations(translations: any) {
 			node.lang = "en";
 			line.appendChild(node);
 		}
-		if (node.textContent !== text) node.textContent = text;
+		if (node.textContent !== text) setTranslation(line, node, text);
 		node.classList.add("ready");
 	});
+	translationFills = translationFills.filter((fill) => fill.element.isConnected);
+	updateTranslationFills();
 	// A gloss adds a row under its lyric, so the old scroll ceiling may no longer
 	// let the final line reach the centre. Re-measure after the batch lands.
 	if (scroller) smoothMax = smoothMaxScroll();
@@ -775,6 +815,7 @@ window.addEventListener("message", (event) => {
 
 function frame(now: number) {
 	setPlaybackPosition(position);
+	updateTranslationFills();
 	followActiveLine();
 	stepSmoothScroll(now);
 	requestAnimationFrame(frame);

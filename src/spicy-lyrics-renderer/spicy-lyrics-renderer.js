@@ -3750,12 +3750,15 @@
     tail.className = "ym-spicy-tail";
     scrollContainer.appendChild(tail);
   }
+  var sungWords = /* @__PURE__ */ new WeakMap();
   function tagTranslationKeys(lyrics) {
     const content = Array.isArray(lyrics && lyrics.Content) ? lyrics.Content : [];
     const lines = activeLines();
     if (!content.length || !lines.length) return;
-    const setKey = (line, key) => {
-      if (line && line.HTMLElement) line.HTMLElement.dataset.ymTransKey = key;
+    const setKey = (line, key, voice) => {
+      if (!line || !line.HTMLElement) return;
+      line.HTMLElement.dataset.ymTransKey = key;
+      if (voice) sungWords.set(line.HTMLElement, voice.Syllables);
     };
     if (lyrics.Type === "Line") {
       const entries = lines.filter((line) => line && line.HTMLElement && !line.DotLine && !line.BGLine);
@@ -3793,7 +3796,7 @@
         const match = findLine(lead.StartTime, lead.EndTime, false);
         if (match) {
           used.add(match);
-          setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:-1`);
+          setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:-1`, lead);
         }
       }
       (line && Array.isArray(line.Background) ? line.Background : []).forEach((bg, bgIndex) => {
@@ -3801,7 +3804,7 @@
         const match = findLine(bg.StartTime, bg.EndTime, true);
         if (!match) return;
         used.add(match);
-        setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:${bg.__ymBgIndex != null ? bg.__ymBgIndex : bgIndex}`);
+        setKey(match, `${line.__ymIndex != null ? line.__ymIndex : index}:${bg.__ymBgIndex != null ? bg.__ymBgIndex : bgIndex}`, bg);
       });
     });
   }
@@ -3843,6 +3846,32 @@
       });
     });
   }
+  var translationFills = [];
+  function setTranslation(line, node, text) {
+    const words = sungWords.get(line);
+    if (!words || !words.length || /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text)) {
+      node.textContent = text;
+      return;
+    }
+    const element = document.createElement("span");
+    element.textContent = text;
+    node.replaceChildren(element);
+    translationFills.push({
+      element,
+      start: Math.min(...words.map((word) => word.StartTime)) * 1000,
+      end: Math.max(...words.map((word) => word.EndTime)) * 1000,
+      value: NaN,
+    });
+  }
+  function updateTranslationFills() {
+    for (const fill of translationFills) {
+      const progress = (position2 - fill.start) / Math.max(1, fill.end - fill.start);
+      const value = Math.round(Math.min(1, Math.max(0, progress)) * 1000) / 1000;
+      if (value === fill.value) continue;
+      fill.value = value;
+      fill.element.style.setProperty("--translation-fill", String(value));
+    }
+  }
   function applyTranslations(translations) {
     const map = translations && typeof translations === "object" ? translations : {};
     const lines = page.querySelectorAll(".line");
@@ -3864,9 +3893,11 @@
         node.lang = "en";
         line.appendChild(node);
       }
-      if (node.textContent !== text) node.textContent = text;
+      if (node.textContent !== text) setTranslation(line, node, text);
       node.classList.add("ready");
     });
+    translationFills = translationFills.filter((fill) => fill.element.isConnected);
+    updateTranslationFills();
     if (scroller) smoothMax = smoothMaxScroll();
   }
   function appendLineBackgrounds(lyrics) {
@@ -4028,6 +4059,7 @@
   });
   function frame2(now) {
     setPlaybackPosition(position2);
+    updateTranslationFills();
     followActiveLine();
     stepSmoothScroll(now);
     requestAnimationFrame(frame2);

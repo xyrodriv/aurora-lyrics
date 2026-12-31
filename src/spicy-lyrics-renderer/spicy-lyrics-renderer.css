@@ -2044,6 +2044,17 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
 #SpicyLyricsPage.SpicyRenderer .line.Active .translation {
   opacity: 0.55;
 }
+@property --translation-unlit { syntax: "<number>"; inherits: false; initial-value: 1; }
+#SpicyLyricsPage.SpicyRenderer .line .translation > span {
+  --translation-edge: calc(var(--translation-fill, 0) * 112% - 12%);
+  -webkit-text-fill-color: transparent;
+  background: linear-gradient(to right, #fff var(--translation-edge), rgb(255 255 255 / var(--translation-unlit)) calc(var(--translation-edge) + 12%));
+  background-clip: text;
+  transition: --translation-unlit 0.24s ease-out;
+}
+#SpicyLyricsPage.SpicyRenderer .line.Active .translation > span {
+  --translation-unlit: 0.45;
+}
 #SpicyLyricsPage.SpicyRenderer .line .RomanizedRow + .translation {
   margin-top: -0.36em;
 }

@@ -614,7 +614,7 @@
     try {
       sub = lineEl.element && lineEl.element.children && lineEl.element.children[1];
     } catch (error) {}
-    if (sub && sub.textContent !== entry.translation) sub.textContent = entry.translation;
+    if (sub && sub.textContent !== entry.translation) lineEl.setTranslation(entry.translation);
   }
 
   function atFill(entry, text) {

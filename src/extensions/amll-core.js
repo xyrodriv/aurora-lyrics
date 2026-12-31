@@ -7358,6 +7358,7 @@ var LyricLineEl = class extends LyricLineBase {
     this.syncWordEffects(relativeTime, shouldPlay);
     this.maskAnimator?.setCurrentTime(relativeTime, shouldPlay);
     this.romanLine?.enable(maskAnimationTime, shouldPlay);
+    this.syncTranslationFill(maskAnimationTime);
     main.classList.add(lyric_player_module_default.active);
   }
   disable() {
@@ -7458,9 +7459,43 @@ var LyricLineEl = class extends LyricLineBase {
   }
   /** 设置翻译与音译行文本 */
   setSubLinesText(trans, roman) {
-    trans.textContent = this.lyricLine.translatedLyric;
+    this.setTranslation(this.lyricLine.translatedLyric);
     roman.textContent = this.lyricLine.romanLyric;
     this.buildRomanLine(roman);
+  }
+  // Aurora: a translation has no timing of its own, so it fills in one steady
+  // sweep from the first sung word to the end of the last, through any pause. It
+  // stays plain in songs without word timing, and in languages read from the right.
+  translationFill;
+  setTranslation(text) {
+    const trans = this.element.children[1];
+    const fills = text && !this.lyricPlayer._getIsNonDynamic() && !/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text);
+    this.translationFill = void 0;
+    trans.classList.toggle("aurora-fill", Boolean(fills));
+    if (!fills) {
+      trans.textContent = text;
+      return;
+    }
+    const element = document.createElement("span");
+    element.textContent = text;
+    trans.replaceChildren(element);
+    const words = this.lyricLine.words.filter((word) => word.word.trim());
+    this.translationFill = {
+      element,
+      start: Math.min(...words.map((word) => word.startTime)),
+      end: Math.max(...words.map((word) => word.endTime)),
+      value: NaN
+    };
+    this.syncTranslationFill(this.lyricPlayer.getCurrentTime());
+  }
+  syncTranslationFill(time) {
+    const fill = this.translationFill;
+    if (!fill) return;
+    const progress = (time - fill.start) / Math.max(1, fill.end - fill.start);
+    const value = Math.round(Math.min(1, Math.max(0, progress)) * 1e3) / 1e3;
+    if (value === fill.value) return;
+    fill.value = value;
+    fill.element.style.setProperty("--aurora-fill", String(value));
   }
   // Aurora: a romanized row with its own timing is a small lyric line of its
   // own, so its words float, glow and fill exactly like the ones above it.
@@ -7716,6 +7751,7 @@ var LyricLineEl = class extends LyricLineBase {
     if (this.isEnabled && this.lyricPlayer.getIsPlaying()) {
       const relativeTime = clampPositive(this.lyricPlayer.getCurrentTime() - this.lyricLine.startTime);
       this.maskAnimator?.advance?.(relativeTime);
+      this.syncTranslationFill(this.lyricPlayer.getCurrentTime());
       this.advanceWordEffects(relativeTime);
     }
     for (let i = this.rewindingWordEffects.length - 1; i >= 0; i--) {

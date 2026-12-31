@@ -426,6 +426,22 @@ export const AMLL_CSS = `.amll-lyric-player {
   transition: opacity .3s;
 }
 #ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine.FmKaba_active > [data-amll-role="translation"] { opacity: .7; }
+/* In a word-timed song it fills from left to right instead. One background runs
+   through all of its rows, so a wrapped translation fills row after row. */
+@property --aurora-lit { syntax: "<number>"; inherits: false; initial-value: .2; }
+@property --aurora-unlit { syntax: "<number>"; inherits: false; initial-value: .2; }
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="translation"].aurora-fill { opacity: 1; }
+#ym-sl-amll-host .aurora-fill > span {
+  --aurora-edge: calc(var(--aurora-fill, 0) * 112% - 12%);
+  color: transparent;
+  background: linear-gradient(to right, rgb(255 255 255 / var(--aurora-lit)) var(--aurora-edge), rgb(255 255 255 / var(--aurora-unlit)) calc(var(--aurora-edge) + 12%));
+  background-clip: text;
+  transition: --aurora-lit .3s, --aurora-unlit .3s;
+}
+#ym-sl-amll-host .FmKaba_active > .aurora-fill > span {
+  --aurora-lit: .8;
+  --aurora-unlit: .35;
+}
 #ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="romanization"] {
   font-size: max(.55em, 10px);
   line-height: 1.3;
