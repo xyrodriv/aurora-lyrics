@@ -1658,13 +1658,14 @@
 
   // The transport buttons, seek bar and volume all live inside the player
   // controls layer; the top chrome is .ym-sl-fs-controls. When the pointer is
-  // resting on either, idle must leave the cursor and its fill ring alone.
+  // resting on either, or on the comments while someone reads them, idle must
+  // leave the cursor and its fill ring alone.
   function fsPointerOverChrome() {
     if (fsSongMenuOpen()) return true;
     if (!fsHavePointer) return false;
     const el = document.elementFromPoint(fsLastPointerX, fsLastPointerY);
     return !!(el && (el.closest(".ym-sl-fs-player-controls") ||
-      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av, .ym-sl-fs-view, .ym-sl-fs-hits-top-utils")));
+      el.closest(".ym-sl-fs-controls, .ym-sl-fs-av, .ym-sl-fs-view, .ym-sl-fs-hits-top-utils, .ym-sl-fs-comments")));
   }
 
   // Any activity: hide the ring while the pointer is moving, then re-arm it to
