@@ -1,0 +1,277 @@
+/* Shared base and settings controls of the add-ons page. */
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("../extensions/fonts/Satoshi-Variable.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+html { color-scheme: dark; }
+
+:root {
+  /* the panel's tokens, verbatim */
+  --red: #e01040;
+  --red-soft: #ff4d6a;
+  --panel: #17171a;
+  --ink: #fff;
+  --text: rgba(255, 255, 255, .85);
+  --muted: rgba(255, 255, 255, .55);
+  --dim: rgba(255, 255, 255, .4);
+  --surface: rgba(255, 255, 255, .05);
+  --raised: rgba(255, 255, 255, .06);
+  --line: rgba(255, 255, 255, .06);
+  --line-strong: rgba(255, 255, 255, .1);
+  --radius-control: .625rem;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+body {
+  width: 400px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: "Satoshi", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  /* `auto`, never `antialiased`: on Windows that swaps ClearType for grayscale
+     smoothing and the small type reads as a soft image of text. */
+  -webkit-font-smoothing: auto;
+  padding: 18px;
+}
+
+.actions { display: flex; flex-direction: column; gap: 7px; margin-top: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  body { transition: none; }
+}
+
+/* Same red and same travel as the panel's switch. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+  cursor: pointer;
+  transition: background .2s ease, box-shadow .2s ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+  transition: transform .22s var(--ease);
+}
+.switch[aria-checked="true"] { background: var(--red); box-shadow: none; }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+.switch:focus-visible { outline: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after { transition: none; }
+}
+.mk-btn {
+  height: 27px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.mk-btn:hover { background: rgba(255, 255, 255, .1); color: var(--ink); }
+.mk-settings { display: block; }
+.mk-set-group { margin: 11px 0 2px; color: var(--text); font-size: 10px; font-weight: 700; }
+/* Disclosures start closed. A grid row gives both directions a real height
+   animation; visibility is delayed on close so the content does not vanish
+   before the row finishes shrinking. */
+.mk-set-section { display: block; }
+.mk-set-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mk-set-toggle:hover { color: var(--ink); }
+.mk-set-toggle:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.mk-chev {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: .65;
+  transform: rotate(45deg);
+  transition: transform .22s ease, opacity .18s ease;
+}
+.mk-set-toggle:hover .mk-chev { opacity: 1; }
+.mk-set-toggle[aria-expanded="true"] .mk-chev { transform: rotate(-135deg); }
+.mk-set-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows .3s cubic-bezier(.22,.61,.36,1),
+    opacity .22s ease,
+    visibility 0s linear .3s;
+}
+.mk-set-collapse.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows .3s cubic-bezier(.22,.61,.36,1),
+    opacity .22s ease,
+    visibility 0s linear 0s;
+}
+.mk-set-collapse > .mk-set-rows {
+  min-height: 0;
+  overflow: hidden;
+}
+.mk-set {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mk-set[hidden] { display: none !important; }
+.mk-set.is-disabled { opacity: .42; }
+.mk-set-main { flex: 1; min-width: 0; }
+.mk-set-label { display: block; color: var(--text); font-size: 10.5px; font-weight: 600; line-height: 1.35; }
+.mk-set-hint { display: block; margin-top: 1px; color: var(--dim); font-size: 9px; line-height: 1.35; }
+.mk-set-hint.is-error { color: #ff9aaa; }
+.mk-set .mk-btn { min-height: 0; padding: 3px 7px; font-size: 9px; }
+.mk-btn[hidden] { display: none; }
+.mk-set-ctl { display: flex; align-items: center; gap: 5px; flex: none; }
+.mk-set-value { min-width: 38px; color: var(--dim); font-size: 9px; font-variant-numeric: tabular-nums; text-align: right; }
+.mk-set .switch { width: 32px; height: 19px; flex: 0 0 32px; }
+.mk-set .switch::after { top: 2px; left: 2px; width: 15px; height: 15px; }
+.mk-set .switch[aria-checked="true"]::after { transform: translateX(13px); }
+.mk-range {
+  width: 105px;
+  height: 3px;
+  border-radius: 4px;
+  outline: 0;
+  background: linear-gradient(90deg, var(--red) var(--v, 50%), rgba(255, 255, 255, .16) var(--v, 50%));
+  appearance: none;
+}
+.mk-range::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #141417;
+  border-radius: 50%;
+  background: #fff;
+  appearance: none;
+}
+.mk-range::-moz-range-thumb { width: 10px; height: 10px; border: 2px solid #141417; border-radius: 50%; background: #fff; }
+.mk-select,
+.mk-text {
+  height: 25px;
+  border: 0;
+  border-radius: 5px;
+  background: #1b1b1f;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: 9.5px;
+  outline: 0;
+}
+.mk-select { width: 118px; padding: 0 18px 0 6px; }
+.mk-text { width: 132px; padding: 0 6px; }
+.mk-select:focus,
+.mk-text:focus { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.mk-reset {
+  display: block;
+  margin: 11px 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.mk-reset:hover { color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-set-collapse,
+  .mk-chev { transition: none; }
+}
+/* Shared popup and marketplace listboxes */
+select[data-enhanced]{display:none!important}
+button.choice,.option-menu button{font:600 14px/1.3 Satoshi,system-ui,sans-serif;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;border-radius:8px}
+button.choice{background:#ffffff12;padding:9px 12px;max-width:100%;text-align:left}
+button.choice::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);flex:none}
+button.choice:disabled{opacity:.45;cursor:default}
+button.choice:hover,button.choice[aria-expanded=true]{background:#ffffff20}
+.option-menu{position:fixed;z-index:2147483647;overflow:auto;overscroll-behavior:contain;min-width:150px;max-width:calc(100vw - 16px);padding:5px;background:#26252b;border:1px solid #ffffff1f;box-shadow:0 12px 42px #0008;border-radius:13px;color:white}
+.option-menu[hidden]{display:none}
+.option-menu button{width:100%;padding:9px 12px;background:none;text-align:left}
+.option-menu button[aria-selected=true]{color:#ff94aa}
+.option-menu button[aria-selected=true]::after{content:"✓"}
+.option-menu button:is(:focus,:hover){outline:none;background:#ffffff14}
+.option-menu[inert]{pointer-events:none}
+
+/* Manual update control shared with the full Add-ons page. */
+.update-check {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font:600 12px/1.3 Satoshi,sans-serif;color:var(--muted);
+}
+.update-check[hidden] {display:none}
+.update-check button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font:750 12px/1.2 Satoshi,sans-serif;white-space:nowrap;cursor:pointer;
+  border:0;border-radius:22px;background:#ffffff10;color:white;padding:9px 13px;
+  transition:background-color .2s,color .2s;
+}
+.update-check button:hover {background:#ffffff20}
+.update-check.ready button {background:#ff507629;color:#ffadc1}
+.update-check.ready button:hover {background:#ff507649}
+.update-check button:disabled {cursor:wait}
+.update-check svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.update-check.ready button:not(:disabled) svg {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .update-check button:disabled svg {animation:aurora-check-spin .8s linear infinite}
+}
+@keyframes aurora-check-spin {to {transform:rotate(360deg)}}
+.market .update-check {margin-left:auto;gap:16px;font-size:14px}
+.market .update-check button {font-size:14px;padding:11px 17px}
+@media(max-width:680px) {
+  .market .update-check {width:100%;font-size:12px}
+  .market .update-check button {font-size:12px;padding:10px 12px}
+}

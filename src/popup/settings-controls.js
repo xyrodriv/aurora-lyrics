@@ -129,6 +129,21 @@ function mkReadFontFile(file) {
   });
 }
 
+// Scales a chosen picture down and returns it as a data URL.
+async function mkShrinkImage(file, longest, quality) {
+  if (file.size > 25 * 1024 * 1024) throw Error("Choose an image under 25 MB.");
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw Error("That image can't be opened. Try another file.");
+  });
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height));
+  canvas.width = bitmap.width * scale;
+  canvas.height = bitmap.height * scale;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/webp", quality);
+}
+
 function mkFontSection(ext, values) {
   const section = document.createElement("div");
   section.className = "mk-set-section";
@@ -309,11 +324,7 @@ function mkBuildSettings(ext, fileControl) {
     const entry = { row, setting, control: null };
 
     if (setting.type === "file") {
-      const value = document.createElement("span");
-      value.className = "mk-set-value";
-      value.textContent = values[setting.key] ? "Set" : "None";
-      if (fileControl) fileControl(ctl, values, syncAll);
-      else ctl.append(value, mkButton("Open", mkOpenPanel));
+      fileControl(ctl, values, syncAll);
     } else if (setting.type === "toggle") {
       const sw = document.createElement("button");
       sw.type = "button";

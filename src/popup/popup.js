@@ -1,1177 +1,932 @@
-// Aurora Lyrics — toolbar popup.
+// Aurora Lyrics toolbar popup.
 //
-// The Add-ons tab is a compact version of the extension's Add-ons page: same
-// catalogue, categories, install/toggle flow and settings, sized for the popup.
-// The other two tabs answer the two
-// questions that make someone click the icon: "is it working on this song?" and
-// "what do I send when it isn't?" (one read-only diagnostics snapshot).
-const $ = (id) => document.getElementById(id);
+// Home is a live preview and three doors: Lyrics, Background and Add-ons. Every
+// setting has one place, and the preview runs the engines YouTube Music gets.
+import { AuroraSky } from "../extensions/aurora-sky.js";
+import { Kawarp } from "../extensions/kawarp-core.js";
+import { cancelFullFrame, fullFrame, pace, setPace } from "./frame-pace.js";
+import { holdSong, showStyle } from "./welcome-stage.js";
 
-const ui = {
-  ver: $("ver"),
-  status: $("status"),
-  statusText: $("statusText"),
-  now: $("now"),
-  art: $("art"),
-  artFallback: $("artFallback"),
-  title: $("trackTitle"),
-  artist: $("trackArtist"),
-  facts: $("facts"),
-  renderer: $("fRenderer"),
-  panel: $("fPanel"),
-  addons: $("fAddons"),
-  errorRow: $("errorRow"),
-  error: $("fError"),
-  openBtn: $("openBtn"),
-  copyBtn: $("copyBtn"),
-  tabBar: document.querySelector(".tabs"),
-  pages: $("pages"),
-  pagesTrack: $("pagesTrack"),
-  mk: $("mk"),
-  library: $("library"),
-  quick: $("quick"),
-  listTitle: $("listTitle"),
-  manageLink: $("manageLink"),
-  listToggle: $("listToggle"),
-  mkDetailView: $("mkDetailView"),
-  mkTabs: $("mkTabs"),
-  mkRows: $("mkRows"),
-  mkDetail: $("mkDetail"),
-  mkBack: $("mkBack"),
-  whatsNew: $("whatsNew"),
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const MUSIC = "https://music.youtube.com/";
+const LYRICS = "ytmod-spicy-lyrics";
+const BACKGROUND = "ytmod-dynamic";
+const FLOW = "ytmod-smooth-motion";
+const BACKGROUND_PREVIEW = "aurora_background_preview";
+const VERSION = chrome.runtime.getManifest().version;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const storage = chrome.storage.local;
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+await window.AURORA_ADDONS.seedDefaults();
+const saved = await storage.get(["ytmod_registry", "ytmod_settings", "ytmod_performance_mode", BACKGROUND_PREVIEW]);
+// settings-controls.js reads the saved values from this name.
+const state = globalThis.mkState = { registry: saved.ytmod_registry || {}, settings: saved.ytmod_settings || {} };
+
+/* YouTube Music tabs */
+let knownTabs = [];
+async function musicTabs() {
+  const tabs = await chrome.tabs.query({ url: MUSIC + "*" });
+  return knownTabs = tabs.sort((a, b) => Number(b.audible) - Number(a.audible) || b.lastAccessed - a.lastAccessed);
+}
+// A sleeping tab may never answer, so no question waits for long.
+const ask = (tab, message, limit = 1500) => Promise.race([
+  chrome.tabs.sendMessage(tab.id, message).catch(() => null),
+  wait(limit).then(() => null),
+]);
+async function broadcast(message, limit, tabs) {
+  const awake = (tabs || await musicTabs()).filter((tab) => !tab.discarded);
+  const replies = await Promise.all(awake.map((tab) => ask(tab, message, limit)));
+  return replies.some((reply) => reply?.ok);
+}
+
+/* Saving */
+const addon = (id) => window.AURORA_ADDONS.AVAILABLE.find((ext) => ext.id === id);
+const isOn = (id) => !!state.registry[id]?.enabled;
+let turning = 0;
+async function turn(id, on) {
+  const isNew = !state.registry[id];
+  const record = { version: addon(id).version, installedAt: Date.now(), ...state.registry[id] };
+  state.registry[id] = { ...record, enabled: on };
+  turning++;
+  try {
+    const write = async (enabled) => {
+      const { ytmod_registry: registry = {} } = await storage.get("ytmod_registry");
+      await storage.set({ ytmod_registry: { ...registry, [id]: { ...record, ...registry[id], enabled } } });
+    };
+    // The page only switches add-ons it knows, so a new one is added first.
+    if (isNew) await write(false);
+    if (!(await broadcast({ type: "ytmod-setEnabled", id, on }))) await write(on);
+  } finally {
+    turning--;
+  }
+  if (turning) return;
+  state.registry = (await storage.get("ytmod_registry")).ytmod_registry || {};
+  sync();
+}
+
+const unsaved = new Set();
+let saveTimer = 0;
+let lastSave = 0;
+function save(leaving) {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  if (!unsaved.size) return;
+  lastSave = Date.now();
+  storage.set({ ytmod_settings: state.settings });
+  // A closing popup has no time left to look the tabs up again.
+  const tabs = leaving ? knownTabs : undefined;
+  for (const id of unsaved) broadcast({ type: "ytmod-saveSettings", id, values: state.settings[id] }, undefined, tabs);
+  unsaved.clear();
+}
+function change(id, values) {
+  state.settings[id] = { ...valuesOf(id), ...values };
+  unsaved.add(id);
+  // A dragged slider changes many times a second.
+  saveTimer ||= setTimeout(save, 120);
+}
+addEventListener("pagehide", () => save(true));
+document.addEventListener("visibilitychange", () => { if (document.hidden) save(true); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  const registry = changes.ytmod_registry && !turning;
+  // Ignore the echo of what was just saved here.
+  const settings = changes.ytmod_settings && !unsaved.size && Date.now() - lastSave > 1000;
+  if (registry) state.registry = changes.ytmod_registry.newValue || {};
+  if (settings) state.settings = changes.ytmod_settings.newValue || {};
+  if (registry || settings) sync();
+});
+
+/* Preview */
+pace(window);
+const preview = $(".preview");
+const stage = $("#stage");
+const own = $("#own");
+const engines = {};
+// A saved custom image lives in YouTube Music, so the popup keeps a small copy to show.
+const files = { customBg: saved[BACKGROUND_PREVIEW] || "" };
+
+// Two sets of moving lyrics and backgrounds make a playing video stutter. While a
+// song plays, the preview is a still picture that moves for a moment after a change.
+let songPlaying = false;
+let restTimer = 0;
+let restAt = 0;
+let held = null;
+function wake() {
+  // On a settings page there is time to see what a change does.
+  restAt = Math.max(restAt, performance.now() + (page ? 3000 : 1200));
+  clearTimeout(restTimer);
+  if (held) {
+    for (const animation of held) animation.play();
+    held = null;
+    holdSong(false);
+    // Starting again resets each engine's clock, so the picture does not skip ahead.
+    for (const engine of Object.values(engines)) if (engine.isPlaying) { engine.stop(); engine.start(); }
+  }
+  setPace(songPlaying ? 30 : 60);
+  if (songPlaying) restTimer = setTimeout(rest, restAt - performance.now());
+}
+function rest() {
+  holdSong(true);
+  setPace(0);
+  const inFrame = $("iframe", stage)?.contentDocument.getAnimations() || [];
+  held = [...stage.getAnimations({ subtree: true }), ...inFrame].filter((animation) => animation.playState === "running");
+  for (const animation of held) animation.pause();
+}
+
+let report = null;
+let coverArt = "";
+let player = "";
+async function readPlayer() {
+  const tabs = await musicTabs();
+  const awake = tabs.filter((tab) => !tab.discarded).map((tab) => ask(tab, { type: "ytmod-diagnostics" }));
+  report = null;
+  for (const reply of awake) if ((report = await reply)) break;
+  const playing = report?.playing ?? tabs.some((tab) => tab.audible);
+  if (playing !== songPlaying) {
+    songPlaying = playing;
+    wake();
+  }
+  const track = report?.track?.title ? report.track : null;
+  const next = JSON.stringify([tabs[0]?.id, !!report, track]);
+  if (player === next) return;
+  player = next;
+  $("#song").classList.toggle("shown", !!track);
+  $("#closed").classList.toggle("shown", !track);
+  if (track) {
+    say($("#song strong"), track.title);
+    say($("#song span"), track.artist);
+    const thumb = $("#song img");
+    thumb.onerror = () => { thumb.onerror = null; thumb.src = "art/art.webp"; };
+    thumb.src = track.art || "art/art.webp";
+  } else {
+    say($("#closed strong"), report ? "Nothing is playing" : tabs.length ? "YouTube Music needs a refresh" : "YouTube Music is closed");
+    say($("#openMusic"), tabs.length && !report ? "Refresh" : "Open it");
+  }
+  coverArt = track?.art || "";
+  showHealth(tabs.length);
+  loadPicture();
+}
+$("#openMusic").onclick = async () => {
+  const [tab] = await musicTabs();
+  if (!tab) return chrome.tabs.create({ url: MUSIC });
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows?.update(tab.windowId, { focused: true });
+  if (!report) chrome.tabs.reload(tab.id);
 };
 
-const SITE = "https://music.youtube.com/";
-const COPY_RESET_MS = 1500;
-const YT_URL = "https://music.youtube.com/*";
-
-let snapshot = null; // last reply from the page, also the copy payload
-let tabId = null;
-
-function setActionsEnabled(on) {
-  // The Add-ons page works even without a YouTube Music tab.
-  ui.openBtn.disabled = false;
-  ui.copyBtn.disabled = !on;
-}
-
-/* ---- version ------------------------------------------------------------ */
-// Read from the manifest rather than hardcoding: a version string that can drift
-// from manifest.json is worse than none.
-try {
-  const manifest = chrome.runtime.getManifest();
-  if (manifest && manifest.version) ui.ver.textContent = "v" + manifest.version;
-} catch (_) {
-  /* Opened outside the extension (or a stale context): leave the chip empty. */
-}
-
-/* ---- rendering ---------------------------------------------------------- */
-function paintTrack(track) {
-  const hasTrack = !!(track && track.title);
-  $("diagnosticHint").hidden = true;
-  ui.now.hidden = false;
-  ui.title.textContent = hasTrack ? track.title : "Nothing playing";
-  ui.artist.textContent = hasTrack ? (track.artist || "Unknown artist") : "Start a song to inspect its lyrics";
-
-  const art = hasTrack && track.art ? track.art : "";
-  // Monogram fallback: a broken <img> is the one thing that makes a popup look
-  // abandoned, and the player bar's art URL can go stale mid-track.
-  ui.now.classList.toggle("no-art", !art);
-  ui.artFallback.textContent = hasTrack ? (track.title.trim().charAt(0) || "?").toUpperCase() : "?";
-  if (!art) {
-    ui.art.removeAttribute("src");
-    ui.art.hidden = true;
-    return;
-  }
-  ui.art.hidden = false;
-  ui.art.onerror = () => ui.now.classList.add("no-art");
-  ui.art.src = art;
-}
-
-function rendererLabel(renderer) {
-  if (renderer === "amll") return "Apple Music style";
-  if (renderer === "braccato") return "Better Lyrics";
-  return renderer === "standard" ? "Spicy Lyrics" : renderer || "Standard";
-}
-
-function paintFacts(snap) {
-  ui.renderer.textContent = rendererLabel(snap.renderer);
-  ui.panel.textContent = !snap.panel ? "Not mounted" : (snap.fullscreen ? "Fullscreen" : "Mounted");
-
-  const addons = snap.addons || { installed: 0, enabled: 0, names: [] };
-  ui.addons.textContent = addons.installed
-    ? addons.enabled + " of " + addons.installed + " on"
-    : "None installed";
-  if (addons.names && addons.names.length) ui.addons.title = addons.names.join(", ");
-
-  const err = snap.error;
-  if (err && err.text) {
-    ui.error.textContent = err.text;
-    ui.error.title = (err.kind ? "[" + err.kind + "] " : "") + err.text;
-    ui.errorRow.hidden = false;
-  } else {
-    ui.errorRow.hidden = true;
-  }
-
-  ui.facts.hidden = false;
-}
-
-/* ---- copy block --------------------------------------------------------- */
-function relTime(ms) {
-  if (!ms) return "";
-  const secs = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (secs < 60) return "just now";
-  const mins = Math.round(secs / 60);
-  if (mins < 60) return mins + " min ago";
-  return Math.round(mins / 60) + " h ago";
-}
-
-function browserVersion() {
-  const match = /(?:Chrome|Chromium)\/(\d+(?:\.\d+)?)/.exec(navigator.userAgent || "");
-  return match ? "Chrome " + match[1] : (navigator.userAgent || "unknown");
-}
-
-function buildCopyText(snap) {
-  const track = snap.track || {};
-  const addons = snap.addons || { installed: 0, enabled: 0, names: [] };
-  const lines = [
-    "Aurora Lyrics " + (ui.ver.textContent || "v?"),
-    "URL:      " + (snap.url || "-"),
-    "Track:    " + (track.title ? track.title + " - " + (track.artist || "unknown artist") : "nothing playing"),
-    "Renderer: " + rendererLabel(snap.renderer),
-    "Panel:    " + (!snap.panel ? "not mounted" : (snap.fullscreen ? "fullscreen" : "mounted")),
-    "Add-ons:  " + addons.enabled + " of " + addons.installed + " on" +
-      (addons.names && addons.names.length ? " (" + addons.names.join(", ") + ")" : ""),
-    "Viewport: " + (snap.viewport || "?") + (snap.dpr ? " @" + snap.dpr + "x" : ""),
-  ];
-  if (snap.error && snap.error.text) {
-    const when = relTime(snap.error.at);
-    lines.push("Error:    [" + (snap.error.kind || "error") + "] " + snap.error.text + (when ? " (" + when + ")" : ""));
-  }
-  lines.push("Browser:  " + browserVersion());
-  return lines.join("\n");
-}
-
-async function copyText(text) {
-  // Extension pages are secure contexts, and a click is a user gesture, so the
-  // async clipboard path normally just works. The textarea fallback covers the
-  // cases where the document lost focus while the message round-trip ran.
+// The picture the backgrounds take their colors from.
+let picture = "";
+let opened = false;
+async function loadPicture() {
+  if (!opened) return;
+  const look = valuesOf(BACKGROUND);
+  const wanted = (look.customBg && files.customBg) || coverArt || "art/art.webp";
+  if (picture === wanted) return;
+  picture = wanted;
+  own.src = wanted;
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch (_) {}
-  try {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.top = "-1000px";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  } catch (_) {
-    return false;
+    await own.decode();
+  } catch {
+    if (picture !== wanted || wanted === "art/art.webp") return;
+    own.src = "art/art.webp";
+    await own.decode().catch(() => {});
   }
+  if (picture !== wanted) return;
+  wake();
+  for (const engine of Object.values(engines)) engine.loadImageElement(own);
+  preview.classList.add("painted");
 }
 
-let copyTimer = 0;
-function flashCopied(ok) {
-  if (copyTimer) window.clearTimeout(copyTimer);
-  if (!ok) {
-    const idle = ui.copyBtn.querySelector(".swap-idle");
-    if (idle) {
-      idle.textContent = "Copy failed";
-      copyTimer = window.setTimeout(() => { idle.textContent = "Copy diagnostics"; }, COPY_RESET_MS);
-    }
-    return;
-  }
-  ui.copyBtn.classList.add("copied");
-  ui.copyBtn.setAttribute("aria-label", "Diagnostics copied");
-  copyTimer = window.setTimeout(() => {
-    ui.copyBtn.classList.remove("copied");
-    ui.copyBtn.setAttribute("aria-label", "Copy diagnostics");
-  }, COPY_RESET_MS);
-}
-
-/* ---- wire up ------------------------------------------------------------ */
-ui.copyBtn.addEventListener("click", async () => {
-  if (!snapshot) return;
-  flashCopied(await copyText(buildCopyText(snapshot)));
-});
-
-ui.openBtn.addEventListener("click", () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("src/popup/marketplace.html") });
-});
-
-const extensionContext = typeof chrome !== "undefined" && chrome.tabs && chrome.runtime;
-if (!extensionContext) {
-  setActionsEnabled(false);
-} else {
-  setActionsEnabled(false);
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    const tab = tabs && tabs[0];
-    // tab.url is readable exactly when the tab matches our host permissions, so
-    // an undefined url is itself the "not on YouTube Music" signal.
-    const onSite = !!(tab && typeof tab.url === "string" && tab.url.startsWith(SITE));
-
-    if (!onSite) {
-      return;
-    }
-
-    tabId = tab.id;
-    $("diagnosticHelp").textContent = "If the player details don’t appear, refresh YouTube Music and reopen this popup.";
-    // The first page is What's new, but a reload can land on Add-ons; that list
-    // only exists once the tab id does.
-    if (activeTab === "addons") loadMarketplace();
-
-    if (tabId == null) {
-      return;
-    }
-
-    try {
-      chrome.tabs.sendMessage(tabId, { type: "ytmod-diagnostics" }, (reply) => {
-        // A missed reply is a stale content script (page loaded before an
-        // extension reload). Say so plainly instead of spinning forever.
-        if (chrome.runtime.lastError || !reply) {
-          return;
-        }
-        snapshot = reply;
-        paintTrack(reply.track);
-        paintFacts(reply);
-        setActionsEnabled(true);
-      });
-    } catch (_) {}
-  });
-}
-/* ---- tabs --------------------------------------------------------------- */
-// Three pages in one horizontal track. Switching SLIDES the track: the pages are
-// laid side by side and only the frame moves, so nothing fades or re-enters.
-const TABS = {};
-const PAGES = {};
-Array.prototype.forEach.call(ui.tabBar.querySelectorAll(".tab"), (btn) => {
-  TABS[btn.getAttribute("data-page")] = btn;
-});
-Array.prototype.forEach.call(ui.pagesTrack.children, (page) => {
-  PAGES[page.getAttribute("data-page")] = page;
-});
-const ORDER = Object.keys(TABS);
-// The compact marketplace is the point of this popup; release notes and
-// diagnostics are one click away, not the landing page.
-let activeTab = TABS.addons ? "addons" : (ORDER[0] || "whatsnew");
-
-// The track is as tall as its TALLEST page, so the frame is pinned to the page
-// that is showing and animated between the heights; otherwise the popup would be
-// permanently as tall as the longest list.
-function resizePages() {
-  const page = PAGES[activeTab];
-  if (!page) return;
-  ui.pages.style.height = page.offsetHeight + "px";
-}
-
-function selectTab(name, focus) {
-  if (!PAGES[name]) return;
-  activeTab = name;
-  ORDER.forEach((key) => {
-    const on = key === name;
-    TABS[key].setAttribute("aria-selected", on ? "true" : "false");
-    TABS[key].tabIndex = on ? 0 : -1;
-    PAGES[key].inert = !on;
-    PAGES[key].classList.toggle("current", on);
-    PAGES[key].setAttribute("aria-hidden", on ? "false" : "true");
-  });
-  ui.pagesTrack.style.transform = "translateX(-" + ORDER.indexOf(name) * 100 + "%)";
-  // The tab chip is one pill; moving this index slides it to the selected tab.
-  ui.tabBar.style.setProperty("--i", ORDER.indexOf(name));
-  ui.tabBar.style.removeProperty("--peek-left");
-  ui.tabBar.style.removeProperty("--peek-right");
-  resizePages();
-  if (focus) TABS[name].focus();
-  // Each page re-reads itself on the way in, so a switch flipped on another tab is
-  // reflected everywhere without a poll.
-  if (name === "addons") loadMarketplace();
-  else if (name === "diagnostics") refreshDiagnostics();
-  else if (name === "whatsnew") loadWhatsNew();
-}
-
-// Hovering the tab beside the active one stretches the chip toward it; the
-// index is re-read on every enter so the preview follows the current tab.
-function setTabPeek(hovered) {
-  const active = ORDER.indexOf(activeTab);
-  const index = hovered == null ? -1 : ORDER.indexOf(hovered);
-  if (index >= 0 && index === active - 1) ui.tabBar.style.setProperty("--peek-left", 1);
-  else ui.tabBar.style.removeProperty("--peek-left");
-  if (index >= 0 && index === active + 1) ui.tabBar.style.setProperty("--peek-right", 1);
-  else ui.tabBar.style.removeProperty("--peek-right");
-}
-
-ORDER.forEach((key) => {
-  TABS[key].addEventListener("click", () => selectTab(key));
-  TABS[key].addEventListener("pointerenter", () => setTabPeek(key));
-  TABS[key].addEventListener("pointerleave", () => setTabPeek(null));
-});
-
-// A tablist is one tab stop; arrows move within it, as on any real tab strip.
-if (ui.tabBar) {
-  ui.tabBar.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    const step = e.key === "ArrowRight" ? 1 : ORDER.length - 1;
-    const next = ORDER[(ORDER.indexOf(activeTab) + step) % ORDER.length];
-    selectTab(next, true);
-    e.preventDefault();
-  });
-}
-
-/* ---- diagnostics refresh ------------------------------------------------ */
-// The bootstrap below runs once on open; this is the same request again, so
-// coming back to Diagnostics never shows a stale count.
-function refreshDiagnostics() {
-  if (tabId == null) return;
+function startBackground(name) {
+  if (engines[name] || name === "off") return;
+  const canvas = $("#" + name);
+  canvas.width = 368;
+  canvas.height = 236;
   try {
-    chrome.tabs.sendMessage(tabId, { type: "ytmod-diagnostics" }, (reply) => {
-      if (chrome.runtime.lastError || !reply) return;
-      snapshot = reply;
-      paintTrack(reply.track);
-      paintFacts(reply);
-      setActionsEnabled(true);
-      if (activeTab === "diagnostics") resizePages();
+    engines[name] = name === "sky" ? new AuroraSky(canvas, { maxFps: 60 }) : new Kawarp(canvas, {
+      warpIntensity: .6, blurPasses: 8, animationSpeed: 1, saturation: 1.25, brightness: .75, contrast: 1.15,
+      outputSaturation: 1.25, dithering: .02, tintIntensity: 0, transitionDuration: 500, scale: 1,
     });
-  } catch (_) {}
-}
-
-/* ---- what's new --------------------------------------------------------- */
-// Read straight from the bundled changelog.json. It is an extension resource, so
-// the popup can fetch it from its own origin with no host permission and no
-// message to the page.
-let whatsNewState = "idle";
-
-// Same small Markdown subset as the in-page update card: **bold**, *italic*,
-// `code` and [label](https://url) links. DOM nodes only, never innerHTML.
-function appendRichText(parent, raw, depth) {
-  const text = typeof raw === "string" ? raw : "";
-  if (!text) return;
-  if ((depth || 0) > 3) {
-    parent.appendChild(document.createTextNode(text));
-    return;
+    engines[name].setMaxFps?.(60);
+    if (preview.classList.contains("painted")) engines[name].loadImageElement(own);
+  } catch (error) {
+    console.warn("[Aurora Lyrics] Background preview unavailable", error);
   }
-  const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*\n]+)\*/g;
-  let last = 0;
-  let match;
-  while ((match = re.exec(text))) {
-    if (match.index > last) {
-      parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+}
+function syncBackground() {
+  const shown = preview.dataset.background;
+  startBackground(shown);
+  for (const [name, engine] of Object.entries(engines)) {
+    if (name === shown && !document.hidden && !reduced.matches) engine.start();
+    else setTimeout(() => { if (name !== preview.dataset.background || document.hidden) engine.stop(); }, document.hidden ? 0 : 420);
+  }
+}
+document.addEventListener("visibilitychange", syncBackground);
+
+/* Segmented controls */
+function segmented(group, value, pick) {
+  const options = $$("button", group);
+  const mark = (chosen) => {
+    for (const option of options) {
+      option.setAttribute("aria-checked", String(option === chosen));
+      option.tabIndex = option === chosen ? 0 : -1;
     }
-    if (match[1]) {
-      const link = document.createElement("a");
-      link.href = match[2];
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      appendRichText(link, match[1], (depth || 0) + 1);
-      parent.appendChild(link);
-    } else if (match[3]) {
-      const strong = document.createElement("strong");
-      appendRichText(strong, match[3], (depth || 0) + 1);
-      parent.appendChild(strong);
-    } else if (match[4]) {
-      const code = document.createElement("code");
-      code.textContent = match[4];
-      parent.appendChild(code);
-    } else if (match[5]) {
-      const em = document.createElement("em");
-      appendRichText(em, match[5], (depth || 0) + 1);
-      parent.appendChild(em);
-    }
-    last = re.lastIndex;
-  }
-  if (last < text.length) {
-    parent.appendChild(document.createTextNode(text.slice(last)));
-  }
-}
-
-function bulletList(label, entries) {
-  const items = (entries || [])
-    .map((e) => (typeof e === "string" ? e : (e && (e.text || e.title)) || ""))
-    .filter(Boolean);
-  if (!items.length) return [];
-  const sub = document.createElement("h3");
-  sub.className = "wn-sub";
-  sub.textContent = label;
-  const list = document.createElement("ul");
-  list.className = "wn-list";
-  items.forEach((text) => {
-    const li = document.createElement("li");
-    appendRichText(li, text);
-    list.appendChild(li);
+    group.style.setProperty("--x", chosen.offsetLeft + "px");
+    group.style.setProperty("--w", chosen.offsetWidth + "px");
+  };
+  const choose = (option) => { mark(option); pick(option.dataset.value); };
+  group.addEventListener("click", (event) => {
+    const option = event.target.closest("button");
+    if (option && option.getAttribute("aria-checked") !== "true") choose(option);
   });
-  return [sub, list];
-}
-
-function paintWhatsNew(data) {
-  const releases = data && Array.isArray(data.releases) ? data.releases : [];
-  const release = releases.filter((r) => r && !r.skipped)[0] || null;
-  ui.whatsNew.replaceChildren();
-
-  if (!release) {
-    const empty = document.createElement("p");
-    empty.className = "wn-empty";
-    empty.textContent = "No release notes available.";
-    ui.whatsNew.appendChild(empty);
-    if (activeTab === "whatsnew") resizePages();
-    return;
-  }
-
-  const head = document.createElement("div");
-  head.className = "wn-head";
-  const ver = document.createElement("span");
-  ver.className = "wn-ver";
-  ver.textContent = "v" + (release.version || "?");
-  const date = document.createElement("span");
-  date.className = "wn-date";
-  date.textContent = release.date || "";
-  head.append(ver, date);
-
-  const title = document.createElement("h2");
-  title.className = "wn-title";
-  title.textContent = release.title || "What's new";
-  const intro = document.createElement("div");
-  intro.className = "release-intro";
-  intro.append(head, title);
-  ui.whatsNew.append(intro);
-
-  bulletList("New", release.features).forEach((n) => ui.whatsNew.appendChild(n));
-  bulletList("Improvements", release.improvements).forEach((n) => ui.whatsNew.appendChild(n));
-  bulletList("Fixes", release.fixes).forEach((n) => ui.whatsNew.appendChild(n));
-
-  // The five before the newest, one collapsed line each: the release itself in
-  // full, the recent history behind it.
-  const older = releases.filter((r) => r && !r.skipped && r !== release).slice(0, 5);
-  if (older.length) {
-    const earlier = document.createElement("h3");
-    earlier.className = "wn-sub";
-    earlier.textContent = "Earlier";
-    ui.whatsNew.appendChild(earlier);
-    older.forEach((r) => ui.whatsNew.appendChild(olderRelease(r)));
-  }
-
-  if (activeTab === "whatsnew") resizePages();
-}
-
-// One earlier release: a closed line that opens into the same New/Fixes block the
-// newest one gets. Deliberately instant: a height animation cannot stay in step
-// with the popup's own frame height, so the list would jitter as it opens.
-function olderRelease(release) {
-  const box = document.createElement("details");
-  box.className = "wn-item";
-  const sum = document.createElement("summary");
-  sum.className = "wn-sum";
-  const ver = document.createElement("span");
-  ver.className = "wn-item-ver";
-  ver.textContent = "v" + (release.version || "?");
-  const title = document.createElement("span");
-  title.className = "wn-item-title";
-  title.textContent = release.title || "";
-  sum.append(ver, title);
-  box.appendChild(sum);
-  bulletList("New", release.features).forEach((n) => box.appendChild(n));
-  bulletList("Improvements", release.improvements).forEach((n) => box.appendChild(n));
-  bulletList("Fixes", release.fixes).forEach((n) => box.appendChild(n));
-  // The frame is pinned to the page's height, so an opened block needs the frame
-  // to follow it; without this the extra lines are clipped.
-  box.addEventListener("toggle", () => {
-    if (activeTab === "whatsnew") resizePages();
+  group.addEventListener("keydown", (event) => {
+    const move = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    const next = options[(options.indexOf(document.activeElement) + move + options.length) % options.length];
+    next.focus();
+    choose(next);
   });
+  const first = options.find((option) => option.dataset.value === value) || options[0];
+  document.fonts.ready.then(() => {
+    mark(options.find((option) => option.getAttribute("aria-checked") === "true") || first);
+    fullFrame(() => group.classList.add("ready"));
+  });
+  mark(first);
+  return (next) => mark(options.find((option) => option.dataset.value === next) || first);
+}
+
+/* Lyrics */
+const valuesOf = (id) => mkValuesFor(addon(id));
+// Most people stay under 200%, so the first half of the slider covers that part.
+const toSize = (place) => Math.round((.75 * 8 ** (place / 100)) * 20) / 20;
+const toPlace = (value) => Math.log(value / .75) / Math.log(8) * 100;
+function showSize() {
+  const { size } = valuesOf(LYRICS);
+  // The preview is small, so very large sizes stop growing here.
+  stage.style.setProperty("--lyric-size", Math.min(46, 20 * size) + "px");
+  $("iframe", stage)?.contentWindow.postMessage({ type: "aurora-spicy:settings", size: Math.min(size, 2.3) }, location.origin);
+}
+
+// Every style draws its words with this font, so a custom one takes over its name.
+let shownFont = "";
+function useFont(root) {
+  let style = $("#own-font", root);
+  if (!style) {
+    style = root.createElement("style");
+    style.id = "own-font";
+    root.head.append(style);
+  }
+  style.textContent = shownFont ? `@font-face { font-family: SpicyLyrics; src: url("${shownFont}"); font-weight: 100 900; }` : "";
+}
+
+let shownStyle = "";
+const started = new Set();
+async function showLyrics(style) {
+  shownStyle = style;
+  // Starting a style takes a moment, so the first time it waits until the rows have moved.
+  if (page && !started.has(style)) await wait(320);
+  if (shownStyle !== style) return;
+  started.add(style);
+  await showStyle(stage, style);
+  const frame = $(".wl-engine:last-child iframe", stage);
+  if (frame) {
+    pace(frame.contentWindow);
+    useFont(frame.contentDocument);
+  }
+  showSize();
+  showLook();
+  wake();
+}
+
+/* Background */
+preview.dataset.background = isOn(BACKGROUND) ? valuesOf(BACKGROUND).backgroundStyle : "off";
+
+/* Add-ons */
+const LIST = [
+  ["ytmod-animated-art", "Animated Artwork"],
+  ["ytmod-next-up", "Next Up"],
+  ["snippet-npv-panel", "Now Playing panel"],
+  ["ytmod-pip-lyrics", "PiP Lyrics"],
+  ["ytmod-sleep-timer", "Sleep Timer"],
+  ["snippet-track-toast", "Song notifications"],
+  ["ytmod-artist-profiles", "Artist Profiles"],
+  ["ytmod-albums", "Album Pages"],
+  ["ytmod-playlists", "Playlist Pages"],
+  ["snippet-centered-home", "Centered home"],
+  ["ytmod-smooth-motion", "Aurora Flow"],
+  ["snippet-lyric-preview", "Seek bar lyrics"],
+  ["snippet-arrow-seek", "Arrow-key seeking"],
+  ["snippet-gapless-playback", "Gapless playback"],
+];
+const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>';
+const tiles = {};
+function toggle(label) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.setAttribute("role", "switch");
+  if (label) box.setAttribute("aria-label", label);
   return box;
 }
-
-function loadWhatsNew() {
-  if (whatsNewState !== "idle") return;
-  whatsNewState = "loading";
-  // A placeholder, so the frame is not 0px tall for the one frame before the
-  // bundled JSON arrives — otherwise the popup visibly grows on open.
-  const reading = document.createElement("p");
-  reading.className = "wn-empty";
-  reading.textContent = "Reading release notes…";
-  ui.whatsNew.replaceChildren(reading);
-  if (activeTab === "whatsnew") resizePages();
-  let url = "";
-  try {
-    url = chrome.runtime.getURL("changelog.json");
-  } catch (_) {}
-  if (!url || typeof fetch !== "function") {
-    whatsNewState = "done";
-    paintWhatsNew(null);
-    return;
+function make(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+for (const [id, name] of LIST) {
+  const tile = tiles[id] = make("button", "tile");
+  tile.type = "button";
+  tile.dataset.addon = id;
+  const picture = make("span", "pic");
+  picture.innerHTML = cover(addon(id));
+  tile.append(picture, make("span", "title", name));
+  tile.onclick = () => openAddon(id, name, tile);
+}
+const inTab = make("a", "in-tab", "All settings in a tab");
+inTab.href = "marketplace.html";
+inTab.target = "_blank";
+// What you already use comes first.
+function sortList() {
+  const list = $("#addonList");
+  const place = list.scrollTop;
+  const parts = [];
+  for (const on of [true, false]) {
+    const chosen = LIST.filter(([id]) => isOn(id) === on).map(([id]) => tiles[id]);
+    if (!chosen.length) continue;
+    for (const tile of chosen) $(".pic", tile).classList.toggle("off", !on);
+    const grid = make("div", "tiles");
+    grid.append(...chosen);
+    parts.push(make("h3", "", on ? "On" : "Off"), grid);
   }
-  fetch(url)
-    .then((res) => (res.ok ? res.json() : null))
-    .then((data) => {
-      whatsNewState = "done";
-      paintWhatsNew(data);
-    })
-    .catch(() => {
-      whatsNewState = "done";
-      paintWhatsNew(null);
-    });
+  list.replaceChildren(...parts, inTab);
+  list.scrollTop = place;
 }
+$("#openLyrics").onclick = (event) => openAddon(LYRICS, "Lyrics", event.currentTarget);
+$("#openBackground").onclick = (event) => openAddon(BACKGROUND, "Background", event.currentTarget);
 
-/* ---- compact marketplace ------------------------------------------------ */
-const MK_GROUPS = ["Extensions", "Themes", "Theme Snippets", "Snippets"];
-// The embedded marketplace's category switch: both lists ride one 380ms reel,
-// the outgoing one leaving in the direction of travel and the incoming one
-// following it in from the opposite edge.
-const MK_REEL_MS = 380;
-const MK_REEL_EASE = "cubic-bezier(.32,.72,0,1)";
-const MK_REGISTRY_KEY = "ytmod_registry";
-const MK_SETTINGS_KEY = "ytmod_settings";
-const MK_EMBED_KEY = "ytmod_popup_embedded";
-let mkEmbedOn = true;
-const MK_APPLE_ID = window.AURORA_ADDONS ? window.AURORA_ADDONS.APPLE_THEME_ID : "apple-music";
-const MK_AVAILABLE = window.AURORA_ADDONS ? window.AURORA_ADDONS.AVAILABLE.filter(ext => !ext.parentTheme) : [];
-const mkState = { group: "Extensions", selected: "", registry: {}, settings: {} };
-
-function mkById(id) {
-  return MK_AVAILABLE.find((ext) => ext.id === id);
-}
-
-function mkBuiltin(ext) {
-  return ext.id === MK_APPLE_ID;
-}
-
-function mkInstalled(ext) {
-  return mkBuiltin(ext) || Boolean(mkState.registry[ext.id]);
-}
-
-function mkEnabled(ext) {
-  return mkBuiltin(ext) || Boolean(mkState.registry[ext.id] && mkState.registry[ext.id].enabled);
-}
-
-function mkShortLine(ext) {
-  const text = String(ext.description || "").split(/(?<=\.)\s/)[0].replace(/\.$/, "");
-  return text.length > 70 ? text.slice(0, 67).trimEnd() + "…" : text;
-}
-
-function mkButton(label, onClick, primary) {
-  const node = document.createElement("button");
-  node.type = "button";
-  node.className = "mk-btn" + (primary ? " primary" : "");
-  node.textContent = label;
-  node.addEventListener("click", onClick);
-  return node;
-}
-
-function mkWithTab(callback) {
-  try {
-    chrome.tabs.query({ url: YT_URL }, (tabs) => {
-      void chrome.runtime.lastError;
-      callback(tabs && tabs[0] ? tabs[0] : null);
-    });
-  } catch (_) {
-    callback(null);
-  }
-}
-
-function mkSend(tab, message) {
-  try {
-    chrome.tabs.sendMessage(tab.id, message, () => {
-      void chrome.runtime.lastError;
-    });
-  } catch (_) {}
-}
-
-function mkBroadcast(message) {
-  try {
-    chrome.tabs.query({ url: YT_URL }, (tabs) => {
-      void chrome.runtime.lastError;
-      for (const tab of tabs || []) mkSend(tab, message);
-    });
-  } catch (_) {}
-}
-
-function mkWriteRegistry() {
-  if (!chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ [MK_REGISTRY_KEY]: mkState.registry }, () => {
-    void chrome.runtime.lastError;
-  });
-}
-
-function mkEnsureSelection() {
-  if (MK_AVAILABLE.some((ext) => ext.id === mkState.selected && ext.category === mkState.group)) return;
-  const first = MK_AVAILABLE.find((ext) => ext.category === mkState.group) || MK_AVAILABLE[0];
-  mkState.selected = first ? first.id : "";
-}
-
-let mkReelSeq = 0;
-
-function mkPrefersReducedMotion() {
-  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-}
-
-// A second category click can land mid-reel. Its incoming box is the one on
-// screen, so settle it before the next render reads the rows.
-function mkSettleReel() {
-  mkReelSeq += 1;
-  const host = ui.mkRows;
-  const reel = host && host.querySelector(".mk-reel");
-  if (!reel) return;
-  const boxes = reel.querySelectorAll(".mk-reelbox");
-  const keep = boxes[boxes.length - 1];
-  boxes.forEach((box) => {
-    if (box.getAnimations) box.getAnimations().forEach((a) => a.cancel());
-  });
-  if (keep) host.replaceChildren(...Array.from(keep.children));
-}
-
-function mkReelRows(dir, rebuild) {
-  const host = ui.mkRows;
-  if (!host) return;
-  mkSettleReel();
-  if (mkPrefersReducedMotion() || typeof host.animate !== "function") {
-    rebuild();
-    return;
-  }
-  // Snapshot the list that is leaving, then rebuild the live one underneath.
-  const snapshot = host.cloneNode(true);
-  rebuild();
-  const oldBox = document.createElement("div");
-  oldBox.className = "mk-reelbox";
-  while (snapshot.firstChild) oldBox.appendChild(snapshot.firstChild);
-  const newBox = document.createElement("div");
-  newBox.className = "mk-reelbox";
-  while (host.firstChild) newBox.appendChild(host.firstChild);
-  const reel = document.createElement("div");
-  reel.className = "mk-reel";
-  reel.append(oldBox, newBox);
-  host.appendChild(reel);
-  host.scrollTop = 0;
-  const width = reel.clientWidth || 360;
-  const t = (v) => "translateX(" + v + "px)";
-  const seq = ++mkReelSeq;
-  const leaving = oldBox.animate(
-    [{ transform: t(0) }, { transform: t(-dir * width) }],
-    { duration: MK_REEL_MS, easing: MK_REEL_EASE, fill: "forwards" }
-  );
-  const arriving = newBox.animate(
-    [{ transform: t(dir * width) }, { transform: t(0) }],
-    { duration: MK_REEL_MS, easing: MK_REEL_EASE, fill: "forwards" }
-  );
-  // Same beat, opposite directions: the list leaving dissolves as it goes and
-  // the incoming one fades up as it arrives. Ease-in-out so the crossfade is
-  // still visible halfway through, instead of being over in the first frames.
-  oldBox.animate([{ opacity: 1 }, { opacity: 0 }],
-    { duration: MK_REEL_MS, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" });
-  newBox.animate([{ opacity: 0 }, { opacity: 1 }],
-    { duration: MK_REEL_MS, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "backwards" });
-  let done = false;
-  const finish = () => {
-    // A storage update or detail view can rebuild the list mid-reel; that render
-    // is newer than this one, and the reel is already gone from the host.
-    if (done || seq !== mkReelSeq || !host.contains(reel)) return;
-    done = true;
-    host.replaceChildren(...Array.from(newBox.children));
-  };
-  leaving.onfinish = finish;
-  arriving.onfinish = finish;
-  window.setTimeout(finish, MK_REEL_MS + 90);
-}
-
-// The category chip gets the same hover preview as the main one.
-function mkPeekTab(group) {
-  if (!ui.mkTabs) return;
-  const active = MK_GROUPS.indexOf(mkState.group);
-  const index = group == null ? -1 : MK_GROUPS.indexOf(group);
-  if (index >= 0 && index === active - 1) ui.mkTabs.style.setProperty("--peek-left", 1);
-  else ui.mkTabs.style.removeProperty("--peek-left");
-  if (index >= 0 && index === active + 1) ui.mkTabs.style.setProperty("--peek-right", 1);
-  else ui.mkTabs.style.removeProperty("--peek-right");
-}
-
-function mkRenderTabs() {
-  if (!ui.mkTabs) return;
-  ui.mkTabs.replaceChildren();
-  ui.mkTabs.style.setProperty("--i", MK_GROUPS.indexOf(mkState.group));
-  ui.mkTabs.style.removeProperty("--peek-left");
-  ui.mkTabs.style.removeProperty("--peek-right");
-  for (const group of MK_GROUPS) {
-    const tab = document.createElement("button");
-    tab.type = "button";
-    tab.className = "mk-tab" + (group === mkState.group ? " on" : "");
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-selected", group === mkState.group ? "true" : "false");
-    tab.textContent = group;
-    tab.addEventListener("pointerenter", () => mkPeekTab(group));
-    tab.addEventListener("pointerleave", () => mkPeekTab(null));
-    tab.addEventListener("click", () => {
-      if (group === mkState.group) return;
-      const dir = MK_GROUPS.indexOf(group) > MK_GROUPS.indexOf(mkState.group) ? 1 : -1;
-      mkState.group = group;
-      mkEnsureSelection();
-      mkRenderTabs();
-      mkReelRows(dir, mkRenderRows);
-    });
-    ui.mkTabs.append(tab);
-  }
-}
-
-function mkVisibleItems() {
-  return MK_AVAILABLE.filter((ext) => ext.category === mkState.group);
-}
-
-function mkSwitch(ext) {
-  const enabled = mkEnabled(ext);
-  const sw = document.createElement("button");
-  sw.type = "button";
-  sw.className = "switch";
-  sw.setAttribute("role", "switch");
-  sw.setAttribute("aria-checked", enabled ? "true" : "false");
-  sw.setAttribute("aria-label", (enabled ? "Disable " : "Enable ") + ext.name);
-  sw.addEventListener("click", (event) => {
-    event.stopPropagation();
-    mkSetEnabled(ext, !mkEnabled(ext));
-  });
-  return sw;
-}
-
-function mkOpenDetail(id) {
-  mkState.selected = id;
-  mkRenderDetail();
-  ui.mkDetail.scrollTop = 0;
-  if (!ui.mkDetailView) return;
-  // The sheet covers the whole popup, but the list stays mounted underneath:
-  // closing rebuilds it only after the fade, so nothing snaps in mid-fade.
-  ui.mkDetailView.classList.add("open");
-  ui.mkDetailView.setAttribute("aria-hidden", "false");
-  document.body.classList.add("mk-detail-open");
-  const shell = document.querySelector(".shell");
-  if (shell) shell.inert = true;
-  if (ui.mkBack) ui.mkBack.focus();
-}
-
-function mkCloseDetail() {
-  if (!ui.mkDetailView) return;
-  // Close any disclosures left open in the sheet. The sheet itself fades to
-  // visibility:hidden, but an open collapse body sets visibility:visible and
-  // pointer-events:auto, so it would survive as an invisible click-catcher over
-  // the list underneath.
-  ui.mkDetail.querySelectorAll(".mk-set-collapse.open").forEach((body) => {
-    body.classList.remove("open");
-    body.setAttribute("aria-hidden", "true");
-    body.setAttribute("inert", "");
-  });
-  ui.mkDetail.querySelectorAll('.mk-settings-toggle[aria-expanded="true"], .mk-set-toggle[aria-expanded="true"]').forEach((head) => {
-    head.setAttribute("aria-expanded", "false");
-    head.classList.remove("is-open");
-  });
-  ui.mkDetail.querySelector(".mini-loop video")?.pause();
-  ui.mkDetailView.classList.remove("open");
-  ui.mkDetailView.setAttribute("aria-hidden", "true");
-  document.body.classList.remove("mk-detail-open");
-  const shell = document.querySelector(".shell");
-  if (shell) shell.inert = false;
-  window.setTimeout(() => {
-    if (ui.mkDetailView.classList.contains("open")) return;
-    mkRenderRows();
-  }, 240);
-}
-
-// The sheet is aria-modal, so Escape has to close it while it is open.
-if (ui.mkDetailView) {
-  ui.mkDetailView.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !ui.mkDetailView.classList.contains("open")) return;
-    event.preventDefault();
-    mkCloseDetail();
-  });
-}
-
-const quickIcons = {
-  "apple-music": "M3 7q4-5 9 0t9 0M3 12q4-5 9 0t9 0M3 17q4-5 9 0t9 0",
-  "ytmod-smooth-motion": "M2 16C12 16 10 8 20 8M15 3l5 5-5 5",
-  "ytmod-pip-lyrics": "M3 4h18v16H3ZM11 11h7v6h-7Z",
-  "ytmod-next-up": "M3 5h18M3 11h9M3 17h6M15 10l7 5-7 5Z",
-  "snippet-track-toast": "M3 5h18v14H3ZM7 10h10M7 14h6",
-  "snippet-centered-home": "M3 11l9-8 9 8M5 10v11h5v-7h4v7h5V10",
-  "snippet-npv-panel": "M3 4h18v16H3ZM14 4v16M17 8h1M17 12h1",
-  "snippet-lyric-preview": "M3 17h8m4 0h6M15 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0M5 6h14M8 10h8",
-  "snippet-arrow-seek": "M9 6l-6 6 6 6M15 6l6 6-6 6",
-  "snippet-gapless-playback": "M3 10v4M7 6v12M11 3v18M15 8v8M19 5v14M22 11v2",
-  "ytmod-spicy-lyrics": "M9 4a3 3 0 0 1 6 0v8a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v4M8 23h8",
-  "ytmod-animated-art": "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM10 8l6 4-6 4Z",
-  "ytmod-playlists": "M3 5h17M3 10h10M3 15h6M17 19v-8l5-1M17 19a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0",
-  "ytmod-albums": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-  "ytmod-artist-profiles": "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
-  "ytmod-sleep-timer": "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z",
+/* Settings pages. This puts the real settings in a simpler order and in plainer words. */
+const PAGES = {
+  [LYRICS]: [
+    ["", ["wordRenderer", "size"]],
+    ["Translation", ["autoTranslate", "translateSetupAt"]],
+    ["Fullscreen", ["fullscreenWide", "fullscreenLyricsGradient", "fullscreenInPage"]],
+    ["More", ["braccatoLetterWave", "braccatoGlow", "amllFitWaves", "fadePreviousLines", "legibilityBackdrop", "smoothScrolling", "scrollLeadEnabled", "scrollLeadMs", "lineRenderer", "customFont"]],
+  ],
+  [BACKGROUND]: [
+    ["", ["backgroundStyle", "skySpeed", "warpIntensity", "brightness", "skyBrightness", "saturation", "skySaturation"]],
+    ["Follow the music", ["audioReactive", "audioReactiveThreshold", "artworkAccent", "kawarpCoverArtOnly"]],
+    ["Your own image", ["customBg", "customBgKawarp", "customBgBlur"]],
+    ["More", ["skyWave", "skySoftness", "contrast", "skyContrast", "blurPasses", "dithering", "skyDithering"]],
+  ],
 };
-
-// Use clean backdrops behind the miniature controls, never a second copy of the UI.
-const demoBackdrops = {
-  "apple-music": "swirl", "ytmod-artist-profiles": "art", "ytmod-playlists": "kawarp",
-  "ytmod-albums": "flow", "ytmod-spicy-lyrics": "kw-waveform",
-  "ytmod-smooth-motion": "kw-npv", "ytmod-animated-art": "matchlight", "ytmod-sleep-timer": "kw-timer",
-  "ytmod-pip-lyrics": "kw-pip", "ytmod-next-up": "kw-queue",
-  "snippet-track-toast": "kw-toast", "snippet-centered-home": "kawarp", "snippet-npv-panel": "kw-npv",
-  "snippet-lyric-preview": "dawn", "snippet-arrow-seek": "kw-keys", "snippet-gapless-playback": "kw-waveform",
+const WORDS = {
+  wordRenderer: { label: "Style", note: "" },
+  size: { label: "Size" },
+  braccatoLetterWave: { note: "Letters move up and down as they are sung." },
+  amllFitWaves: { label: "Faster word waves", note: "Long words finish on time." },
+  fadePreviousLines: { label: "Hide lines after they are sung", note: "", visibleWhen: { key: "wordRenderer", value: "spicy" } },
+  legibilityBackdrop: { label: "Darker behind the lyrics", note: "Easier to read on bright covers." },
+  autoTranslate: { label: "Translate to English", note: "Adds English under songs in other languages." },
+  translateSetupAt: { label: "Translations not showing?" },
+  fullscreenWide: { label: "Bigger fullscreen", note: "Larger cover and controls." },
+  fullscreenLyricsGradient: { label: "Darker behind fullscreen lyrics", note: "Easier to read." },
+  fullscreenInPage: { label: "Keep fullscreen inside the tab" },
+  smoothScrolling: { note: "" },
+  scrollLeadEnabled: { label: "Scroll before the line starts", note: "", visibleWhen: { key: "wordRenderer", value: "spicy" } },
+  scrollLeadMs: { label: "How early", low: "Later", high: "Sooner", visibleWhen: { all: [{ key: "wordRenderer", value: "spicy" }, "scrollLeadEnabled"] } },
+  lineRenderer: { label: "Style for line-by-line songs", note: "Some songs only have timing for whole lines." },
+  customFont: { key: "customFont", type: "file", label: "Your own font", accept: ".ttf,.otf,.woff,.woff2", empty: "Choose font" },
+  backgroundStyle: { label: "Style", note: "" },
+  skySpeed: { low: "Slow", high: "Fast" },
+  skyWave: { label: "Waves", low: "Flat", high: "Tall" },
+  skySoftness: { label: "Glow", low: "Sharp", high: "Soft" },
+  warpIntensity: { label: "Movement", low: "Calm", high: "Wild" },
+  brightness: { low: "Dark", high: "Bright" },
+  skyBrightness: { low: "Dark", high: "Bright" },
+  saturation: { label: "Color", low: "Gray", high: "Vivid" },
+  skySaturation: { label: "Color", low: "Gray", high: "Vivid" },
+  audioReactive: { label: "Move with the music", note: "Speeds up in loud parts and slows down in quiet ones." },
+  audioReactiveThreshold: { label: "How loud it has to be", note: "", low: "Quiet", high: "Loud" },
+  artworkAccent: { label: "Glow around the cover", note: "Colors the player to match the cover too." },
+  kawarpCoverArtOnly: { label: "Ignore music videos", note: "Always use the cover for the colors." },
+  customBg: { label: "Image", accept: "image/*", empty: "Choose image" },
+  customBgKawarp: { label: "Make it move", note: "Turns your image into flowing color.", visibleWhen: "customBg" },
+  customBgBlur: { low: "Clear", high: "Blurry", visibleWhen: { all: ["customBg", { not: "customBgKawarp" }] } },
+  contrast: { low: "Soft", high: "Strong" },
+  skyContrast: { low: "Soft", high: "Strong" },
+  blurPasses: { label: "Blur", low: "Less", high: "More" },
+  dithering: { label: "Grain", note: "Hides stripes in smooth colors.", low: "None", high: "More" },
+  skyDithering: { label: "Grain", note: "Hides stripes in smooth colors.", low: "None", high: "More" },
+  artistVideo: { label: "Moving banners", note: "Plays the artist's banner when there is one. Each uses about 10 MB. Sends the artist's name to Aurora." },
+  artistParallax: { label: "Banner moves as you scroll", note: "" },
+  artistDim: { label: "Banner darkens as you scroll" },
+  artistLogos: { label: "Artist logos", note: "Shows a logo instead of the name when there is one. Sends the artist's name to Aurora." },
+  artistColors: { label: "Match the background to the banner", note: "Needs Background turned on." },
+  playlistColors: { label: "Match the background to the playlist", note: "Needs Background turned on." },
+  showArt: { label: "Show the cover" },
+  kawarp: { label: "Moving background" },
+  step: { label: "Each press skips" },
+  trimSilence: { label: "Skip silence at the start" },
+  trimEndSilence: { label: "Skip silence at the end" },
 };
+const STYLE_NAMES = { spicy: "Spicy", amll: "Apple Music", braccato: "Better Lyrics", kawarp: "Kawarp", sky: "Aurora sky" };
+let page = null;
 
-function addonIcon(ext) {
-  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
-  icon.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(icon.namespaceURI, "path");
-  path.setAttribute("d", quickIcons[ext.id] || "M3 8h7m4 0h7M3 16h3m4 0h11M14 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 16a2 2 0 1 1-4 0 2 2 0 1 1 4 0");
-  icon.append(path);
-  return icon;
+function setValue(id, setting, value) {
+  const values = { [setting.key]: value };
+  // One choice covers both kinds of timing, unless line-by-line is changed after it.
+  if (setting.key === "wordRenderer") values.lineRenderer = value;
+  change(id, values);
+  sync();
 }
 
-function renderQuickControls() {
-  const list = $("quick");
-  const items = MK_AVAILABLE.filter(ext => !mkBuiltin(ext) && mkInstalled(ext));
-  const scroll = list.scrollTop;
-  const focused = document.activeElement;
-  const activeId = focused.closest("#quick [data-id]")?.dataset.id;
-  $("summary").textContent = items.length + " installed · " + items.filter(mkEnabled).length + " enabled";
-  list.replaceChildren();
-  if (!items.length) list.textContent = "Add controls from the add-ons page.";
-  for (const ext of items) {
-    const row = document.createElement("div");
-    row.dataset.id = ext.id;
-    const main = mkButton(ext.name, () => mkOpenDetail(ext.id));
-    main.className = "quick-link";
-    main.prepend(addonIcon(ext));
-    const toggle = mkSwitch(ext);
-    row.append(main, toggle);
-    list.append(row);
-    if (activeId === ext.id) (focused.matches(".switch") ? toggle : main).focus({ preventScroll: true });
-  }
-  list.scrollTop = scroll;
-  requestAnimationFrame(resizePages);
-}
-
-function mkRenderRows() {
-  renderQuickControls();
-  if (!ui.mkRows) return;
-  ui.mkRows.replaceChildren();
-  const items = mkVisibleItems();
-  if (!items.length) {
-    const empty = document.createElement("p");
-    empty.className = "mk-empty";
-    empty.textContent = "Nothing here yet.";
-    ui.mkRows.append(empty);
-    return;
-  }
-
-  for (const ext of items) {
-    const installed = mkInstalled(ext);
-    const row = document.createElement("div");
-    row.className = "mk-row" + (ext.id === mkState.selected ? " on" : "");
-    row.dataset.id = ext.id;
-
-    // The row's own click target is the main column, NOT the whole row: the tail
-    // holds real buttons (switch / Install), and a button-role row containing
-    // them is invalid and swallows their labels. Focus and keyboard behaviour
-    // live on the main column, so the tail stays independently operable.
-    const main = document.createElement("div");
-    main.className = "mk-row-main";
-    main.setAttribute("role", "button");
-    main.tabIndex = 0;
-    main.setAttribute("aria-label", "Open " + ext.name + " details");
-    main.addEventListener("click", () => mkOpenDetail(ext.id));
-    main.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      mkOpenDetail(ext.id);
-    });
-    const name = document.createElement("div");
-    name.className = "mk-name";
-    name.textContent = ext.name;
-    const line = document.createElement("div");
-    line.className = "mk-line";
-    line.textContent = mkShortLine(ext);
-    main.append(addonIcon(ext), name, line);
-
-    const tail = document.createElement("div");
-    tail.className = "mk-tail";
-
-    if (mkBuiltin(ext)) {
-      // The state label already says "Built in"; no second badge needed.
-    } else if (installed) {
-      tail.append(mkSwitch(ext));
-    } else {
-      const get = document.createElement("button");
-      get.type = "button";
-      get.className = "mk-get";
-      get.textContent = "Add";
-      get.addEventListener("click", (event) => {
-        event.stopPropagation();
-        mkInstall(ext);
-      });
-      tail.append(get);
-    }
-
-    row.append(main, tail);
-    ui.mkRows.append(row);
-  }
-}
-
-function mksaveValues(ext, values) {
-  mkState.settings[ext.id] = values;
-  if (!chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ [MK_SETTINGS_KEY]: mkState.settings }, () => {
-    void chrome.runtime.lastError;
+// Both take a chosen file, or nothing to remove it, and return the value to save.
+async function storeFont(file) {
+  if (!file) return "";
+  const data = await mkReadFontFile(file);
+  await new FontFace("aurora-font-check", `url("${data}")`).load().catch(() => {
+    throw Error("That font doesn't work. Try another file.");
   });
-  mkBroadcast({ type: "ytmod-saveSettings", id: ext.id, values });
+  return data;
+}
+async function storeImage(file) {
+  const image = file ? await mkShrinkImage(file, 2560, .91) : "";
+  if (!(await broadcast({ type: "aurora-background", image, name: file?.name }, 15000)))
+    throw Error("Open YouTube Music to change the image.");
+  files.customBg = file ? await mkShrinkImage(file, 736, .8) : "";
+  storage.set({ [BACKGROUND_PREVIEW]: files.customBg });
+  return !!file;
 }
 
-function mkDefaultEnabled(ext) {
-  const policy = window.AURORA_ADDONS && window.AURORA_ADDONS.defaultEnabledFor;
-  return typeof policy === "function" ? policy(ext) : !ext || ext.defaultEnabled !== false;
-}
-
-function mkInstall(ext) {
-  const enabled = mkDefaultEnabled(ext);
-  mkWithTab((tab) => {
-    if (tab) {
-      // Install and enable/disable in the content script so an add-on
-      // can arrive off instead of flashing its effect first.
-      mkBroadcast({ type: "ytmod-install", id: ext.id });
-      window.setTimeout(loadMarketplace, 500);
-      return;
+function buildControl(id, setting) {
+  const row = make("div", "set");
+  const name = make("div", "name", setting.label);
+  row.append(name);
+  const note = setting.note && make("small", "", setting.note);
+  let update = () => {};
+  if (setting.type === "toggle") {
+    if (note) name.append(note);
+    const box = toggle(setting.label);
+    box.onchange = () => setValue(id, setting, box.checked);
+    row.append(box);
+    update = (value) => { box.checked = value; };
+  } else if (setting.type === "select") {
+    row.classList.add("tall");
+    const group = make("div", "seg");
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", setting.label);
+    for (const option of setting.options) {
+      const button = make("button", "", STYLE_NAMES[option.value] || option.label);
+      button.type = "button";
+      button.setAttribute("role", "radio");
+      button.dataset.value = option.value;
+      group.append(button);
     }
-    mkState.registry[ext.id] = {
-      enabled,
-      version: ext.version || "?",
-      installedAt: Date.now(),
+    row.append(group);
+    if (note) row.append(note);
+    let move;
+    update = (value) => {
+      if (!group.offsetWidth) return;
+      if (move) move(value);
+      else move = segmented(group, value, (picked) => setValue(id, setting, picked));
     };
-    mkWriteRegistry();
-    mkRenderRows();
-    mkRenderDetail();
-  });
-}
-
-function mkSetEnabled(ext, on) {
-  const record = mkState.registry[ext.id];
-  if (!record) return;
-  record.enabled = on;
-  mkWithTab((tab) => {
-    if (tab) {
-      mkBroadcast({ type: "ytmod-setEnabled", id: ext.id, on });
-      window.setTimeout(loadMarketplace, 420);
-    } else {
-      mkWriteRegistry();
+  } else if (setting.type === "action") {
+    if (note) { note.setAttribute("role", "status"); name.append(note); }
+    if (setting.needs && !(setting.needs in window)) {
+      note.textContent = setting.missing;
+      return { setting, row, update };
     }
-  });
-  mkRenderRows();
-  if (ui.mkDetailView && ui.mkDetailView.classList.contains("open")) mkRenderDetail();
-}
-
-function mkLocalRemove(ext) {
-  delete mkState.registry[ext.id];
-  delete mkState.settings[ext.id];
-  if (chrome.storage && chrome.storage.local) {
-    chrome.storage.local.set({
-      [MK_REGISTRY_KEY]: mkState.registry,
-      [MK_SETTINGS_KEY]: mkState.settings,
-    }, () => {
-      void chrome.runtime.lastError;
-    });
-  }
-  mkCloseDetail();
-  mkRenderRows();
-}
-
-function mkRemove(ext) {
-  if (mkBuiltin(ext)) return;
-  if (!window.confirm("Remove " + ext.name + "? Its settings will be deleted. YouTube Music needs a reload to finish removing it.")) return;
-  mkWithTab((tab) => {
-    if (!tab) {
-      mkLocalRemove(ext);
-      return;
-    }
-    mkBroadcast({ type: "ytmod-uninstall", id: ext.id });
-    window.setTimeout(() => loadMarketplace(() => {
-      if (mkState.registry[ext.id]) mkLocalRemove(ext);
-    }), 1000);
-  });
-}
-
-function mkRenderDetail() {
-  if (!ui.mkDetail) return;
-  const ext = mkById(mkState.selected);
-  ui.mkDetail.replaceChildren();
-  if (!ext) {
-    const empty = document.createElement("p");
-    empty.className = "mk-empty";
-    empty.textContent = "Choose an add-on to see what it does.";
-    ui.mkDetail.append(empty);
-    return;
-  }
-
-  const installed = mkInstalled(ext);
-  const builtin = mkBuiltin(ext);
-  const title = document.createElement("h2");
-  title.className = "mk-dt-title";
-  title.textContent = ext.name;
-  const intro = document.createElement("div");
-  intro.className = "detail-intro";
-  intro.style.setProperty("--banner", "url(art/" + (demoBackdrops[ext.id] || "art") + ".webp)");
-  ui.mkDetail.append(intro);
-
-  const meta = document.createElement("p");
-  meta.className = "mk-dt-meta";
-  meta.textContent = [ext.author !== "Aurora Lyrics" && ext.author, ext.category.replace(/s$/, "")].filter(Boolean).join(" · ");
-  meta.prepend(addonIcon(ext));
-  intro.append(meta, title);
-  const demo = $("bannerDemos").content.querySelector('[data-demo="' + CSS.escape(ext.id) + '"]');
-  if (demo) {
-    const preview = demo.cloneNode(true);
-    preview.setAttribute("aria-hidden", "true");
-    intro.append(preview);
-    const loop = preview.querySelector("video");
-    if (loop && !mkPrefersReducedMotion()) {
-      loop.muted = true;
-      loop.autoplay = true;
-    }
-  }
-
-  const actions = document.createElement("div");
-  actions.className = "mk-actions";
-  if (builtin) {
-    const built = document.createElement("span");
-    built.className = "mk-action-note";
-    built.textContent = "Built in";
-    actions.append(built, mkButton("Customize", () => chrome.tabs.create({url:chrome.runtime.getURL("src/popup/marketplace.html#aurora")})));
-  } else if (!installed) {
-    actions.append(mkButton("Add", () => mkInstall(ext), true));
-  } else {
-    actions.append(mkSwitch(ext));
-    const remove = mkButton("Remove", () => mkRemove(ext));
-    remove.classList.add("danger");
-    actions.append(remove);
-  }
-  if (ext.github) {
-    const source = document.createElement("a");
-    source.className = "mk-link";
-    source.href = ext.github;
-    source.target = "_blank";
-    source.rel = "noopener noreferrer";
-    source.textContent = "Source";
-    actions.append(source);
-  }
-  ui.mkDetail.append(actions);
-
-  const desc = document.createElement("p");
-  desc.className = "mk-dt-desc";
-  desc.textContent = ext.description || "";
-  ui.mkDetail.append(desc);
-  if (ext.disclaimer) {
-    const disclaimer = document.createElement("p");
-    disclaimer.className = "mk-note";
-    disclaimer.textContent = ext.disclaimer;
-    ui.mkDetail.append(disclaimer);
-  }
-
-  const settingsHead = document.createElement("h3");
-  settingsHead.className = "mk-settings-head";
-  settingsHead.textContent = "Settings";
-  ui.mkDetail.append(settingsHead);
-
-  if (builtin) {
-    const note = document.createElement("p");
-    note.className = "mk-note";
-    note.textContent = "Open Aurora to adjust the interface, player and Kawarp background.";
-    ui.mkDetail.append(note);
-    return;
-  }
-  if (!installed) {
-    const note = document.createElement("p");
-    note.className = "mk-note";
-    note.textContent = "Add this to change its settings.";
-    ui.mkDetail.append(note);
-    return;
-  }
-  if (!(ext.settings || []).length) {
-    const note = document.createElement("p");
-    note.className = "mk-note";
-    note.textContent = "No settings — it just works.";
-    ui.mkDetail.append(note);
-    return;
-  }
-  ui.mkDetail.append(mkBuildSettings(ext));
-}
-
-function mkApplyEmbedded(on) {
-  mkEmbedOn = on;
-  requestAnimationFrame(resizePages);
-  if (ui.mk) ui.mk.hidden = !on;
-  ui.library.hidden = ui.quick.hidden = on;
-  ui.manageLink.hidden = !on;
-  ui.listTitle.textContent = on ? "All add-ons" : "Quick controls";
-  ui.listToggle.textContent = on ? "Show less" : "Show all";
-}
-
-function mkPersistEmbedded(on) {
-  if (!chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ [MK_EMBED_KEY]: on }, () => { void chrome.runtime.lastError; });
-}
-
-function mkLoadEmbedded() {
-  if (!chrome.storage || !chrome.storage.local) {
-    // Off by default: the embedded list only appears once the switch is turned on.
-    mkApplyEmbedded(false);
-    return;
-  }
-  chrome.storage.local.get(MK_EMBED_KEY, (data) => {
-    void chrome.runtime.lastError;
-    mkApplyEmbedded(data?.[MK_EMBED_KEY] === true);
-  });
-}
-
-async function loadMarketplace(done) {
-  if (!chrome.storage || !chrome.storage.local) {
-    mkEnsureSelection();
-    mkRenderTabs();
-    mkRenderRows();
-    if (done) done();
-    return;
-  }
-  await window.AURORA_ADDONS.seedDefaults();
-  chrome.storage.local.get([MK_REGISTRY_KEY, MK_SETTINGS_KEY], (data) => {
-    void chrome.runtime.lastError;
-    mkState.registry = (data && data[MK_REGISTRY_KEY]) || {};
-    mkState.settings = (data && data[MK_SETTINGS_KEY]) || {};
-    mkEnsureSelection();
-    mkRenderTabs();
-    if (ui.mkDetailView && ui.mkDetailView.classList.contains("open") && mkState.selected) mkRenderDetail();
-    else if (ui.mkRows) mkRenderRows();
-    if (done) done();
-  });
-}
-
-if (ui.mkTabs) {
-  if (ui.mkBack) ui.mkBack.addEventListener("click", mkCloseDetail);
-  if (chrome.storage && chrome.storage.onChanged) {
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local") return;
-      let structural = false;
-      if (changes[MK_REGISTRY_KEY]) {
-        mkState.registry = changes[MK_REGISTRY_KEY].newValue || {};
-        structural = true;
+    const button = make("button", "small-button", setting.action);
+    button.type = "button";
+    button.onclick = () => { setValue(id, setting, Date.now()); say(note, setting.done); };
+    row.append(button);
+  } else if (setting.type === "file") {
+    if (note) name.append(note);
+    const problem = make("small", "problem");
+    problem.setAttribute("role", "status");
+    name.append(problem);
+    const input = make("input");
+    input.type = "file";
+    input.accept = setting.accept;
+    input.hidden = true;
+    const choose = make("button", "small-button choose");
+    const remove = make("button", "small-button remove", "Remove");
+    choose.type = remove.type = "button";
+    const store = setting.key === "customFont" ? storeFont : storeImage;
+    const use = async (file) => {
+      problem.textContent = "";
+      choose.disabled = remove.disabled = true;
+      if (file) say(choose, "Saving…");
+      try {
+        setValue(id, setting, await store(file));
+      } catch (error) {
+        say(problem, error.message);
+        syncPage();
       }
-      if (changes[MK_SETTINGS_KEY]) mkState.settings = changes[MK_SETTINGS_KEY].newValue || {};
-      if (!structural) return;
-      mkRenderTabs();
-      if (ui.mkDetailView && ui.mkDetailView.classList.contains("open") && mkState.selected) mkRenderDetail();
-      else mkRenderRows();
-    });
+      choose.disabled = remove.disabled = false;
+    };
+    choose.onclick = () => input.click();
+    input.onchange = () => {
+      const file = input.files[0];
+      input.value = "";
+      if (file) use(file);
+    };
+    remove.onclick = async () => { await use(null); choose.focus(); };
+    const actions = make("div", "files");
+    actions.append(choose, remove, input);
+    row.append(actions);
+    update = (value) => {
+      say(choose, value ? "Change" : setting.empty);
+      remove.classList.toggle("gone", !value);
+    };
+  } else {
+    row.classList.add("tall");
+    const output = make("output");
+    // Numbers that mean something stay. The rest have words at both ends.
+    if (!setting.low) name.append(output);
+    const input = make("input");
+    Object.assign(input, { type: "range" });
+    const isSize = setting.key === "size";
+    input.min = isSize ? 0 : setting.min;
+    input.max = isSize ? 100 : setting.max;
+    input.step = isSize ? .5 : setting.step;
+    input.setAttribute("aria-label", setting.label);
+    const read = () => isSize ? toSize(Number(input.value)) : Number(input.value);
+    const paint = () => {
+      const place = (input.value - input.min) / (input.max - input.min) * 100;
+      input.style.setProperty("--fill", place + "%");
+      const text = setting.key === "step" ? read() + (read() === 1 ? " second" : " seconds") : mkFormatSetting(setting, read());
+      output.textContent = text;
+      input.setAttribute("aria-valuetext", setting.low ? Math.round(place) + "%, " + setting.low + " to " + setting.high : text);
+    };
+    let glide = 0;
+    input.onchange = save;
+    input.oninput = () => { cancelFullFrame(glide); paint(); setValue(id, setting, read()); };
+    const slide = make("div", "slide");
+    if (setting.low) slide.append(make("span", "", setting.low), input, make("span", "", setting.high));
+    else slide.append(input);
+    row.append(slide);
+    if (note) row.append(note);
+    update = (value) => {
+      if (document.activeElement === input) return paint();
+      const target = isSize ? toPlace(value) : value;
+      cancelFullFrame(glide);
+      const from = Number(input.value);
+      const began = performance.now();
+      const moves = input.dataset.shown && !reduced.matches && Math.abs(from - target) >= Number(input.step);
+      input.dataset.shown = "true";
+      // The knob slides to a value it was given, for example after a reset.
+      const step = (now) => {
+        const part = moves ? Math.min(1, Math.max(0, now - began) / 280) : 1;
+        input.value = from + (target - from) * (1 - (1 - part) ** 3);
+        paint();
+        if (part < 1) glide = fullFrame(step);
+      };
+      step(began);
+    };
+  }
+  return { setting, row, update };
+}
+
+function settingsFor(id) {
+  const all = addon(id).settings?.filter((setting) => setting.type !== "header") || [];
+  if (id === LYRICS) all.push(WORDS.customFont);
+  return all.map((setting) => ({ ...setting, ...WORDS[setting.key] }));
+}
+
+// Changed text fades in instead of swapping in one frame.
+function say(element, text) {
+  if (element.textContent === text) return;
+  const first = !element.textContent;
+  element.textContent = text;
+  if (!first) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease" });
+}
+
+// Scrolls along while a section opens, so what it holds is never left below the edge.
+function follow(event) {
+  syncPage();
+  const section = event.currentTarget;
+  if (!section.open) return;
+  const scroller = section.closest(".scroll");
+  const until = performance.now() + 360;
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  scroller.addEventListener("wheel", stop, { once: true, passive: true });
+  scroller.addEventListener("pointerdown", stop, { once: true });
+  const step = () => {
+    if (stopped || !section.isConnected) return;
+    const view = scroller.getBoundingClientRect();
+    const box = section.getBoundingClientRect();
+    const need = Math.min(box.top - view.top - 8, box.bottom - view.bottom + 20);
+    if (need > 0) scroller.scrollTop += need;
+    if (performance.now() < until) fullFrame(step);
+  };
+  step();
+}
+
+function buildPage(id) {
+  const list = settingsFor(id);
+  const body = $("#detailBody");
+  body.replaceChildren();
+  const controls = [];
+  if (!PAGES[id]) {
+    const low = id === FLOW && saved.ytmod_performance_mode === "low";
+    body.append(make("p", "about", low ? "Performance is set to Low, which keeps Aurora Flow off. You can change that in All settings." : addon(id).description));
+  }
+  if (!list.length) {
+    body.append(make("p", "nothing", "Nothing to set up. Just turn it on or off up top."));
+    return controls;
+  }
+  const holder = make("div", "settings");
+  let target;
+  for (const [title, keys] of PAGES[id] || [["Settings", list.map((setting) => setting.key)]]) {
+    target = holder;
+    if (title && PAGES[id]) {
+      target = make("details");
+      target.name = "more";
+      const summary = make("summary", "", title);
+      summary.insertAdjacentHTML("beforeend", ARROW);
+      target.append(summary);
+      target.addEventListener("toggle", follow);
+      holder.append(target);
+    } else if (title) holder.append(make("h3", "", title));
+    for (const key of keys) {
+      const control = buildControl(id, list.find((setting) => setting.key === key));
+      controls.push(control);
+      target.append(control.row);
+    }
+  }
+  const reset = make("button", "reset", "Reset these settings");
+  reset.type = "button";
+  reset.onclick = () => {
+    change(id, { ...mkDefaultsFor(addon(id)), ...(id === LYRICS && { customFont: "" }) });
+    document.activeElement.blur();
+    sync();
+  };
+  target.append(reset);
+  body.append(holder);
+  return controls;
+}
+
+function syncPage() {
+  if (!page) return;
+  const values = valuesOf(page.id);
+  $("#detailOn").checked = isOn(page.id);
+  const holder = $("#detailBody .settings");
+  if (holder) holder.inert = !isOn(page.id);
+  for (const { setting, row } of page.controls) {
+    const shown = !!(mkConditionTrue(values, setting.visibleWhen) && (!setting.childOf || values[setting.childOf]));
+    row.classList.toggle("gone", !shown);
+    row.inert = !shown;
+  }
+  for (const { setting, row, update } of page.controls) if (!row.inert) update(values[setting.key]);
+  $("#shot").classList.toggle("off", !isOn(page.id));
+}
+
+// These settings show up in the preview straight away.
+function showLook() {
+  const lyrics = valuesOf(LYRICS);
+  const look = valuesOf(BACKGROUND);
+  preview.classList.toggle("shade", lyrics.legibilityBackdrop);
+  preview.classList.toggle("no-glow", !lyrics.braccatoGlow);
+  if (shownStyle === "braccato") import("../extensions/braccato-core.js").then(({ setThemeSettings }) =>
+    setThemeSettings?.(new Map([["blyrics-letter-wave", String(lyrics.braccatoLetterWave)]])));
+  $("iframe", stage)?.contentWindow.postMessage({ type: "aurora-spicy:settings", fadePreviousLines: lyrics.fadePreviousLines }, location.origin);
+  if (engines.kawarp) for (const key of ["warpIntensity", "blurPasses", "brightness", "saturation", "contrast", "dithering"]) engines.kawarp[key] = look[key];
+  engines.sky?.setOptions({
+    speed: look.skySpeed, wave: look.skyWave, softness: look.skySoftness, brightness: look.skyBrightness,
+    saturation: look.skySaturation, contrast: look.skyContrast, dithering: look.skyDithering,
+  });
+  loadPicture();
+  own.classList.toggle("shown", !!(look.customBg && files.customBg && !look.customBgKawarp && preview.dataset.background !== "off"));
+  own.style.filter = `blur(${look.customBgBlur / 2}px)`;
+}
+
+// Keeps every page showing the same values.
+function sync() {
+  wake();
+  const lyrics = valuesOf(LYRICS);
+  const lyricsOn = isOn(LYRICS);
+  if ((lyrics.customFont || "") !== shownFont) {
+    shownFont = lyrics.customFont || "";
+    useFont(document);
+    shownStyle = "";
+  }
+  if (lyrics.wordRenderer !== shownStyle) showLyrics(lyrics.wordRenderer);
+  showSize();
+  preview.classList.toggle("no-lyrics", !lyricsOn);
+  const shown = isOn(BACKGROUND) ? valuesOf(BACKGROUND).backgroundStyle : "off";
+  preview.dataset.background = shown;
+  syncBackground();
+  $("#lyricsNow").textContent = lyricsOn ? STYLE_NAMES[lyrics.wordRenderer] : "Off";
+  $("#backgroundNow").textContent = STYLE_NAMES[shown] || "Off";
+  $("#addonCount").textContent = LIST.filter(([id]) => isOn(id)).length + " on";
+  showLook();
+  syncPage();
+}
+
+$("#detailOn").onchange = (event) => { turn(page.id, event.target.checked); sync(); };
+
+const detail = $("#detail");
+const shot = $("#shot");
+const EASE = "cubic-bezier(.22, 1, .36, 1)";
+let flight = null;
+// Where the big picture has to sit to cover its tile exactly.
+function overTile(tile) {
+  const small = $(".pic", tile).getBoundingClientRect();
+  const list = $("#addonList").getBoundingClientRect();
+  const scale = small.width / shot.offsetWidth;
+  const above = Math.max(0, list.top - small.top) / scale;
+  const below = Math.max(0, small.bottom - list.bottom) / scale;
+  return {
+    transform: `translate(${small.left - shot.offsetLeft}px, ${small.top - shot.offsetTop}px) scale(${scale})`,
+    clipPath: `inset(${above}px 0 ${below}px round 18px)`,
+  };
+}
+const inPlace = { transform: "none", clipPath: "inset(0 round 18px)" };
+function land() {
+  if (!flight) return;
+  $(".pic", flight.tile).style.visibility = "";
+  shot.style.visibility = "";
+  flight.move.cancel();
+  flight = null;
+}
+function fly(tile, home) {
+  const { transform, clipPath } = getComputedStyle(shot);
+  const from = home ? { transform, clipPath: clipPath === "none" ? inPlace.clipPath : clipPath } : overTile(tile);
+  land();
+  const move = shot.animate([from, home ? overTile(tile) : inPlace], { duration: reduced.matches ? 0 : home ? 300 : 360, easing: EASE, fill: "both" });
+  flight = { tile, move };
+  $(".pic", tile).style.visibility = "hidden";
+  shot.style.visibility = "visible";
+  move.onfinish = () => {
+    if (home) return land();
+    move.cancel();
+    if (flight?.move === move) shot.style.visibility = "";
+    for (const clip of $$("video", shot)) if (!reduced.matches) clip.play().catch(() => {});
+  };
+}
+
+function openAddon(id, name, from) {
+  const live = !!PAGES[id];
+  land();
+  $("#detailTitle").textContent = name;
+  $("#detailOn").setAttribute("aria-label", name);
+  detail.classList.add("instant");
+  detail.classList.toggle("morph", !live);
+  shot.innerHTML = live ? "" : cover(addon(id));
+  $("#detailBody").scrollTop = 0;
+  page = { id, controls: buildPage(id) };
+  sync();
+  void detail.offsetWidth;
+  detail.classList.remove("instant");
+  // The live preview stays where it is and this page slides in under it.
+  preview.classList.toggle("front", live);
+  open("detail", from);
+  if (!live) {
+    $("#addons").classList.add("under");
+    fly(from, false);
   }
 }
 
-ui.listToggle.addEventListener("click", () => {
-  const next = !mkEmbedOn;
-  mkApplyEmbedded(next);
-  mkPersistEmbedded(next);
-});
-mkLoadEmbedded();
+/* What's new. The notes use a little Markdown: bold, italic, code and links. */
+function rich(parent, text) {
+  const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|`([^`]+)`|\*([^*\n]+)\*/g;
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const [whole, label, href, bold, code, italic] = match;
+    const node = make(href ? "a" : bold ? "b" : code ? "code" : "em", "", label || bold || code || italic);
+    if (href) Object.assign(node, { href, target: "_blank", rel: "noopener noreferrer" });
+    parent.append(text.slice(last, match.index), node);
+    last = match.index + whole.length;
+  }
+  parent.append(text.slice(last));
+}
+function notes(release) {
+  return [["New", release.features], ["Better", release.improvements], ["Fixed", release.fixes]].flatMap(([title, entries]) => {
+    if (!entries?.length) return [];
+    const list = make("ul");
+    for (const entry of entries) {
+      const item = make("li");
+      rich(item, entry);
+      list.append(item);
+    }
+    return [make("h3", "", title), list];
+  });
+}
+async function loadNews() {
+  const list = $("#newsList");
+  if (list.childElementCount) return;
+  const log = await fetch(chrome.runtime.getURL("changelog.json")).then((response) => response.json()).catch(() => null);
+  const [latest, ...older] = (log?.releases || []).filter((release) => !release.skipped);
+  if (!latest) return list.replaceChildren(make("p", "about", "No release notes available."));
+  const card = make("div", "release");
+  const date = new Date(latest.date + "T12:00").toLocaleDateString("en", { month: "long", day: "numeric" });
+  card.append(make("strong", "", latest.title), make("span", "", "v" + latest.version + ", " + date));
+  const earlier = older.slice(0, 5).map((release) => {
+    const section = make("details", "release-more");
+    section.name = "releases";
+    const summary = make("summary");
+    summary.append(make("span", "number", "v" + release.version), make("span", "name", release.title));
+    summary.insertAdjacentHTML("beforeend", ARROW);
+    section.append(summary, ...notes(release));
+    section.addEventListener("toggle", follow);
+    return section;
+  });
+  list.replaceChildren(card, ...notes(latest), ...(earlier.length ? [make("h3", "", "Earlier"), ...earlier] : []));
+}
 
-/* ---- first paint -------------------------------------------------------- */
-selectTab(activeTab);
-window.addEventListener("resize", resizePages);
+/* Help */
+function showHealth(open) {
+  const broken = !!open && !report;
+  $("#helpLink").textContent = broken ? "Aurora isn't connected" : "Help";
+  $("#helpLink").classList.toggle("warn", broken);
+  $("#health strong").textContent = report ? "Aurora is connected" : "Aurora can't see YouTube Music";
+  $("#health p").textContent = report
+    ? "Lyrics missing or stuck? Refresh YouTube Music first."
+    : "Open YouTube Music. If it's already open, refresh the page.";
+}
+function reportText() {
+  const browser = "Browser:  " + (/(?:Chrome|Firefox)\/[\d.]+/.exec(navigator.userAgent)?.[0].replace("/", " ") || "unknown");
+  if (!report) return ["Aurora Lyrics v" + VERSION, "YouTube Music: not connected", browser].join("\n");
+  const { track, addons, error } = report;
+  const styles = { standard: "Spicy Lyrics", amll: "Apple Music style", braccato: "Better Lyrics" };
+  return [
+    "Aurora Lyrics v" + VERSION,
+    "URL:      " + (report.url || "-"),
+    "Track:    " + (track?.title ? track.title + " - " + (track.artist || "unknown artist") : "nothing playing"),
+    "Renderer: " + (styles[report.renderer] || report.renderer),
+    "Panel:    " + (!report.panel ? "not mounted" : report.fullscreen ? "fullscreen" : "mounted"),
+    "Add-ons:  " + addons.enabled + " of " + addons.installed + " on" + (addons.names.length ? " (" + addons.names.join(", ") + ")" : ""),
+    "Viewport: " + report.viewport + " @" + report.dpr + "x",
+    ...(error?.text ? ["Error:    [" + error.kind + "] " + error.text + " (" + Math.round((Date.now() - error.at) / 60000) + " min ago)"] : []),
+    browser,
+  ].join("\n");
+}
+$("#report").onclick = async () => {
+  const label = $("#report span");
+  const done = await navigator.clipboard.writeText(reportText()).then(() => true, () => false);
+  say(label, done ? "Report copied" : "Couldn't copy the report");
+  setTimeout(() => say(label, "Copy report"), 1800);
+};
+
+/* Screens */
+const home = $("#home");
+const stack = [];
+function open(id, from) {
+  const view = $("#" + id);
+  (stack.at(-1)?.view || home).inert = true;
+  stack.push({ view, from });
+  view.inert = false;
+  view.classList.add("open");
+  home.classList.add("away");
+  if (!preview.classList.contains("front")) preview.classList.add("away");
+  preview.inert = true;
+  $("h2", view).focus({ preventScroll: true });
+}
+function close() {
+  const last = stack.pop();
+  if (!last) return;
+  last.view.classList.remove("open");
+  last.view.inert = true;
+  if (last.view.id === "detail") {
+    const { id } = page;
+    page = null;
+    $("#addons").classList.remove("under");
+    for (const clip of $$("#shot video")) clip.pause();
+    preview.classList.remove("front");
+    sortList();
+    if (tiles[id]) {
+      tiles[id].scrollIntoView({ block: "nearest" });
+      fly(tiles[id], true);
+    }
+  }
+  if (stack.length) stack.at(-1).view.inert = false;
+  else {
+    home.inert = preview.inert = false;
+    home.classList.remove("away");
+    preview.classList.remove("away");
+  }
+  last.from?.focus({ preventScroll: true });
+}
+for (const button of $$("[data-open]")) button.onclick = () => {
+  if (button.dataset.open === "news") loadNews();
+  open(button.dataset.open, button);
+};
+for (const button of $$("[data-back]")) button.onclick = close;
+addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !stack.length || $("dialog[open]")) return;
+  event.preventDefault();
+  close();
+});
+
+sortList();
+sync();
+// Waits a moment for the song, so the preview opens in its colors.
+await Promise.race([readPlayer(), wait(400)]);
+opened = true;
+loadPicture();
+setInterval(readPlayer, 3000);

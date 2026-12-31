@@ -2520,6 +2520,8 @@
       url: location.href,
       track: readPlayerBarTrack(),
       paused: ytPlayerPaused(),
+      // The button above can be out of date, for example during an ad.
+      playing: document.querySelector("#movie_player video")?.paused === false,
       // Which renderer the page is actually running, and where the panel lives.
       // The panel class is the only truthful source for Better Lyrics: the body
       // class still says simple when Braccato owns the track.

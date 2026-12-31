@@ -54,25 +54,6 @@
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const moves = () => !still.matches && !document.documentElement.classList.contains("still");
 
-  // The toolbar popup is only as tall as its content, so a short tab has to
-  // grow for the form. Both ends are real heights, which lets CSS animate it.
-  const popup = document.body.classList.contains("toolbar") ? document.body : null;
-  let settled = 0;
-  function fitPopup() {
-    if (!popup) return;
-    const now = popup.offsetHeight;
-    popup.style.transition = "none";
-    popup.style.minHeight = "";
-    const own = popup.offsetHeight;
-    popup.style.minHeight = now + "px";
-    void popup.offsetHeight;
-    popup.style.transition = "";
-    const target = dialog.open ? Math.max(own, dialog.scrollHeight + 26) : own;
-    popup.style.minHeight = target + "px";
-    clearTimeout(settled);
-    if (!dialog.open) settled = setTimeout(() => { popup.style.minHeight = ""; }, 460);
-  }
-
   // Fade the form out, shrink the card around the message, then fade that in.
   async function showSent() {
     const from = dialog.offsetHeight;
@@ -85,7 +66,6 @@
     if (!dialog.open) return;
     done.querySelector("h2").focus({ preventScroll: true });
     const to = dialog.offsetHeight;
-    fitPopup();
     if (!moves()) return;
     dialog.classList.add("resizing");
     done.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 130, easing: "ease", fill: "backwards" });
@@ -119,7 +99,6 @@
     sync();
     dialog.showModal();
     text.focus({ preventScroll: true });
-    fitPopup();
   }
 
   function problem(reply) {
@@ -161,7 +140,6 @@
     send.textContent = "Send feedback";
     if (!reply?.ok) {
       error.textContent = problem(reply);
-      fitPopup();
       return;
     }
     localStorage.removeItem(DRAFT);
@@ -182,7 +160,6 @@
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog || event.target.closest(".fb-close, .fb-done .fb-send")) dialog.close();
   });
-  dialog.addEventListener("close", fitPopup);
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-feedback]")) open();
   });

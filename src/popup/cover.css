@@ -1,0 +1,25 @@
+/* The artwork on add-on tiles, drawn by cover-art.js. */
+.cover::after { content: ""; position: absolute; inset: 0px; pointer-events: none; border-radius: inherit; border: 1px solid rgba(255, 255, 255, 0.07); }
+.cover { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 1.88 / 1; isolation: isolate; background-size: cover; background-position: center center; border-radius: 11px; overflow: hidden; container-type: inline-size; }
+.cover.art { height: auto; width: auto; display: flex; flex: 0 0 auto; object-fit: initial; background-image: url("art/art.webp"); }
+.cover.visual-waves::before { content: ""; width: 160%; height: 140%; background: repeating-radial-gradient(60% 77% at 15% 90%, transparent 0px, transparent 2%, rgba(204, 236, 255, 0.267) 2.12%, transparent 2.32%); transform: rotate(-22deg) scale(1.6); mask-image: linear-gradient(to right, rgb(0, 0, 0), transparent); }
+.pip, .mini, .visual-keys kbd { border: 1px solid rgba(255, 255, 255, 0.267); border-radius: 3cqw 3cqw 3cqw 3cqw / 3cqw 3cqw 3cqw 3cqw; background: rgba(21, 17, 29, 0.667); backdrop-filter: blur(14px); box-shadow: rgba(17, 6, 22, 0.333) 0px 2cqw 5cqw; padding: 3cqw 3cqw 3cqw 3cqw; font: 700 5cqw Satoshi; letter-spacing: -0.035em; }
+.pip { padding: 9cqw 6cqw 9cqw 6cqw; }
+.mini { display: flex; gap: 2.7cqw 2.7cqw; align-items: center; font-size: 4cqw; }
+.mini svg { width: 5cqw; height: 5cqw; fill: white; }
+.mini i { display: block; width: 14cqw; aspect-ratio: 1 / 1; border-radius: 2cqw 2cqw 2cqw 2cqw / 2cqw 2cqw 2cqw 2cqw; background: url("art/sun.webp") center center / cover; }
+.visual-keys kbd { background: rgb(255, 246, 233); color: rgb(64, 35, 43); rotate: -7deg; padding: 5cqw 5cqw 5cqw 5cqw; }
+.cover .wash { position: absolute; inset: 0px; width: 100%; height: 100%; object-fit: cover; pointer-events: none; z-index: -1; }
+.visual-keys kbd { margin: 1cqw 1cqw 1cqw 1cqw; rotate: 0deg; font-size: 9cqw; box-shadow: rgb(178, 135, 137) 0px 1cqw; }
+.waveform { width: 80%; height: 60%; display: flex; align-items: center; gap: 0.7cqw 0.7cqw; }
+.waveform i { width: 1cqw; background: white; border-radius: 5px; }
+.playlist-demo { width: 81%; display: grid; grid-template-columns: 34% 1fr; gap: 3cqw 5cqw; align-items: center; font: 850 7cqw / 1 Satoshi, sans-serif; letter-spacing: -0.05em; }
+.playlist-demo b { aspect-ratio: 1 / 1; border-radius: 3cqw 3cqw 3cqw 3cqw / 3cqw 3cqw 3cqw 3cqw; background: url("art/dawn.webp") center center / cover; box-shadow: rgba(9, 10, 31, 0.333) 0px 2cqw 6cqw; }
+.playlist-demo small { display: block; margin-bottom: 1.4cqw; color: rgba(255, 255, 255, 0.79); font: 650 3cqw Satoshi, sans-serif; letter-spacing: 0px; }
+.playlist-demo i { grid-column: 1 / -1; height: 2cqw; border-radius: 1cqw 1cqw 1cqw 1cqw / 1cqw 1cqw 1cqw 1cqw; background: linear-gradient(90deg, rgba(255, 255, 255, 0.8) 34%, transparent 34%, transparent 46%, rgba(255, 255, 255, 0.4) 46%, rgba(255, 255, 255, 0.4) 78%, transparent 78%, transparent 94%, rgba(255, 255, 255, 0.6) 94%); }
+.seek-demo { width: 77%; display: grid; justify-items: center; gap: 4cqw 4cqw; font: 700 5cqw Satoshi, sans-serif; }
+.seek-demo b { background: rgba(18, 18, 23, 0.96); border-radius: 3cqw 3cqw 3cqw 3cqw / 3cqw 3cqw 3cqw 3cqw; padding: 2.7cqw 4cqw 2.7cqw 4cqw; letter-spacing: -0.03em; }
+.seek-demo small { color: rgb(255, 153, 175); margin-left: 2cqw; }
+.seek-demo i { width: 100%; height: 1cqw; border-radius: 2cqw 2cqw 2cqw 2cqw / 2cqw 2cqw 2cqw 2cqw; background: linear-gradient(to right, rgb(255, 37, 84) 50%, rgba(255, 255, 255, 0.333) 50%); display: grid; place-items: center; }
+.seek-demo i::before { content: ""; width: 3.6cqw; height: 3.6cqw; margin-top: -1.3cqw; border-radius: 50%; background: rgb(255, 255, 255); }
+.playlist-demo.album-demo b { background-image: url("art/sun.webp"); }

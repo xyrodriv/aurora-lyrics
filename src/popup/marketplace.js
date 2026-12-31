@@ -154,20 +154,11 @@ function fileControl(el, values, sync) {
   async function save(blob) {
     pick.disabled = clear.disabled = true;
     try {
-      let image = "";
-      if (blob) {
-        if (blob.size > 25 * 1024 * 1024) throw Error("Choose an image under 25 MB.");
-        const bitmap = await createImageBitmap(blob);
-        const canvas = document.createElement("canvas"),
-          scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
-        canvas.width = bitmap.width * scale;
-        canvas.height = bitmap.height * scale;
-        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        bitmap.close();
-        image = canvas.toDataURL("image/webp", 0.91);
-      }
+      const image = blob ? await mkShrinkImage(blob, 2560, 0.91) : "";
       if (!(await broadcast({ type: "aurora-background", image, name: blob?.name })))
         throw Error("Open YouTube Music to change the background.");
+      // The toolbar popup shows this small copy in its preview.
+      await storage.set({ aurora_background_preview: blob ? await mkShrinkImage(blob, 736, 0.8) : "" });
       values.customBg = !!image;
       await mksaveValues(byId("ytmod-dynamic"), values);
       sync();

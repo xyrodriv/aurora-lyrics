@@ -1,139 +1,86 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <link rel="stylesheet" href="popup.css" />
-    <link rel="stylesheet" href="feedback.css" />
-  </head>
-  <body class="toolbar">
-    <div class="shell">
-      <header class="head">
-        <img class="logo" src="../../icons/icon128.png" alt="" />
-        <a class="name" href="https://aurora-lyrics.com" target="_blank" rel="noopener">Aurora Lyrics</a>
-        <span class="ver" id="ver"></span>
-        <a class="site" href="https://music.youtube.com/" target="_blank" rel="noopener">YouTube Music <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+<head>
+  <meta charset="utf-8">
+  <title>Aurora Lyrics</title>
+  <link rel="stylesheet" href="cover.css">
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="feedback.css">
+</head>
+<body>
+  <div class="views shell">
+    <main class="view" id="home">
+      <header class="top head">
+        <img src="../../icons/icon48.png" alt="">
+        <h1>Aurora Lyrics</h1>
+        <span class="ver" hidden></span>
       </header>
 
-      <div class="tabs" role="tablist" aria-label="Popup sections">
-        <button class="tab" id="tabAddons" type="button" role="tab" data-page="addons" aria-selected="true" aria-controls="pageAddons">Add-ons</button>
-        <button class="tab" id="tabWhatsNew" type="button" role="tab" data-page="whatsnew" aria-selected="false" aria-controls="pageWhatsNew" tabindex="-1">What's new</button>
-        <button class="tab" id="tabDiagnostics" type="button" role="tab" data-page="diagnostics" aria-selected="false" aria-controls="pageDiagnostics" tabindex="-1">Diagnostics</button>
+      <div class="preview-space"></div>
+
+      <div class="doors">
+        <button type="button" id="openLyrics"><span>Lyrics</span><small id="lyricsNow"></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+        <button type="button" id="openBackground"><span>Background</span><small id="backgroundNow"></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+        <button type="button" data-open="addons"><span>Add-ons</span><small id="addonCount"></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
       </div>
 
-      <div class="pages" id="pages">
-        <div class="pages-track" id="pagesTrack">
-          <section class="page current" id="pageAddons" role="tabpanel" data-page="addons" aria-labelledby="tabAddons" aria-hidden="false">
-            <a class="library" id="library" href="marketplace.html" target="_blank" rel="noopener">
-              <strong>Your add-ons</strong>
-              <span id="summary"></span>
-              <span class="launch">Manage add-ons <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></span>
-              <span class="sleeve" aria-hidden="true"><i></i></span>
-            </a>
-            <div class="quick-head">
-              <h2 class="quick-title" id="listTitle">Quick controls</h2>
-              <a id="manageLink" href="marketplace.html" target="_blank" rel="noopener" hidden>Manage add-ons</a>
-              <button id="listToggle" type="button">Show all</button>
-            </div>
-            <div id="quick"></div>
-            <div class="mk" id="mk" hidden>
-              <div class="mk-list" id="mkList">
-                <div class="mk-tools">
-                  <div class="mk-tabs" id="mkTabs" role="tablist" aria-label="Add-on categories"></div>
-                </div>
-                <div class="mk-rows" id="mkRows"></div>
-              </div>
-            </div>
-          </section>
+      <footer>
+        <button type="button" data-open="news">What's new</button>
+        <button type="button" data-open="help" id="helpLink">Help</button>
+      </footer>
+    </main>
 
-          <section class="page" id="pageWhatsNew" role="tabpanel" data-page="whatsnew" aria-labelledby="tabWhatsNew" aria-hidden="true">
-            <div class="wn-scroll" id="whatsNew"></div>
-            <div class="update-check"></div>
-          </section>
+    <section class="preview" aria-label="Preview">
+      <canvas id="kawarp" aria-hidden="true"></canvas>
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <img id="own" alt="" crossorigin="anonymous" referrerpolicy="no-referrer">
+      <div class="stage" id="stage" aria-hidden="true"></div>
+      <p class="lyrics-off">Lyrics are off</p>
+      <div class="song" id="song">
+        <img src="art/art.webp" alt="" referrerpolicy="no-referrer">
+        <p><strong></strong><span></span></p>
+      </div>
+      <div class="song closed" id="closed">
+        <p><strong></strong><span>You can still change how it looks</span></p>
+        <button type="button" class="launch" id="openMusic"></button>
+      </div>
+    </section>
 
-          <section class="page" id="pageDiagnostics" role="tabpanel" data-page="diagnostics" aria-labelledby="tabDiagnostics" aria-hidden="true">
-            <div id="diagnosticHint">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
-              <strong>Check your player</strong>
-              <p id="diagnosticHelp">Open this popup on YouTube Music to check the current track, lyric renderer and active add-ons.</p>
-            </div>
-            <section class="now" id="now" hidden>
-              <img class="art" id="art" alt="" hidden />
-              <span class="art-fallback" id="artFallback" aria-hidden="true"></span>
-              <div class="meta">
-                <p class="track" id="trackTitle"></p>
-                <p class="artist" id="trackArtist"></p>
-              </div>
-            </section>
+    <section class="view sub" id="addons" aria-labelledby="addonsTitle" inert>
+      <header class="back"><button type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><h2 id="addonsTitle" tabindex="-1">Add-ons</h2></header>
+      <div class="scroll" id="addonList"></div>
+    </section>
 
-            <dl class="facts" id="facts" hidden>
-              <div class="fact"><dt>Renderer</dt><dd id="fRenderer">&mdash;</dd></div>
-              <div class="fact"><dt>Lyric panel</dt><dd id="fPanel">&mdash;</dd></div>
-              <div class="fact"><dt>Add-ons</dt><dd id="fAddons">&mdash;</dd></div>
-              <div class="fact error-row" id="errorRow" hidden><dt>Last error</dt><dd id="fError">&mdash;</dd></div>
-            </dl>
+    <section class="view sub" id="news" aria-labelledby="newsTitle" inert>
+      <header class="back"><button type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><h2 id="newsTitle" tabindex="-1">What's new</h2></header>
+      <div class="scroll" id="newsList"></div>
+      <div class="update-check"></div>
+    </section>
 
-            <div class="actions">
-              <button class="btn primary" id="openBtn" type="button">Open add-ons</button>
-              <button class="btn ghost copy" id="copyBtn" type="button" aria-label="Copy diagnostics">
-                <span class="swap">
-                  <span class="swap-face swap-idle">Copy diagnostics</span>
-                  <span class="swap-face swap-done">Copied</span>
-                </span>
-              </button>
-            </div>
-          </section>
+    <section class="view sub" id="help" aria-labelledby="helpTitle" inert>
+      <header class="back"><button type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><h2 id="helpTitle" tabindex="-1">Help</h2></header>
+      <div class="scroll">
+        <div class="health" id="health"><strong></strong><p></p></div>
+        <div class="list">
+          <button type="button" data-feedback aria-haspopup="dialog"><span>Send feedback</span><small>Report a bug or share an idea</small></button>
+          <button type="button" id="report"><span>Copy report</span><small>Details to paste when something breaks</small></button>
+          <a href="welcome.html" target="_blank" rel="noopener"><span>Replay the welcome tour</span><small>See how everything works again</small></a>
+          <a href="https://discord.gg/aPMnHWmP4K" target="_blank" rel="noopener noreferrer"><span>Join the Discord</span><small>Ask questions and get replies</small></a>
         </div>
       </div>
-      <footer class="foot">
-        <a href="welcome.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg>Replay welcome</a>
-        <button type="button" data-feedback aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4v13h4v4l5-4h7zM8 9h8M8 12.5h5"/></svg>Send feedback</button>
-      </footer>
-    </div>
-
-    <div class="mk-detail" id="mkDetailView" role="dialog" aria-modal="true" aria-label="Add-on details" aria-hidden="true">
-      <div class="mk-detail-bar">
-        <button class="mk-back" id="mkBack" type="button" aria-label="Close add-on details">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </div>
-      <div class="mk-detail-scroll" id="mkDetail"></div>
-    </div>
-
-    <!-- Only the selected preview is mounted. These are illustrative, not interactive. -->
-    <template id="bannerDemos">
-      <div data-demo="apple-music" class="mini-player">
-        <i class="mini-art"></i><b>Afterglow</b><span>Ⅱ</span>
-      </div>
-      <div data-demo="ytmod-artist-profiles" class="mini-shot"><img src="art/artist-profiles.webp" alt=""></div>
-      <div data-demo="ytmod-playlists" class="mini-collection">
-        <i class="mini-art"></i><b>After hours</b><small>23 tracks</small><span>▶</span>
-      </div>
-      <div data-demo="ytmod-albums" class="mini-disc"><i></i><i class="mini-art"></i></div>
-      <div data-demo="ytmod-spicy-lyrics" class="mini-lyrics">
-        <span>You're the only reason</span><b>This where I belong</b><span>I wanna stay for a while</span>
-      </div>
-      <div data-demo="ytmod-smooth-motion" class="mini-flow"><img src="art/drawer.webp" alt=""></div>
-      <div data-demo="ytmod-animated-art" class="mini-loop">
-        <img src="art/matchlight.webp" alt="">
-        <video muted loop playsinline disablepictureinpicture preload="none" src="art/matchlight.webm"></video>
-      </div>
-      <div data-demo="ytmod-sleep-timer" class="mini-clock"><b>20:00</b></div>
-      <div data-demo="ytmod-pip-lyrics" class="mini-pip"><small>↗</small>This where I belong<i></i></div>
-      <div data-demo="ytmod-next-up" class="mini-player"><i class="mini-art"></i><b>Up next<small>Daylight</small></b><span>▶▏</span></div>
-      <div data-demo="snippet-track-toast" class="mini-player"><i class="mini-art"></i><b>Afterglow<small>Now playing</small></b><i class="mini-eq"></i></div>
-      <div data-demo="snippet-centered-home" class="mini-shot"><img src="art/home.webp" alt=""></div>
-      <div data-demo="snippet-npv-panel" class="mini-npv"><i class="mini-art"></i><span>◀　Ⅱ　▶</span></div>
-      <div data-demo="snippet-lyric-preview" class="mini-seek"><b>This where I belong</b><i></i></div>
-      <div data-demo="snippet-arrow-seek" class="mini-keys"><kbd>←</kbd><kbd>→</kbd></div>
-      <div data-demo="snippet-gapless-playback" class="mini-wave"><i></i><i></i></div>
-    </template>
-
-    <script src="../content/addons-catalog.js"></script>
-    <script src="settings-controls.js"></script>
-    <script src="choices.js"></script>
-    <script src="popup.js"></script>
-    <script src="../content/update-notice.js"></script>
-    <script src="update-check.js"></script>
-    <script src="feedback.js"></script>
-  </body>
+    </section>
+    <section class="view sub" id="detail" aria-labelledby="detailTitle" inert>
+      <header class="back"><button type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><h2 id="detailTitle" tabindex="-1"></h2><input type="checkbox" role="switch" id="detailOn"></header>
+      <div class="shot pic" id="shot"></div>
+      <div class="scroll" id="detailBody"></div>
+    </section>
+  </div>
+  <script src="../content/addons-catalog.js"></script>
+  <script src="settings-controls.js"></script>
+  <script src="cover-art.js"></script>
+  <script src="../content/update-notice.js"></script>
+  <script src="update-check.js"></script>
+  <script src="feedback.js"></script>
+  <script type="module" src="popup.js"></script>
+</body>
 </html>
