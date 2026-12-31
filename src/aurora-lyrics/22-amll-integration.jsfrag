@@ -639,6 +639,12 @@
 }
 /* The romanized row sits between the words and the translation. */
 #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="translation"] { order: 1; }
+/* A translation lights up with its line and is as dim as the words around it. */
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="translation"] {
+  opacity: .2;
+  transition: opacity .3s;
+}
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine.FmKaba_active > [data-amll-role="translation"] { opacity: .7; }
 #ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="romanization"] {
   font-size: max(.55em, 10px);
   line-height: 1.3;

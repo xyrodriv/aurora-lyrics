@@ -2041,6 +2041,12 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
 #SpicyLyricsPage.SpicyRenderer .line .translation:empty {
   display: none;
 }
+#SpicyLyricsPage.SpicyRenderer .line.Active .translation {
+  opacity: 0.55;
+}
+#SpicyLyricsPage.SpicyRenderer .line .RomanizedRow + .translation {
+  margin-top: -0.36em;
+}
 #SpicyLyricsPage.SpicyRenderer .line.NotSung .translation {
   opacity: calc(0.75 * 0.32 / 0.85 * var(--Vocal-Sung-opacity) / var(--Vocal-NotSung-opacity));
 }

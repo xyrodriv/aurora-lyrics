@@ -283,6 +283,16 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
 	display: none;
 }
 
+/* While its line is sung, a translation stays softer than the words. */
+#SpicyLyricsPage.SpicyRenderer .line.Active .translation {
+	opacity: 0.55;
+}
+
+/* Sit close to the romanization, which brings its own space below. */
+#SpicyLyricsPage.SpicyRenderer .line .RomanizedRow + .translation {
+	margin-top: -0.36em;
+}
+
 /* An upcoming line is less faded than a sung one. Cancel that out here, so
    translations look the same before and after their line. */
 #SpicyLyricsPage.SpicyRenderer .line.NotSung .translation {

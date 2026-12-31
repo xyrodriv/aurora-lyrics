@@ -132,11 +132,15 @@
     const ROMANIZED_CSS =
       "#ym-sl-panel .blyrics--romanized{margin-block:.3em .15em;color:var(--blyrics-lyric-inactive-color);transition:color .3s}" +
       "#ym-sl-panel .blyrics--active > .blyrics--romanized{color:rgb(255 255 255 / .85)}";
+    // A translation lights up with its line and is dim before and after it.
+    const TRANSLATED_CSS =
+      "#ym-sl-panel .blyrics--translated{color:var(--blyrics-lyric-inactive-color);transition:color .3s}" +
+      "#ym-sl-panel .blyrics--active > .blyrics--translated{color:rgb(255 255 255 / .7)}";
     // Japanese and Chinese lines are one long word to the engine, which never
     // wraps a word. Let them wrap, or a long line runs out of the panel.
     const CJK_WRAP_CSS =
       "#ym-sl-panel .blyrics--line:is(:lang(ja),:lang(zh),:lang(yue)) .blyrics-line-main .blyrics-word-group{display:inline;white-space:normal}";
-    return scoped + "\n" + CJK_WRAP_CSS + "\n" + ROMANIZED_CSS + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + DEPTH_BLUR_CSS + "\n" + SINGER_CSS;
+    return scoped + "\n" + CJK_WRAP_CSS + "\n" + ROMANIZED_CSS + "\n" + TRANSLATED_CSS + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + DEPTH_BLUR_CSS + "\n" + SINGER_CSS;
   }
 
   function braccatoOwnsTrack() {
