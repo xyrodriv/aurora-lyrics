@@ -15,6 +15,7 @@
     renderer: () => rendererOwner,
     isStatic: () => !!staticLyricsActive,
     songKey: () => String(currentTrackKey || "track") + ":" + (staticLyricsActive ? "static" : "timed"),
+    romanization: () => currentSettings.romanization,
     songwriters: () => (Array.isArray(currentSongwriters) ? currentSongwriters.slice() : []),
     offsetMs(positionMs) {
       const offset = getOffsetForPosition(positionMs);
@@ -124,6 +125,7 @@
     braccato: {
       css: braccatoPanelCss,
       lyrics: braccatoLyrics,
+      romanize: braccatoApplyRomanizations,
       tickOptions: braccatoTickOptions,
       driveIntervalMs: BRACCATO_DRIVE_INTERVAL_MS,
       translationLanguage: AT_TARGET,

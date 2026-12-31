@@ -160,6 +160,8 @@ const AVAILABLE = [
       // only when a foreign line actually appears, and that is the song where
       // the second line earns its space.
       { key: "autoTranslate", label: "English translation of foreign lyrics", type: "toggle", default: true },
+      // Only songs whose lyric file carries the romanization can show it.
+      { key: "romanization", label: "Romanization", note: "Shows how lyrics in other alphabets sound, for songs that have it.", type: "toggle", default: true },
       // Holds the time of the last click. A newer one makes the page offer the setup again.
       { key: "translateSetupAt", label: "Translation download", note: "Try this if translations never showed up, or you closed the popup.", type: "action", action: "Try again",
         done: "Now play a song in another language on YouTube Music and pick Set up.", needs: "Translator", missing: "This browser can't translate lyrics.",

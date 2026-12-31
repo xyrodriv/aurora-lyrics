@@ -637,6 +637,30 @@
   opacity: .78;
   transition-duration: .3s;
 }
+/* The romanized row sits between the words and the translation. */
+#ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="translation"] { order: 1; }
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="romanization"] {
+  font-size: max(.55em, 10px);
+  line-height: 1.3;
+  opacity: 1;
+  color: rgb(255 255 255 / .2);
+  transition: color .3s;
+}
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine.FmKaba_active > [data-amll-role="romanization"] { color: rgb(255 255 255 / .7); }
+/* With timing, the row holds a lyric line of its own. It takes its place and
+   size from the row, and nothing may clip the glow around its words. */
+#ym-sl-panel #ym-sl-amll-host [data-amll-role="romanization"] > .FmKaba_lyricLine {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  font-size: 1em;
+  opacity: 1;
+  color: #fff;
+  contain: none;
+  content-visibility: visible;
+}
 /* A duet line's part starts on the right, so its name does too. */
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
   align-items: flex-end;
@@ -1212,7 +1236,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // the karaoke mask then sweeps the line as a whole instead of word by word.
   // Aurora's TTML syllables carry no whitespace (it lives between the <span>s),
   // so rebuild the space atoms here.
-  const AMLL_CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+  // Chinese and Japanese are written without spaces. Korean does use them.
+  const AMLL_CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/;
   function amllWordAtoms(syllables) {
     const atoms = [];
     const list = Array.isArray(syllables) ? syllables : [];
@@ -1250,6 +1275,22 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return atoms;
   }
 
+  // The romanized row under a line. romanPieces animates it like the words above;
+  // the engine shows romanLyric as plain text when there are none.
+  function amllRomanRow(voice) {
+    const romanized = shownRomanization(voice);
+    const timed = romanized && voice.Syllables.some((syllable) => syllable.EndTime > syllable.StartTime);
+    return {
+      romanLyric: romanized ? romanized.Text : "",
+      romanPieces: (timed ? romanized.Syllables : []).map((piece) => ({
+        text: piece.Text,
+        spaced: piece.HasSpaceBefore,
+        startTime: piece.StartTime * 1000,
+        endTime: piece.EndTime * 1000,
+      })),
+    };
+  }
+
   // Aurora's parsed line model -> AMLL LyricLine[]. Times are in SECONDS in
   // Aurora's model; AMLL wants MILLISECONDS.
   function amllLinesFromContent(content) {
@@ -1267,7 +1308,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         // Both renderers use the same key, which is what makes their output
         // identical (see 23-auto-translate).
         translatedLyric: autoTranslateAmllText(index, -1),
-        romanLyric: "",
+        ...amllRomanRow(lead),
         __ymTransKey: autoTranslateKey(index, -1),
         startTime: (lead.StartTime || 0) * 1000,
         __ymSeekStartMs: (lead.StartTime || 0) * 1000,
@@ -1287,7 +1328,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         out.push({
           words: bgWords,
           translatedLyric: autoTranslateAmllText(index, bgIndex),
-          romanLyric: "",
+          ...amllRomanRow(bg),
           __ymTransKey: autoTranslateKey(index, bgIndex),
           startTime: (bg.StartTime || 0) * 1000,
           endTime: (bg.EndTime || 0) * 1000,

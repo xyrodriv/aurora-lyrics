@@ -371,7 +371,7 @@ $("#openBackground").onclick = (event) => openAddon(BACKGROUND, "Background", ev
 const PAGES = {
   [LYRICS]: [
     ["", ["wordRenderer", "size"]],
-    ["Translation", ["autoTranslate", "translateSetupAt"]],
+    ["Other languages", ["autoTranslate", "translateSetupAt", "romanization"]],
     ["Fullscreen", ["fullscreenWide", "fullscreenLyricsGradient", "fullscreenInPage"]],
     ["More", ["braccatoLetterWave", "braccatoGlow", "amllFitWaves", "fadePreviousLines", "legibilityBackdrop", "smoothScrolling", "scrollLeadEnabled", "scrollLeadMs", "lineRenderer", "customFont"]],
   ],
@@ -390,6 +390,7 @@ const WORDS = {
   fadePreviousLines: { label: "Hide lines after they are sung" },
   legibilityBackdrop: { label: "Darker behind the lyrics", note: "Easier to read on bright covers." },
   autoTranslate: { label: "Translate to English", note: "Adds English under songs in other languages." },
+  romanization: { label: "Show how words sound", note: "Adds English letters under Korean, Japanese and more. Only some songs have it." },
   translateSetupAt: { label: "Translations not showing?" },
   fullscreenWide: { label: "Bigger fullscreen", note: "Larger cover and controls." },
   fullscreenLyricsGradient: { label: "Darker behind fullscreen lyrics", note: "Easier to read." },

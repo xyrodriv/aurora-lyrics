@@ -418,6 +418,30 @@ export const AMLL_CSS = `.amll-lyric-player {
   opacity: .78;
   transition-duration: .3s;
 }
+/* The romanized row sits between the words and the translation. */
+#ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="translation"] { order: 1; }
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="romanization"] {
+  font-size: max(.55em, 10px);
+  line-height: 1.3;
+  opacity: 1;
+  color: rgb(255 255 255 / .2);
+  transition: color .3s;
+}
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine.FmKaba_active > [data-amll-role="romanization"] { color: rgb(255 255 255 / .7); }
+/* With timing, the row holds a lyric line of its own. It takes its place and
+   size from the row, and nothing may clip the glow around its words. */
+#ym-sl-panel #ym-sl-amll-host [data-amll-role="romanization"] > .FmKaba_lyricLine {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  font-size: 1em;
+  opacity: 1;
+  color: #fff;
+  contain: none;
+  content-visibility: visible;
+}
 /* A duet line's part starts on the right, so its name does too. */
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
   align-items: flex-end;

@@ -381,12 +381,83 @@
   }
 
   // src/spicy-lyrics-renderer/shims/romanized-row.ts
-  var RomanizeUnderLine = () => false;
-  function AppendSyllableRomanization() {
+  var romanizations = /* @__PURE__ */ new WeakMap();
+
+  function SetRomanizations(lyrics) {
+    for (const line of lyrics.Content) {
+      for (const voice of [line.Lead, ...(line.Background || [])]) {
+        if (voice?.Romanized) romanizations.set(voice.Syllables, voice.Romanized);
+      }
+    }
   }
-  function AppendLineRomanization() {
+
+  var RomanizeUnderLine = () => true;
+  function AppendLineRomanization() {}
+  function UpdateRomanizedRow() {}
+
+  function AppendSyllableRomanization(line, syllables) {
+    const romanized = romanizations.get(syllables);
+    if (!romanized) return;
+    const pieces = romanized.Syllables;
+    if (!pieces.length) {
+      AddRomanizedRow(line, romanized);
+      return;
+    }
+    const row = makeRow(line);
+    row.classList.add("Timed");
+    const isBackground = line.classList.contains("bg-line");
+    let group = null;
+    pieces.forEach((piece, index) => {
+      const isLast = index === pieces.length - 1;
+      if (!group || piece.HasSpaceBefore) {
+        if (group) row.append(" ");
+        group = document.createElement("span");
+        group.className = "word-group";
+        row.append(group);
+      }
+      const word = makeWord(piece, isBackground);
+      if (isLast) word.classList.add("LastWordInLine");
+      else if (!pieces[index + 1].HasSpaceBefore) word.classList.add("PartOfWord");
+      group.append(word);
+    });
   }
-  function UpdateRomanizedRow() {
+
+  function makeWord(piece, isBackground) {
+    const start = ConvertTime(piece.StartTime);
+    const end = ConvertTime(piece.EndTime);
+    const letters = SplitLetters(piece.Text);
+    const byLetter = IsLetterCapable(letters.length, end - start, isBackground);
+    const word = document.createElement(byLetter ? "div" : "span");
+    if (byLetter) {
+      Emphasize(letters, word, piece, isBackground);
+    } else {
+      word.className = "word";
+      word.textContent = piece.Text;
+      word.style.setProperty("--gradient-position", "-20%");
+      LyricsObject.Types.Syllable.Lines.at(-1).Syllables.Lead.push({
+        HTMLElement: word,
+        StartTime: start,
+        EndTime: end,
+        TotalTime: end - start,
+        ...(isBackground ? { BGWord: true } : {}),
+      });
+    }
+    word.style.setProperty("--text-shadow-opacity", "0%");
+    word.style.setProperty("--text-shadow-blur-radius", "4px");
+    word.style.scale = String(byLetter ? IdleEmphasisLyricsScale : IdleLyricsScale);
+    word.style.transform = `translateY(calc(var(--DefaultLyricsSize) * ${byLetter ? 0.02 : 0.01}))`;
+    return word;
+  }
+
+  function makeRow(line) {
+    const row = document.createElement("div");
+    row.className = "RomanizedRow";
+    line.append(row);
+    return row;
+  }
+
+  function AddRomanizedRow(line, romanized) {
+    makeRow(line).textContent = romanized.Text;
   }
 
   // ../../Documents/Clutter/spice lyrics source/spicy-lyrics-6.5.10/src/utils/Lyrics/Animator/CubicBezier.ts
@@ -3747,6 +3818,20 @@
       element.prepend(label);
     });
   }
+  // Word-timed rows are built with their lines. Line-timed ones are added here.
+  function applyRomanizations(lyrics) {
+    page.classList.add("RomanizedRowsShown");
+    if (lyrics.Type !== "Line") return;
+    lyrics.Content.forEach((line, index) => {
+      const key = line.__ymIndex != null ? line.__ymIndex : index;
+      const add = (voice, bgIndex) => {
+        const element = voice.Romanized && page.querySelector(`.line[data-ym-trans-key="${key}:${bgIndex}"]`);
+        if (element) AddRomanizedRow(element, voice.Romanized);
+      };
+      add(line, -1);
+      (line.__ymBackground || []).forEach((bg) => add(bg, bg.__ymBgIndex));
+    });
+  }
   function applyCentered(lyrics) {
     lyrics.Content.forEach((line, index) => {
       if (!line || !line.Centered) return;
@@ -3865,6 +3950,7 @@
         ApplyLineLyrics(lyrics, false);
         appendLineBackgrounds(lyrics);
       } else {
+        SetRomanizations(lyrics);
         ApplySyllableLyrics(lyrics, false);
         addWordSpaces();
       }
@@ -3874,6 +3960,7 @@
       tagTranslationKeys(lyrics);
       applySingers(lyrics);
       applyCentered(lyrics);
+      applyRomanizations(lyrics);
       smoothLayer = page.querySelector(".VirtualLyricsContainer");
       appendCredits(credits);
       smoothMax = smoothMaxScroll();

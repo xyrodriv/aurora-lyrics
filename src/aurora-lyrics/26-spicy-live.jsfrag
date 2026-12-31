@@ -73,11 +73,13 @@
     if (line.Lead && Array.isArray(line.Lead.Syllables)) {
       copy.Lead = Object.assign({}, line.Lead, {
         Syllables: spicyLiveSpicySyllables(line.Lead.Syllables),
+        Romanized: shownRomanization(line.Lead),
       });
     }
     if (Array.isArray(line.Background)) {
       copy.Background = line.Background.map((bg) => Object.assign({}, bg, {
         Syllables: spicyLiveSpicySyllables(bg && bg.Syllables),
+        Romanized: shownRomanization(bg),
       }));
     }
     return copy;
@@ -174,6 +176,7 @@
               StartTime: Number(background && background.StartTime) || 0,
               EndTime: Number(background && background.EndTime) || 0,
               __ymBgIndex: bgIndex,
+              Romanized: shownRomanization(background),
             };
           })
           .filter(Boolean);
@@ -185,6 +188,7 @@
           Centered: !!(line && line.Centered),
           __ymIndex: index,
           Singer: line.Singer || null,
+          Romanized: shownRomanization(lead),
           // NOT `Background`: Spicy's line cleaner treats any line with a
           // Background property as a syllable-shaped entry and drops it.
           __ymBackground: backgrounds,

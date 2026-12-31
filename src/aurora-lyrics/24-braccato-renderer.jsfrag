@@ -40,6 +40,7 @@
   let braccatoLastPositionMs = 0;
   let braccatoInjectTranslation = null;
   let braccatoRemoveTranslation = null;
+  let braccatoInjectRomanization = null;
   let braccatoSetThemeSettings = null;
   let braccatoRelayoutRaf = 0;
   let braccatoCreditsEl = null;
@@ -126,7 +127,16 @@
       "#ym-sl-panel .blyrics--line.blyrics--active > .line-singer{color:rgb(255 255 255/.78)}" +
       "#ym-sl-panel .blyrics--line > .line-singer > span{display:block}" +
       "#ym-sl-panel .blyrics--line > .line-singer > .line-singer-real{font-size:.72em;font-weight:600;opacity:.8}";
-    return scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + DEPTH_BLUR_CSS + "\n" + SINGER_CSS;
+    // The engine's own box, a little apart from the words above it. Text without
+    // timing lights up with its line.
+    const ROMANIZED_CSS =
+      "#ym-sl-panel .blyrics--romanized{margin-block:.3em .15em;color:var(--blyrics-lyric-inactive-color);transition:color .3s}" +
+      "#ym-sl-panel .blyrics--active > .blyrics--romanized{color:rgb(255 255 255 / .85)}";
+    // Japanese and Chinese lines are one long word to the engine, which never
+    // wraps a word. Let them wrap, or a long line runs out of the panel.
+    const CJK_WRAP_CSS =
+      "#ym-sl-panel .blyrics--line:is(:lang(ja),:lang(zh),:lang(yue)) .blyrics-line-main .blyrics-word-group{display:inline;white-space:normal}";
+    return scoped + "\n" + CJK_WRAP_CSS + "\n" + ROMANIZED_CSS + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + DEPTH_BLUR_CSS + "\n" + SINGER_CSS;
   }
 
   function braccatoOwnsTrack() {
@@ -201,6 +211,35 @@
       if (!/^\s+$/.test(token)) wordIndex++;
     }
     return parts;
+  }
+
+  // Lead and background share one romanized row. Without timing for every voice
+  // the row is plain text.
+  function braccatoRomanization(line) {
+    const voices = [shownRomanization(line.Lead), ...(line.Background || []).map(shownRomanization)];
+    const shown = voices.filter(Boolean);
+    if (!shown.length) return null;
+    const timed = [];
+    voices.forEach((voice, voiceIndex) => {
+      if (!voice) return;
+      voice.Syllables.forEach((syllable, index) => {
+        const start = braccatoMs(syllable.StartTime);
+        const spaced = timed.length && (index === 0 || syllable.HasSpaceBefore);
+        const part = {
+          startTimeMs: start,
+          durationMs: Math.max(0, braccatoMs(syllable.EndTime) - start),
+          words: (spaced ? " " : "") + syllable.Text,
+        };
+        if (voiceIndex) part.isBackground = true;
+        timed.push(part);
+      });
+    });
+    const allTimed = !line.LineTimed && shown.every((voice) => voice.Syllables.length);
+    return {
+      romanization: shown.map((voice) => voice.Text).join(" "),
+      romanizedBackground: voices.slice(1).some(Boolean),
+      timedRomanization: allTimed ? timed : null,
+    };
   }
 
   function braccatoLyrics(content) {
@@ -286,6 +325,7 @@
         if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
+      Object.assign(lyric, braccatoRomanization(line));
       if (line.Singer) lyric.singer = line.Singer;
       out.push(lyric);
       cursor = Math.max(cursor, end);
@@ -399,6 +439,7 @@
       braccatoRemoveTranslation = typeof mod.removeTranslation === "function"
         ? mod.removeTranslation
         : null;
+      braccatoInjectRomanization = mod.injectRomanization;
       braccatoSetThemeSettings = typeof mod.setThemeSettings === "function"
         ? mod.setThemeSettings
         : null;
@@ -531,6 +572,7 @@
         mount: braccatoMount,
       });
       braccatoApplySingers(lyrics);
+      braccatoApplyRomanizations(document, braccatoRenderer.lines, lyrics, braccatoInjectRomanization);
       braccatoApplyTranslations(lyrics);
       braccatoSyncCredits(content);
     } catch (error) {
@@ -545,6 +587,22 @@
     return container
       ? [...container.children].filter((element) => element.classList.contains("blyrics--line"))
       : [];
+  }
+
+  // The engine draws romanizations, but leaves hanging them on the lines to us.
+  // A changed romanization is part of the line's key, so setLyrics has already
+  // rebuilt any line that needs a different row or none.
+  function braccatoApplyRomanizations(doc, lines, lyrics, inject) {
+    if (!inject) return;
+    lines.forEach((line, index) => {
+      const lyric = lyrics[index];
+      if (!lyric || !lyric.romanization) return;
+      inject(doc, line.lyricElement, line, lyric.romanization, lyric.timedRomanization);
+      // The engine puts the row under the background vocals. When it only spells
+      // out the lead, it belongs right under the lead.
+      const row = line.lyricElement.querySelector(":scope > .blyrics--romanized");
+      if (row && !lyric.romanizedBackground) line.lyricElement.querySelector(":scope > .blyrics-line-main").after(row);
+    });
   }
 
   // The engine has no singer names, so they are hung above the line afterwards.

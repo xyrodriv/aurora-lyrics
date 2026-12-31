@@ -1984,6 +1984,33 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
   text-align: center;
   transform-origin: center top;
 }
+#SpicyLyricsPage.SpicyRenderer.RomanizedRowsShown .LyricsContainer .LyricsContent .line .RomanizedRow {
+  --SL-LineLyricsSize: 1em;
+  opacity: 0.85;
+}
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.bg-line .RomanizedRow.Timed :is(.word, .letterGroup, .letter) {
+  font-size: 1em !important;
+}
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line .RomanizedRow.Timed {
+  display: flex;
+  flex-wrap: wrap;
+  text-shadow: none;
+}
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line:is(.OppositeAligned, .Centered) .RomanizedRow.Timed {
+  column-gap: 0.32ch;
+  justify-content: flex-end;
+}
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.Centered .RomanizedRow.Timed {
+  justify-content: center;
+}
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.rtl .RomanizedRow.Timed {
+  justify-content: flex-end;
+}
+#SpicyLyricsPage.SpicyRenderer .LyricsContainer .LyricsContent .line.rtl .RomanizedRow.Timed :is(.word, .letter, .letterGroup) {
+  --gradient-degrees: 90deg !important;
+  padding-block: 0;
+  margin-block: 0;
+}
 #SpicyLyricsPage.SpicyRenderer .line .line-singer span {
   display: block;
 }
@@ -2008,7 +2035,7 @@ body.spicy-renderer-in-fade #SpicyLyricsPage .LyricsContent .line::before {
   -webkit-text-fill-color: #fff;
   opacity: 0.75;
   transition: opacity 0.24s ease-out;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  text-shadow: none;
   pointer-events: none;
 }
 #SpicyLyricsPage.SpicyRenderer .line .translation:empty {

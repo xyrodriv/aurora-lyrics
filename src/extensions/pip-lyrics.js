@@ -1075,6 +1075,7 @@
         const label = bridge.singerLabel(lyrics[index] && lyrics[index].singer);
         if (label) element.prepend(label);
       });
+      bridge.braccato.romanize(doc, renderer.lines, lyrics, mod.injectRomanization);
       translate();
       const list = mount.querySelector(".blyrics-container");
       list?.querySelectorAll(":scope > .blyrics-credits").forEach((el) => el.remove());
@@ -2069,7 +2070,8 @@
         return;
       }
       const renderer = bridge.isStatic() ? "plain" : bridge.renderer();
-      const key = renderer + "|" + bridge.songKey();
+      // The romanized rows are part of the lines, so that setting needs new ones.
+      const key = [renderer, bridge.songKey(), bridge.romanization()].join("|");
       const settings = bridge.settings();
       const nextSettings = JSON.stringify(settings);
       if (key !== mounted || content !== mountedContent) {

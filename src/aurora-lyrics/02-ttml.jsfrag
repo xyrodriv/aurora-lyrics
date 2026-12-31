@@ -281,9 +281,59 @@
       );
   }
 
+  // Letters only, to spot a romanization that just repeats the lyric.
+  function bareText(text) {
+    return String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  }
+
+  // One voice's romanization: its text, and its pieces with their sung times.
+  // The pieces are empty when the file has only the text.
+  function parseRomanizedVoice(nodes, markup, text, options) {
+    const words = parseTimedSpanNodes(nodes, markup, 0, 0, options)
+      .filter((word) => word.timed && word.end > word.start);
+    const joined = words.map((word) => (word.hasSpaceBefore ? " " : "") + word.text).join("").trim();
+    return joined || text ? { text: joined || text, words } : null;
+  }
+
+  // The lyrics written in Latin letters, which Apple-style files keep in the
+  // head as <transliteration xml:lang="ko-Latn"><text for="L1">, one entry for
+  // each line's itunes:key. Other scripts (kana for Japanese) are skipped.
+  function parseRomanizations(xml) {
+    const byLine = new Map();
+    const blockRe = /<transliteration\b([^>]*)>([\s\S]*?)<\/transliteration>/gi;
+    let block;
+    while ((block = blockRe.exec(xml))) {
+      const lang = attrsOf(block[1])["xml:lang"] || "";
+      if (lang && !/-latn\b/i.test(lang)) continue;
+      const textRe = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
+      let match;
+      while ((match = textRe.exec(block[2]))) {
+        const key = attrsOf(match[1]).for;
+        if (!key || byLine.has(key)) continue;
+        const body = match[2];
+        const nodes = parseSpanTree(body);
+        const isBackground = (node) => node.attrs["ttm:role"] === "x-bg";
+        const backgroundNodes = nodes.filter(isBackground);
+        byLine.set(key, {
+          lead: parseRomanizedVoice(
+            nodes.filter((node) => !isBackground(node)),
+            body,
+            textOf(leadBodyWithoutBackground(body, backgroundNodes))
+          ),
+          background: backgroundNodes.map((node) => parseRomanizedVoice(
+            node.children, body, node.text.replace(/[()\uff08\uff09]/g, "").trim(), { stripParentheses: true })),
+        });
+      }
+    }
+    return byLine;
+  }
+
   // Returns the compact TTML form used by the YTMod adapter.
   function parseTTML(xml) {
     const parsed = [];
+    const romanizations = parseRomanizations(xml);
+    const romanizedFor = (romanized, original) =>
+      romanized && bareText(romanized.text) !== bareText(original) ? romanized : null;
     const lineRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
     // Collect every timed line first so the primary (lead) artist can be chosen
     // by how many lines they sing, not by whoever happens to open the file. A
@@ -360,8 +410,9 @@
       // parseSpicyLyrics below emits exactly this shape (`<span
       // ttm:role="x-bg">` with the timing only on the child spans), so the
       // parser must never rely on the wrapper's timing.
+      const romanization = romanizations.get(lineAttrs["itunes:key"]);
       const background = backgroundNodes
-        .map((node) => {
+        .map((node, nodeIndex) => {
           const rawBegin = node.attrs.begin || node.attrs["ttm:begin"];
           const rawEnd = node.attrs.end || node.attrs["ttm:end"];
           const rawDur = node.attrs.dur || node.attrs["ttm:dur"];
@@ -391,7 +442,12 @@
           if (wrapDur) {
             bgEnd = Math.max(bgEnd, (wrapStart == null ? wordStart : wrapStart) + wrapDur);
           }
-          return { start: bgStart, end: bgEnd, words: bgWords };
+          return {
+            start: bgStart,
+            end: bgEnd,
+            words: bgWords,
+            romanized: romanizedFor(romanization?.background[nodeIndex], bgWords.map((word) => word.text).join("")),
+          };
         })
         .filter(Boolean);
 
@@ -433,6 +489,7 @@
         words,
         background,
         text: plainText,
+        romanized: romanizedFor(romanization?.lead, plainText),
         // Which singer the line points at. The names live in the head, so this
         // id is resolved into a label by attachSingerLabels below.
         agent,
@@ -635,6 +692,7 @@
             StartTime: line.start,
             EndTime: line.end,
             Syllables: buildRendererSyllables(syllables),
+            Romanized: buildRendererRomanized(line.romanized),
           },
           Background: buildRendererBackground(line.background),
         };
@@ -650,6 +708,7 @@
           StartTime: line.start,
           EndTime: line.end,
           Syllables: buildRendererSyllables(syllables),
+          Romanized: buildRendererRomanized(line.romanized),
         },
         Background: buildRendererBackground(line.background),
       };
@@ -676,6 +735,18 @@
       StartTime: bg.start,
       EndTime: bg.end,
       Syllables: buildRendererSyllables(bg.words),
+      Romanized: buildRendererRomanized(bg.romanized),
     }));
+  }
+
+  function buildRendererRomanized(romanized) {
+    return romanized
+      ? { Text: romanized.text, Syllables: buildRendererSyllables(romanized.words) }
+      : null;
+  }
+
+  // What a renderer should show under this voice, or null with the setting off.
+  function shownRomanization(voice) {
+    return (currentSettings.romanization && voice && voice.Romanized) || null;
   }
 

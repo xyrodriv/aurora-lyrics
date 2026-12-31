@@ -6,6 +6,7 @@ import { ApplySyllableLyrics } from "@spicy/utils/Lyrics/Applyer/Synced/Syllable
 import { Lyrics } from "@spicy/utils/Lyrics/Animator/Main.ts";
 import { LyricsObject } from "@spicy/utils/Lyrics/lyrics.ts";
 import { Spring } from "@spicy/modules/Spring.ts";
+import { AddRomanizedRow, SetRomanizations } from "./shims/romanized-row.ts";
 import { setPageContainer } from "./shims/page-view.ts";
 import { setPlaybackPosition } from "./shims/spotify-player.ts";
 import {
@@ -528,6 +529,21 @@ function applySingers(lyrics: any) {
 
 // Lines everyone sings, and tags, sit in the middle, together with their
 // background vocals and the dots leading into them.
+// Word-timed rows are built with their lines. Line-timed ones are added here.
+function applyRomanizations(lyrics: any) {
+	page.classList.add("RomanizedRowsShown");
+	if (lyrics.Type !== "Line") return;
+	lyrics.Content.forEach((line: any, index: number) => {
+		const key = line.__ymIndex != null ? line.__ymIndex : index;
+		const add = (voice: any, bgIndex: number) => {
+			const element = voice.Romanized && page.querySelector<HTMLElement>(`.line[data-ym-trans-key="${key}:${bgIndex}"]`);
+			if (element) AddRomanizedRow(element, voice.Romanized);
+		};
+		add(line, -1);
+		(line.__ymBackground || []).forEach((bg: any) => add(bg, bg.__ymBgIndex));
+	});
+}
+
 function applyCentered(lyrics: any) {
 	lyrics.Content.forEach((line: any, index: number) => {
 		if (!line || !line.Centered) return;
@@ -669,6 +685,7 @@ const loadIncomingLyrics = (lyrics: any, credits: string, translations: any) => 
 			ApplyLineLyrics(lyrics, false);
 			appendLineBackgrounds(lyrics);
 		} else {
+			SetRomanizations(lyrics);
 			ApplySyllableLyrics(lyrics, false);
 			addWordSpaces();
 		}
@@ -678,6 +695,7 @@ const loadIncomingLyrics = (lyrics: any, credits: string, translations: any) => 
 		tagTranslationKeys(lyrics);
 		applySingers(lyrics);
 		applyCentered(lyrics);
+		applyRomanizations(lyrics);
 		smoothLayer = page.querySelector<HTMLElement>(".VirtualLyricsContainer");
 		appendCredits(credits);
 		smoothMax = smoothMaxScroll();

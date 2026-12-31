@@ -7357,10 +7357,12 @@ var LyricLineEl = class extends LyricLineBase {
     const relativeTime = clampPositive(maskAnimationTime - this.lyricLine.startTime);
     this.syncWordEffects(relativeTime, shouldPlay);
     this.maskAnimator?.setCurrentTime(relativeTime, shouldPlay);
+    this.romanLine?.enable(maskAnimationTime, shouldPlay);
     main.classList.add(lyric_player_module_default.active);
   }
   disable() {
     this.isEnabled = false;
+    this.romanLine?.disable();
     this.pendingWordEffects.length = 0;
     this.rewindingWordEffects.length = 0;
     this.element.classList.remove(lyric_player_module_default.active);
@@ -7386,6 +7388,7 @@ var LyricLineEl = class extends LyricLineBase {
   lastWord;
   async resume() {
     if (!this.isEnabled) return;
+    this.romanLine?.resume();
     const relativeTime = clampPositive(this.lyricPlayer.getCurrentTime() - this.lyricLine.startTime);
     if (auroraAmllNativeAnimate) this.syncWordEffects(relativeTime, true);
     else for (const word of this.splittedWords) for (const a of word.elementAnimations) if (!this.lastWord || this.splittedWords.indexOf(this.lastWord) < this.splittedWords.indexOf(word)) {
@@ -7397,6 +7400,7 @@ var LyricLineEl = class extends LyricLineBase {
   }
   async pause() {
     if (!this.isEnabled) return;
+    this.romanLine?.pause();
     for (const word of this.splittedWords) for (const a of word.elementAnimations) {
       if (!auroraAmllNativeAnimate || a.playState !== "idle") a.pause();
     }
@@ -7411,10 +7415,12 @@ var LyricLineEl = class extends LyricLineBase {
       this.built = true;
     } else if (!this.maskAnimator) this.updateMaskImageSync();
     this.brightness.sync();
+    this.romanLine?.show();
   }
   /** 离开渲染范围时释放副本，避免不可见元素继续持有镜像动画 */
   hide() {
     this.brightness.deactivate();
+    this.romanLine?.hide();
   }
   rebuildStyle() {
     const style = this.element.style;
@@ -7454,6 +7460,33 @@ var LyricLineEl = class extends LyricLineBase {
   setSubLinesText(trans, roman) {
     trans.textContent = this.lyricLine.translatedLyric;
     roman.textContent = this.lyricLine.romanLyric;
+    this.buildRomanLine(roman);
+  }
+  // Aurora: a romanized row with its own timing is a small lyric line of its
+  // own, so its words float, glow and fill exactly like the ones above it.
+  romanLine;
+  buildRomanLine(row) {
+    this.romanLine?.dispose();
+    this.romanLine = void 0;
+    const pieces = this.lyricLine.romanPieces ?? [];
+    if (pieces.length === 0) return;
+    const words = pieces.flatMap(({ text, spaced, startTime, endTime }, index) => [
+      ...index > 0 && spaced ? [{ word: " ", startTime, endTime: startTime }] : [],
+      { word: text, startTime, endTime }
+    ]);
+    row.textContent = "";
+    this.romanLine = new LyricLineEl(this.lyricPlayer, {
+      ...this.lyricLine,
+      words,
+      translatedLyric: "",
+      romanLyric: "",
+      romanPieces: []
+    });
+    row.append(this.romanLine.element);
+    this.romanLine.built = true;
+    this.romanLine.setRenderMode(this.renderMode);
+    this.romanLine.isEnabled = this.isEnabled;
+    this.romanLine.rebuildElement();
   }
   getRubyCharCount(word) {
     return (word.ruby ?? []).reduce((total, ruby) => total + ruby.word.length, 0);
@@ -7620,6 +7653,7 @@ var LyricLineEl = class extends LyricLineBase {
   * @returns 本次调用是否实际触发了遮罩重建
   */
   updateMaskImageSync() {
+    this.romanLine?.updateMaskImageSync();
     if (!this.element.isConnected) {
       this.invalidateMask();
       return false;
@@ -7665,6 +7699,8 @@ var LyricLineEl = class extends LyricLineBase {
   }
   setTransform(scale = this.scale, opacity = this.opacity, blur = 0, delay = Duration.ZERO, mode = LyricLineRenderMode.SOLID, inBrightnessWindow = true) {
     super.setTransform(scale, opacity, blur, delay);
+    // The row scales with this line already.
+    this.romanLine?.setTransform(100, 1, 0, delay, mode, inBrightnessWindow);
     const isColdActivation = this.renderMode !== LyricLineRenderMode.GRADIENT && mode === LyricLineRenderMode.GRADIENT && !this.brightness.isReady;
     this.setRenderMode(mode);
     this.top = 0;
@@ -7676,6 +7712,7 @@ var LyricLineEl = class extends LyricLineBase {
     else this.lineTransforms.scale.setPosition(scale);
   }
   update(delta = Duration.ZERO) {
+    this.romanLine?.update(delta);
     if (this.isEnabled && this.lyricPlayer.getIsPlaying()) {
       const relativeTime = clampPositive(this.lyricPlayer.getCurrentTime() - this.lyricLine.startTime);
       this.maskAnimator?.advance?.(relativeTime);
@@ -7716,6 +7753,8 @@ var LyricLineEl = class extends LyricLineBase {
     this.lastLineSize = void 0;
   }
   disposeElements() {
+    this.romanLine?.dispose();
+    this.romanLine = void 0;
     this.pendingWordEffects.length = 0;
     this.rewindingWordEffects.length = 0;
     this.brightness.deactivate();

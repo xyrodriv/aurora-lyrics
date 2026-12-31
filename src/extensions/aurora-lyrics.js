@@ -460,9 +460,59 @@
       );
   }
 
+  // Letters only, to spot a romanization that just repeats the lyric.
+  function bareText(text) {
+    return String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  }
+
+  // One voice's romanization: its text, and its pieces with their sung times.
+  // The pieces are empty when the file has only the text.
+  function parseRomanizedVoice(nodes, markup, text, options) {
+    const words = parseTimedSpanNodes(nodes, markup, 0, 0, options)
+      .filter((word) => word.timed && word.end > word.start);
+    const joined = words.map((word) => (word.hasSpaceBefore ? " " : "") + word.text).join("").trim();
+    return joined || text ? { text: joined || text, words } : null;
+  }
+
+  // The lyrics written in Latin letters, which Apple-style files keep in the
+  // head as <transliteration xml:lang="ko-Latn"><text for="L1">, one entry for
+  // each line's itunes:key. Other scripts (kana for Japanese) are skipped.
+  function parseRomanizations(xml) {
+    const byLine = new Map();
+    const blockRe = /<transliteration\b([^>]*)>([\s\S]*?)<\/transliteration>/gi;
+    let block;
+    while ((block = blockRe.exec(xml))) {
+      const lang = attrsOf(block[1])["xml:lang"] || "";
+      if (lang && !/-latn\b/i.test(lang)) continue;
+      const textRe = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
+      let match;
+      while ((match = textRe.exec(block[2]))) {
+        const key = attrsOf(match[1]).for;
+        if (!key || byLine.has(key)) continue;
+        const body = match[2];
+        const nodes = parseSpanTree(body);
+        const isBackground = (node) => node.attrs["ttm:role"] === "x-bg";
+        const backgroundNodes = nodes.filter(isBackground);
+        byLine.set(key, {
+          lead: parseRomanizedVoice(
+            nodes.filter((node) => !isBackground(node)),
+            body,
+            textOf(leadBodyWithoutBackground(body, backgroundNodes))
+          ),
+          background: backgroundNodes.map((node) => parseRomanizedVoice(
+            node.children, body, node.text.replace(/[()\uff08\uff09]/g, "").trim(), { stripParentheses: true })),
+        });
+      }
+    }
+    return byLine;
+  }
+
   // Returns the compact TTML form used by the YTMod adapter.
   function parseTTML(xml) {
     const parsed = [];
+    const romanizations = parseRomanizations(xml);
+    const romanizedFor = (romanized, original) =>
+      romanized && bareText(romanized.text) !== bareText(original) ? romanized : null;
     const lineRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
     // Collect every timed line first so the primary (lead) artist can be chosen
     // by how many lines they sing, not by whoever happens to open the file. A
@@ -539,8 +589,9 @@
       // parseSpicyLyrics below emits exactly this shape (`<span
       // ttm:role="x-bg">` with the timing only on the child spans), so the
       // parser must never rely on the wrapper's timing.
+      const romanization = romanizations.get(lineAttrs["itunes:key"]);
       const background = backgroundNodes
-        .map((node) => {
+        .map((node, nodeIndex) => {
           const rawBegin = node.attrs.begin || node.attrs["ttm:begin"];
           const rawEnd = node.attrs.end || node.attrs["ttm:end"];
           const rawDur = node.attrs.dur || node.attrs["ttm:dur"];
@@ -570,7 +621,12 @@
           if (wrapDur) {
             bgEnd = Math.max(bgEnd, (wrapStart == null ? wordStart : wrapStart) + wrapDur);
           }
-          return { start: bgStart, end: bgEnd, words: bgWords };
+          return {
+            start: bgStart,
+            end: bgEnd,
+            words: bgWords,
+            romanized: romanizedFor(romanization?.background[nodeIndex], bgWords.map((word) => word.text).join("")),
+          };
         })
         .filter(Boolean);
 
@@ -612,6 +668,7 @@
         words,
         background,
         text: plainText,
+        romanized: romanizedFor(romanization?.lead, plainText),
         // Which singer the line points at. The names live in the head, so this
         // id is resolved into a label by attachSingerLabels below.
         agent,
@@ -814,6 +871,7 @@
             StartTime: line.start,
             EndTime: line.end,
             Syllables: buildRendererSyllables(syllables),
+            Romanized: buildRendererRomanized(line.romanized),
           },
           Background: buildRendererBackground(line.background),
         };
@@ -829,6 +887,7 @@
           StartTime: line.start,
           EndTime: line.end,
           Syllables: buildRendererSyllables(syllables),
+          Romanized: buildRendererRomanized(line.romanized),
         },
         Background: buildRendererBackground(line.background),
       };
@@ -855,7 +914,19 @@
       StartTime: bg.start,
       EndTime: bg.end,
       Syllables: buildRendererSyllables(bg.words),
+      Romanized: buildRendererRomanized(bg.romanized),
     }));
+  }
+
+  function buildRendererRomanized(romanized) {
+    return romanized
+      ? { Text: romanized.text, Syllables: buildRendererSyllables(romanized.words) }
+      : null;
+  }
+
+  // What a renderer should show under this voice, or null with the setting off.
+  function shownRomanization(voice) {
+    return (currentSettings.romanization && voice && voice.Romanized) || null;
   }
 
   /* ===================== original renderer primitives ===================== */
@@ -1844,6 +1915,8 @@
     // one case where the second line is the point. The model download is what
     // the switch costs, and only a foreign line starts it.
     autoTranslate: true,
+    // Latin letters under lyrics in other scripts, for songs whose file has them.
+    romanization: true,
     legibilityBackdrop: false,
     fullscreenLyricsGradient: true,
     // Bigger cover, wider controls and heavier buttons in fullscreen. ON by default.
@@ -2016,6 +2089,7 @@
 
   function applySettings(next) {
     const prevAutoTranslate = currentSettings.autoTranslate;
+    const prevRomanization = currentSettings.romanization;
     const prevSize = currentSettings.size;
     const previousGlobalOffset = currentSettings.globalOffsetMs;
     // Only merge a plain object. `Object.assign` will happily spread a string
@@ -2047,6 +2121,10 @@
     currentSettings.autoTranslate = booleanValue(
       currentSettings.autoTranslate,
       DEFAULT_SETTINGS.autoTranslate
+    );
+    currentSettings.romanization = booleanValue(
+      currentSettings.romanization,
+      DEFAULT_SETTINGS.romanization
     );
     // Turning translation off must release the translator and the chip now,
     // not on the next track: the language pack is the largest thing this add-on
@@ -2224,11 +2302,14 @@
     // each frame, which is what covers the reflow actually landing a frame
     // after the custom property is set.
     if (prevSize !== currentSettings.size && !braccatoOwnsTrack()) recentreActiveLine();
-    // Translation slots are per line, so turning it on or off has to rebuild the
+    // Translations and romanizations are per line, so turning one on or off has to rebuild the
     // current lines rather than wait for the next song.
     const offerTranslation = autoTranslateOfferAgain(finite(currentSettings.translateSetupAt, 0));
-    if ((offerTranslation || prevAutoTranslate !== currentSettings.autoTranslate) && lastRendererContent) {
+    const secondRowsChanged = prevAutoTranslate !== currentSettings.autoTranslate ||
+      prevRomanization !== currentSettings.romanization;
+    if ((offerTranslation || secondRowsChanged) && lastRendererContent) {
       buildRendererLines(lastRendererContent);
+      if (secondRowsChanged) amllSyncLyrics(lastRendererContent);
     }
     // The renderer choice (the mode itself, or WHICH KIND of track it draws)
     // changes how the gradient is driven and which spline set is installed, and
@@ -6694,7 +6775,7 @@
       unicode-bidi: isolate;
       margin-top: .16em;
       color: rgba(255,255,255,.58);
-      text-shadow: 0 1px 3px rgba(0,0,0,.45);
+      text-shadow: none;
       opacity: var(--ym-sl-line-alpha);
       pointer-events: none;
     }
@@ -27304,6 +27385,30 @@
   opacity: .78;
   transition-duration: .3s;
 }
+/* The romanized row sits between the words and the translation. */
+#ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="translation"] { order: 1; }
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine > [data-amll-role="romanization"] {
+  font-size: max(.55em, 10px);
+  line-height: 1.3;
+  opacity: 1;
+  color: rgb(255 255 255 / .2);
+  transition: color .3s;
+}
+#ym-sl-panel #ym-sl-amll-host .FmKaba_lyricLine.FmKaba_active > [data-amll-role="romanization"] { color: rgb(255 255 255 / .7); }
+/* With timing, the row holds a lyric line of its own. It takes its place and
+   size from the row, and nothing may clip the glow around its words. */
+#ym-sl-panel #ym-sl-amll-host [data-amll-role="romanization"] > .FmKaba_lyricLine {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  font-size: 1em;
+  opacity: 1;
+  color: #fff;
+  contain: none;
+  content-visibility: visible;
+}
 /* A duet line's part starts on the right, so its name does too. */
 #ym-sl-amll-host .FmKaba_lyricDuetLine > .line-singer {
   align-items: flex-end;
@@ -27879,7 +27984,8 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   // the karaoke mask then sweeps the line as a whole instead of word by word.
   // Aurora's TTML syllables carry no whitespace (it lives between the <span>s),
   // so rebuild the space atoms here.
-  const AMLL_CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+  // Chinese and Japanese are written without spaces. Korean does use them.
+  const AMLL_CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/;
   function amllWordAtoms(syllables) {
     const atoms = [];
     const list = Array.isArray(syllables) ? syllables : [];
@@ -27917,6 +28023,22 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return atoms;
   }
 
+  // The romanized row under a line. romanPieces animates it like the words above;
+  // the engine shows romanLyric as plain text when there are none.
+  function amllRomanRow(voice) {
+    const romanized = shownRomanization(voice);
+    const timed = romanized && voice.Syllables.some((syllable) => syllable.EndTime > syllable.StartTime);
+    return {
+      romanLyric: romanized ? romanized.Text : "",
+      romanPieces: (timed ? romanized.Syllables : []).map((piece) => ({
+        text: piece.Text,
+        spaced: piece.HasSpaceBefore,
+        startTime: piece.StartTime * 1000,
+        endTime: piece.EndTime * 1000,
+      })),
+    };
+  }
+
   // Aurora's parsed line model -> AMLL LyricLine[]. Times are in SECONDS in
   // Aurora's model; AMLL wants MILLISECONDS.
   function amllLinesFromContent(content) {
@@ -27934,7 +28056,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         // Both renderers use the same key, which is what makes their output
         // identical (see 23-auto-translate).
         translatedLyric: autoTranslateAmllText(index, -1),
-        romanLyric: "",
+        ...amllRomanRow(lead),
         __ymTransKey: autoTranslateKey(index, -1),
         startTime: (lead.StartTime || 0) * 1000,
         __ymSeekStartMs: (lead.StartTime || 0) * 1000,
@@ -27954,7 +28076,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         out.push({
           words: bgWords,
           translatedLyric: autoTranslateAmllText(index, bgIndex),
-          romanLyric: "",
+          ...amllRomanRow(bg),
           __ymTransKey: autoTranslateKey(index, bgIndex),
           startTime: (bg.StartTime || 0) * 1000,
           endTime: (bg.EndTime || 0) * 1000,
@@ -29318,6 +29440,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   let braccatoLastPositionMs = 0;
   let braccatoInjectTranslation = null;
   let braccatoRemoveTranslation = null;
+  let braccatoInjectRomanization = null;
   let braccatoSetThemeSettings = null;
   let braccatoRelayoutRaf = 0;
   let braccatoCreditsEl = null;
@@ -29404,7 +29527,16 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       "#ym-sl-panel .blyrics--line.blyrics--active > .line-singer{color:rgb(255 255 255/.78)}" +
       "#ym-sl-panel .blyrics--line > .line-singer > span{display:block}" +
       "#ym-sl-panel .blyrics--line > .line-singer > .line-singer-real{font-size:.72em;font-weight:600;opacity:.8}";
-    return scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + DEPTH_BLUR_CSS + "\n" + SINGER_CSS;
+    // The engine's own box, a little apart from the words above it. Text without
+    // timing lights up with its line.
+    const ROMANIZED_CSS =
+      "#ym-sl-panel .blyrics--romanized{margin-block:.3em .15em;color:var(--blyrics-lyric-inactive-color);transition:color .3s}" +
+      "#ym-sl-panel .blyrics--active > .blyrics--romanized{color:rgb(255 255 255 / .85)}";
+    // Japanese and Chinese lines are one long word to the engine, which never
+    // wraps a word. Let them wrap, or a long line runs out of the panel.
+    const CJK_WRAP_CSS =
+      "#ym-sl-panel .blyrics--line:is(:lang(ja),:lang(zh),:lang(yue)) .blyrics-line-main .blyrics-word-group{display:inline;white-space:normal}";
+    return scoped + "\n" + CJK_WRAP_CSS + "\n" + ROMANIZED_CSS + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + DEPTH_BLUR_CSS + "\n" + SINGER_CSS;
   }
 
   function braccatoOwnsTrack() {
@@ -29479,6 +29611,35 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       if (!/^\s+$/.test(token)) wordIndex++;
     }
     return parts;
+  }
+
+  // Lead and background share one romanized row. Without timing for every voice
+  // the row is plain text.
+  function braccatoRomanization(line) {
+    const voices = [shownRomanization(line.Lead), ...(line.Background || []).map(shownRomanization)];
+    const shown = voices.filter(Boolean);
+    if (!shown.length) return null;
+    const timed = [];
+    voices.forEach((voice, voiceIndex) => {
+      if (!voice) return;
+      voice.Syllables.forEach((syllable, index) => {
+        const start = braccatoMs(syllable.StartTime);
+        const spaced = timed.length && (index === 0 || syllable.HasSpaceBefore);
+        const part = {
+          startTimeMs: start,
+          durationMs: Math.max(0, braccatoMs(syllable.EndTime) - start),
+          words: (spaced ? " " : "") + syllable.Text,
+        };
+        if (voiceIndex) part.isBackground = true;
+        timed.push(part);
+      });
+    });
+    const allTimed = !line.LineTimed && shown.every((voice) => voice.Syllables.length);
+    return {
+      romanization: shown.map((voice) => voice.Text).join(" "),
+      romanizedBackground: voices.slice(1).some(Boolean),
+      timedRomanization: allTimed ? timed : null,
+    };
   }
 
   function braccatoLyrics(content) {
@@ -29564,6 +29725,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         if (parts.some((part) => part.durationMs > 0)) lyric.parts = parts;
       }
       if (translated) lyric.translation = translated;
+      Object.assign(lyric, braccatoRomanization(line));
       if (line.Singer) lyric.singer = line.Singer;
       out.push(lyric);
       cursor = Math.max(cursor, end);
@@ -29677,6 +29839,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       braccatoRemoveTranslation = typeof mod.removeTranslation === "function"
         ? mod.removeTranslation
         : null;
+      braccatoInjectRomanization = mod.injectRomanization;
       braccatoSetThemeSettings = typeof mod.setThemeSettings === "function"
         ? mod.setThemeSettings
         : null;
@@ -29809,6 +29972,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
         mount: braccatoMount,
       });
       braccatoApplySingers(lyrics);
+      braccatoApplyRomanizations(document, braccatoRenderer.lines, lyrics, braccatoInjectRomanization);
       braccatoApplyTranslations(lyrics);
       braccatoSyncCredits(content);
     } catch (error) {
@@ -29823,6 +29987,22 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     return container
       ? [...container.children].filter((element) => element.classList.contains("blyrics--line"))
       : [];
+  }
+
+  // The engine draws romanizations, but leaves hanging them on the lines to us.
+  // A changed romanization is part of the line's key, so setLyrics has already
+  // rebuilt any line that needs a different row or none.
+  function braccatoApplyRomanizations(doc, lines, lyrics, inject) {
+    if (!inject) return;
+    lines.forEach((line, index) => {
+      const lyric = lyrics[index];
+      if (!lyric || !lyric.romanization) return;
+      inject(doc, line.lyricElement, line, lyric.romanization, lyric.timedRomanization);
+      // The engine puts the row under the background vocals. When it only spells
+      // out the lead, it belongs right under the lead.
+      const row = line.lyricElement.querySelector(":scope > .blyrics--romanized");
+      if (row && !lyric.romanizedBackground) line.lyricElement.querySelector(":scope > .blyrics-line-main").after(row);
+    });
   }
 
   // The engine has no singer names, so they are hung above the line afterwards.
@@ -30238,11 +30418,13 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     if (line.Lead && Array.isArray(line.Lead.Syllables)) {
       copy.Lead = Object.assign({}, line.Lead, {
         Syllables: spicyLiveSpicySyllables(line.Lead.Syllables),
+        Romanized: shownRomanization(line.Lead),
       });
     }
     if (Array.isArray(line.Background)) {
       copy.Background = line.Background.map((bg) => Object.assign({}, bg, {
         Syllables: spicyLiveSpicySyllables(bg && bg.Syllables),
+        Romanized: shownRomanization(bg),
       }));
     }
     return copy;
@@ -30339,6 +30521,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
               StartTime: Number(background && background.StartTime) || 0,
               EndTime: Number(background && background.EndTime) || 0,
               __ymBgIndex: bgIndex,
+              Romanized: shownRomanization(background),
             };
           })
           .filter(Boolean);
@@ -30350,6 +30533,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
           Centered: !!(line && line.Centered),
           __ymIndex: index,
           Singer: line.Singer || null,
+          Romanized: shownRomanization(lead),
           // NOT `Background`: Spicy's line cleaner treats any line with a
           // Background property as a syllable-shaped entry and drops it.
           __ymBackground: backgrounds,
@@ -30616,6 +30800,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     renderer: () => rendererOwner,
     isStatic: () => !!staticLyricsActive,
     songKey: () => String(currentTrackKey || "track") + ":" + (staticLyricsActive ? "static" : "timed"),
+    romanization: () => currentSettings.romanization,
     songwriters: () => (Array.isArray(currentSongwriters) ? currentSongwriters.slice() : []),
     offsetMs(positionMs) {
       const offset = getOffsetForPosition(positionMs);
@@ -30725,6 +30910,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     braccato: {
       css: braccatoPanelCss,
       lyrics: braccatoLyrics,
+      romanize: braccatoApplyRomanizations,
       tickOptions: braccatoTickOptions,
       driveIntervalMs: BRACCATO_DRIVE_INTERVAL_MS,
       translationLanguage: AT_TARGET,

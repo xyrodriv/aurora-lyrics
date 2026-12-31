@@ -4424,7 +4424,7 @@
       unicode-bidi: isolate;
       margin-top: .16em;
       color: rgba(255,255,255,.58);
-      text-shadow: 0 1px 3px rgba(0,0,0,.45);
+      text-shadow: none;
       opacity: var(--ym-sl-line-alpha);
       pointer-events: none;
     }

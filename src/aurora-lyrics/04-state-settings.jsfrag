@@ -406,6 +406,8 @@
     // one case where the second line is the point. The model download is what
     // the switch costs, and only a foreign line starts it.
     autoTranslate: true,
+    // Latin letters under lyrics in other scripts, for songs whose file has them.
+    romanization: true,
     legibilityBackdrop: false,
     fullscreenLyricsGradient: true,
     // Bigger cover, wider controls and heavier buttons in fullscreen. ON by default.
@@ -578,6 +580,7 @@
 
   function applySettings(next) {
     const prevAutoTranslate = currentSettings.autoTranslate;
+    const prevRomanization = currentSettings.romanization;
     const prevSize = currentSettings.size;
     const previousGlobalOffset = currentSettings.globalOffsetMs;
     // Only merge a plain object. `Object.assign` will happily spread a string
@@ -609,6 +612,10 @@
     currentSettings.autoTranslate = booleanValue(
       currentSettings.autoTranslate,
       DEFAULT_SETTINGS.autoTranslate
+    );
+    currentSettings.romanization = booleanValue(
+      currentSettings.romanization,
+      DEFAULT_SETTINGS.romanization
     );
     // Turning translation off must release the translator and the chip now,
     // not on the next track: the language pack is the largest thing this add-on
@@ -786,11 +793,14 @@
     // each frame, which is what covers the reflow actually landing a frame
     // after the custom property is set.
     if (prevSize !== currentSettings.size && !braccatoOwnsTrack()) recentreActiveLine();
-    // Translation slots are per line, so turning it on or off has to rebuild the
+    // Translations and romanizations are per line, so turning one on or off has to rebuild the
     // current lines rather than wait for the next song.
     const offerTranslation = autoTranslateOfferAgain(finite(currentSettings.translateSetupAt, 0));
-    if ((offerTranslation || prevAutoTranslate !== currentSettings.autoTranslate) && lastRendererContent) {
+    const secondRowsChanged = prevAutoTranslate !== currentSettings.autoTranslate ||
+      prevRomanization !== currentSettings.romanization;
+    if ((offerTranslation || secondRowsChanged) && lastRendererContent) {
       buildRendererLines(lastRendererContent);
+      if (secondRowsChanged) amllSyncLyrics(lastRendererContent);
     }
     // The renderer choice (the mode itself, or WHICH KIND of track it draws)
     // changes how the gradient is driven and which spline set is installed, and

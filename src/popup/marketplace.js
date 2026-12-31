@@ -446,7 +446,7 @@ const settingsLayout = {
       "braccatoGlow",
       "amllFitWaves",
     ],
-    "Text & readability": ["size", "legibilityBackdrop", "fadePreviousLines", "autoTranslate", "translateSetupAt"],
+    "Text & readability": ["size", "legibilityBackdrop", "fadePreviousLines", "autoTranslate", "translateSetupAt", "romanization"],
     Fullscreen: ["fullscreenWide", "fullscreenLyricsGradient", "fullscreenInPage"],
     Scrolling: ["smoothScrolling", "scrollLeadEnabled", "scrollLeadMs"],
   },
