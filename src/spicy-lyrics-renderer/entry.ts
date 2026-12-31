@@ -57,7 +57,6 @@ let manualScrollActive = false;
 const ACTIVE_LINE_LIFT = 0.14;
 const ACTIVE_LINE_LIFT_MAX_PX = 96;
 const DEPTH_BLUR_MAX_PX = 5;
-const DEPTH_BLUR_RANGE = 7;
 // Aurora's 130% default is calibrated for the stock renderers. Spicy's own
 // native size is already larger in this panel, so map 130% to 100% here.
 const SPICY_LYRICS_SIZE_BASE = 1.3;
@@ -371,7 +370,8 @@ const applyDepthBlur = (lines, active: number, animate: boolean) => {
 		const anchor = isBackground && leadIndex >= 0 ? leadIndex : i;
 		const inFocus = i === active || screening || leadActive || musical;
 		const distance = Math.abs(anchor - depthAnchorIndex);
-		const blur = inFocus || distance > DEPTH_BLUR_RANGE
+		// No distance limit: small text or a tall window shows many more lines.
+		const blur = inFocus
 			? 0
 			: Math.min(DEPTH_BLUR_MAX_PX, 1 + distance);
 		const value = blur > 0 ? `blur(${blur}px)` : "none";
@@ -383,7 +383,7 @@ const applyDepthBlur = (lines, active: number, animate: boolean) => {
 		if (blurChanged || !animate) {
 			// Interpolate focus changes only. Re-ranking nearby rows as the
 			// lyric stack scrolls can otherwise animate several filters at once.
-			el.classList.toggle("spicy-depth-transition", animate && distance <= DEPTH_BLUR_RANGE && wasInFocus !== inFocus);
+			el.classList.toggle("spicy-depth-transition", animate && wasInFocus !== inFocus);
 			if (blurChanged) el.style.filter = value;
 		}
 	}

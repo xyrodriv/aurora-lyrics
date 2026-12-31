@@ -3432,7 +3432,6 @@
   var ACTIVE_LINE_LIFT = 0.14;
   var ACTIVE_LINE_LIFT_MAX_PX = 96;
   var DEPTH_BLUR_MAX_PX = 5;
-  var DEPTH_BLUR_RANGE = 7;
   var SPICY_LYRICS_SIZE_BASE = 1.3;
   var SMOOTH_SCROLL_FREQUENCY = 1;
   var SMOOTH_SCROLL_DAMPING = 1;
@@ -3685,14 +3684,14 @@
       const anchor = isBackground && leadIndex >= 0 ? leadIndex : i;
       const inFocus = i === active || screening || leadActive || musical;
       const distance = Math.abs(anchor - depthAnchorIndex);
-      const blur = inFocus || distance > DEPTH_BLUR_RANGE ? 0 : Math.min(DEPTH_BLUR_MAX_PX, 1 + distance);
+      const blur = inFocus ? 0 : Math.min(DEPTH_BLUR_MAX_PX, 1 + distance);
       const value = blur > 0 ? `blur(${blur}px)` : "none";
       const wasInFocus = depthFocusedLines.has(el);
       if (inFocus) depthFocusedLines.add(el);
       else depthFocusedLines.delete(el);
       const blurChanged = el.style.filter !== value;
       if (blurChanged || !animate) {
-        el.classList.toggle("spicy-depth-transition", animate && distance <= DEPTH_BLUR_RANGE && wasInFocus !== inFocus);
+        el.classList.toggle("spicy-depth-transition", animate && wasInFocus !== inFocus);
         if (blurChanged) el.style.filter = value;
       }
     }

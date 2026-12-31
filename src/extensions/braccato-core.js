@@ -709,7 +709,7 @@ function auroraMarkSung(line,sung){if(line.auroraSung===sung)return;line.auroraS
 // Lines being sung are 0; the engine selects a line 2 s early, so that flag cannot be used.
 // Lines too far away to be on screen are 0 as well, so they cost nothing.
 // Only a line that starts or stops being sung fades its blur: fading every line at once drops frames.
-function auroraMarkDepth(lines,anchor){for(let i=0;i<lines.length;i++){let line=lines[i],away=Math.abs(i-anchor),depth=line.auroraFocus||away>7?0:Math.min(5,1+away);if(line.auroraDepth===depth)continue;line.lyricElement.classList.toggle("aurora-refocus",!depth!==!line.auroraDepth&&away<=7);line.auroraDepth=depth;line.lyricElement.dataset.auroraDepth=depth}}
+function auroraMarkDepth(lines,anchor){for(let i=0;i<lines.length;i++){let line=lines[i],away=Math.abs(i-anchor),depth=line.auroraFocus?0:Math.min(5,1+away);if(line.auroraDepth===depth)continue;line.lyricElement.classList.toggle("aurora-refocus",!depth!==!line.auroraDepth&&away<=7);line.auroraDepth=depth;line.lyricElement.dataset.auroraDepth=depth}}
 // Aurora: YouTube Music replaces the Web Animations API with a polyfill that has no
 // getComputedTiming() or getKeyframes(), so use the browser's own version saved at document_start.
 function auroraAnimate(element,keyframes,options){return(globalThis[Symbol.for("aurora-lyrics.native-element-animate")]??element.animate).call(element,keyframes,options)}
