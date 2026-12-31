@@ -2178,6 +2178,7 @@
     // every settings pass rather than on the next lyric payload.
     syncBraccatoPanelFlags();
     amllSyncWaveSetting();
+    amllSyncHideSung();
     amllSyncTextSize();
     if (lineScrollEl) {
       lineScrollEl.style.setProperty("--ym-sl-lyrics-scale", String(currentSettings.size));
@@ -26793,6 +26794,10 @@
   function amllSyncWaveSetting() {
     try { amllPlayer?.setFitWordEffects(currentSettings.amllFitWaves === true); } catch (e) {}
   }
+  function amllSyncHideSung(player = amllPlayer) {
+    const hide = currentSettings.fadePreviousLines === true;
+    if (player && player.hidePassedLines !== hide) player.setHidePassedLines(hide);
+  }
   // The host sits beside the built-in line list, so it cannot inherit that
   // list's size variable. The default slider value keeps AMLL's own text size.
   let amllTextScale = 1;
@@ -27688,6 +27693,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       const player = new mod.LyricPlayer();
       player.setNativeLineMotion(fsActive);
       player.setFitWordEffects(currentSettings.amllFitWaves === true);
+      amllSyncHideSung(player);
       player.setWordFadeWidth(0.5);          // Apple Music for iPad karaoke width
       // A little below AMLL's own 0.35 default; Lyrics Only sits lower still.
       player.setAlignPosition(alignPosition);
@@ -29316,6 +29322,11 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
     // it. Edit the setting to hide the glow, not this CSS.
     const GLOW_FLAG_CSS =
       "#ym-sl-panel.ym-sl-no-glow .blyrics-sweep-glow{display:none}";
+    // The panel carries ym-sl-hide-sung when "Fade away previous lines" is on. The
+    // engine marks finished lines, and they return while the reader is scrolling.
+    const HIDE_SUNG_CSS =
+      "#ym-sl-panel.ym-sl-hide-sung .blyrics--line{transition:opacity .4s}" +
+      "#ym-sl-panel.ym-sl-hide-sung .blyrics-container:not(.blyrics-user-scrolling) .aurora-sung{opacity:0}";
     // The name dims and lights with its line. It takes the line's text color, so
     // a line that is not being sung keeps the engine's own dim level.
     const SINGER_CSS =
@@ -29323,7 +29334,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       "#ym-sl-panel .blyrics--line.blyrics--active > .line-singer{color:rgb(255 255 255/.78)}" +
       "#ym-sl-panel .blyrics--line > .line-singer > span{display:block}" +
       "#ym-sl-panel .blyrics--line > .line-singer > .line-singer-real{font-size:.72em;font-weight:600;opacity:.8}";
-    return scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + SINGER_CSS;
+    return scoped + "\n" + HALO_IDLE_CSS + "\n" + HIGHLIGHT_IDLE_CSS + "\n" + GLOW_FLAG_CSS + "\n" + HIDE_SUNG_CSS + "\n" + SINGER_CSS;
   }
 
   function braccatoOwnsTrack() {
@@ -29705,6 +29716,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
   function syncBraccatoPanelFlags() {
     if (!panelEl) return;
     panelEl.classList.toggle("ym-sl-no-glow", currentSettings.braccatoGlow !== true);
+    panelEl.classList.toggle("ym-sl-hide-sung", currentSettings.fadePreviousLines === true);
   }
 
   function braccatoApplyContent(content) {

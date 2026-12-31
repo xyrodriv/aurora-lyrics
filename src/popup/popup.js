@@ -5,7 +5,7 @@
 import { AuroraSky } from "../extensions/aurora-sky.js";
 import { Kawarp } from "../extensions/kawarp-core.js";
 import { cancelFullFrame, fullFrame, pace, setPace } from "./frame-pace.js";
-import { holdSong, showStyle } from "./welcome-stage.js";
+import { hideSungLines, holdSong, showStyle } from "./welcome-stage.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -387,7 +387,7 @@ const WORDS = {
   size: { label: "Size" },
   braccatoLetterWave: { note: "Letters move up and down as they are sung." },
   amllFitWaves: { label: "Faster word waves", note: "Long words finish on time." },
-  fadePreviousLines: { label: "Hide lines after they are sung", note: "", visibleWhen: { key: "wordRenderer", value: "spicy" } },
+  fadePreviousLines: { label: "Hide lines after they are sung" },
   legibilityBackdrop: { label: "Darker behind the lyrics", note: "Easier to read on bright covers." },
   autoTranslate: { label: "Translate to English", note: "Adds English under songs in other languages." },
   translateSetupAt: { label: "Translations not showing?" },
@@ -694,7 +694,7 @@ function showLook() {
   preview.classList.toggle("no-glow", !lyrics.braccatoGlow);
   if (shownStyle === "braccato") import("../extensions/braccato-core.js").then(({ setThemeSettings }) =>
     setThemeSettings?.(new Map([["blyrics-letter-wave", String(lyrics.braccatoLetterWave)]])));
-  $("iframe", stage)?.contentWindow.postMessage({ type: "aurora-spicy:settings", fadePreviousLines: lyrics.fadePreviousLines }, location.origin);
+  hideSungLines(lyrics.fadePreviousLines);
   if (engines.kawarp) for (const key of ["warpIntensity", "blurPasses", "brightness", "saturation", "contrast", "dithering"]) engines.kawarp[key] = look[key];
   engines.sky?.setOptions({
     speed: look.skySpeed, wave: look.skyWave, softness: look.skySoftness, brightness: look.skyBrightness,

@@ -75,6 +75,7 @@ async function spicy(host) {
     },
   });
   return {
+    hideSung: (hide) => post({ type: "aurora-spicy:settings", fadePreviousLines: hide }),
     tick: (time) => post({ type: "aurora-spicy:time", positionMs: time * 1000 }),
     destroy: () => frame.remove(),
   };
@@ -124,6 +125,7 @@ async function amll(host) {
   player.resume();
   let last = performance.now();
   return {
+    hideSung: (hide) => player.setHidePassedLines(hide),
     tick(now, jumped) {
       const stamp = performance.now();
       player.setCurrentTime(now * 1000, jumped);
@@ -175,6 +177,7 @@ async function braccato(host) {
     })),
   })), { songKey: "welcome", noLyrics: false, songwriters: [], mount });
   return {
+    hideSung: (hide) => scroller.classList.toggle("wl-hide-sung", hide),
     // The trims cancel the engine's built-in lead, as the extension does.
     tick: (time) => renderer.tick(time, {
       isPlaying: heldAt === null,
@@ -199,6 +202,7 @@ const ENGINES = { spicy, amll, braccato };
 let startedAt = performance.now() - SONG_START * 1000;
 let heldAt = null;
 let offset = 0;
+let hideSung = null;
 let onFrame = null;
 let lastTime = 0;
 let frame = 0;
@@ -227,6 +231,12 @@ export function holdSong(hold) {
 
 export function setOffset(ms) {
   offset = ms / 1000;
+}
+
+/** Whether finished lines fade away. Until this is called, each style decides. */
+export function hideSungLines(hide) {
+  hideSung = hide;
+  current?.engine.hideSung(hide);
 }
 
 /** Calls back with the song's time on every frame. */
@@ -273,6 +283,7 @@ export async function showStyle(stage, style) {
   }
   const previous = current;
   current = { engine, host };
+  if (hideSung !== null) engine.hideSung(hideSung);
   engine.tick(clock(), true);
   playStage();
   requestAnimationFrame(() => host.classList.add("shown"));

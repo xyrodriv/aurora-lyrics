@@ -169,7 +169,7 @@ const AVAILABLE = [
       // Music and Spicy Lyrics do. Off leaves finished lines dim but in place.
       // Spicy's version is fullscreen-only, while Aurora can apply it in the
       // panel too because the setting belongs to the lyrics.
-      { key: "fadePreviousLines", label: "Fade away previous lines", note: "Spicy Lyrics renderer", type: "toggle", default: false },
+      { key: "fadePreviousLines", label: "Fade away previous lines", type: "toggle", default: false },
       { key: "fullscreenWide", label: "Wider fullscreen", note: "Bigger cover art, longer controls and thicker buttons.", type: "toggle", default: true },
       { key: "fullscreenLyricsGradient", label: "Fullscreen lyrics gradient", note: "Dims the backdrop for easier reading.", type: "toggle", default: true },
       // In-page fullscreen: the overlay stays inside the tab,

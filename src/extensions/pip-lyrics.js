@@ -901,6 +901,7 @@
     const player = new mod.LyricPlayer();
     player.setNativeLineMotion(false);
     player.setFitWordEffects(bridge.settings().fitWordEffects);
+    player.setHidePassedLines(bridge.settings().fadePreviousLines);
     player.setWordFadeWidth(0.5);
     player.setAlignPosition(align);
     player.setOverscanPx(150);
@@ -973,6 +974,7 @@
       settings() {
         const next = bridge.settings();
         player.setFitWordEffects(next.fitWordEffects);
+        player.setHidePassedLines(next.fadePreviousLines);
         if (next.textScale === textScale) return;
         const ratio = next.textScale / textScale;
         textScale = next.textScale;
@@ -1029,6 +1031,7 @@
     const fill = () => {
       const settings = bridge.settings();
       panel.classList.toggle("ym-sl-no-glow", !settings.glow);
+      panel.classList.toggle("ym-sl-hide-sung", settings.fadePreviousLines);
       scroller.style.setProperty("--ym-sl-lyrics-scale", String(settings.size));
       // Read when a line is built, so this has to come before setLyrics.
       mod.setThemeSettings?.(new Map([["blyrics-letter-wave", String(settings.letterWave)]]));
@@ -1082,6 +1085,7 @@
           return;
         }
         panel.classList.toggle("ym-sl-no-glow", !settings.glow);
+        panel.classList.toggle("ym-sl-hide-sung", settings.fadePreviousLines);
         scroller.style.setProperty("--ym-sl-lyrics-scale", String(settings.size));
         renderer.relayout();
       },

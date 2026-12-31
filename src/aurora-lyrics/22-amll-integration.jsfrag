@@ -179,6 +179,10 @@
   function amllSyncWaveSetting() {
     try { amllPlayer?.setFitWordEffects(currentSettings.amllFitWaves === true); } catch (e) {}
   }
+  function amllSyncHideSung(player = amllPlayer) {
+    const hide = currentSettings.fadePreviousLines === true;
+    if (player && player.hidePassedLines !== hide) player.setHidePassedLines(hide);
+  }
   // The host sits beside the built-in line list, so it cannot inherit that
   // list's size variable. The default slider value keeps AMLL's own text size.
   let amllTextScale = 1;
@@ -1074,6 +1078,7 @@ body.amll-active .ym-sl-fs-overlay .ym-sl-fs-lyrics {
       const player = new mod.LyricPlayer();
       player.setNativeLineMotion(fsActive);
       player.setFitWordEffects(currentSettings.amllFitWaves === true);
+      amllSyncHideSung(player);
       player.setWordFadeWidth(0.5);          // Apple Music for iPad karaoke width
       // A little below AMLL's own 0.35 default; Lyrics Only sits lower still.
       player.setAlignPosition(alignPosition);

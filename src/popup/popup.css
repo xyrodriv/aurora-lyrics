@@ -65,6 +65,8 @@ h1 { flex: 1; color: var(--ink); font-size: 18px; font-weight: 800; letter-spaci
 .wl-braccato { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; container-type: size; }
 .wl-braccato-lines { padding: 14cqh 14px 60cqh; font-size: var(--lyric-size); --blyrics-font-family: "SpicyLyrics"; --blyrics-font-size: var(--lyric-size); --blyrics-font-weight: 700; --blyrics-line-height: 1.25; --blyrics-padding: .5rem; --blyrics-active-scale: 1; --blyrics-scale: .95; --blyrics-target-scroll-pos-ratio: .37; }
 .wl-braccato .blyrics--line { content-visibility: visible !important; }
+.wl-hide-sung .blyrics--line { transition: opacity .4s; }
+.wl-hide-sung .aurora-sung { opacity: 0; }
 
 .song { position: absolute; inset: auto 12px 11px; display: flex; align-items: center; gap: 4px; opacity: 0; visibility: hidden; }
 .song.shown { opacity: 1; visibility: visible; }

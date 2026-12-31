@@ -4903,7 +4903,9 @@ var LyricPlayerBase = class extends EventTarget {
   */
   resolveOpacity(index, isInViewport, snapshot) {
     if (!isInViewport) return 0;
-    if (this.hidePassedLines && this.isPlaying && index < this.visualFrame.passedBoundary) return 1e-4;
+    // Aurora: sung lines stay hidden through a pause. They return while the reader
+    // scrolls, and at the end of the song, when there is no next line to show.
+    if (this.hidePassedLines && !this.scrollState.isAutoAlignSuspended && !snapshot.isEndOfSong && index < this.visualFrame.passedBoundary) return 1e-4;
     if (snapshot.highlightedGroups.has(index)) return 0.85;
     return this.isNonDynamic ? 0.2 : 1;
   }
