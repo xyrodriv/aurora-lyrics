@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "1.17.1",
+      "date": "2027-01-01",
+      "title": "Translation fix",
+      "features": [],
+      "improvements": [],
+      "fixes": [
+        "Fixed translations inside some lyrics showing up as part of the song and getting cut off."
+      ]
+    },
+    {
       "version": "1.17.0",
       "date": "2026-12-31",
       "title": "Join the comments",
