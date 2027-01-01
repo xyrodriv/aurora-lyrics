@@ -326,15 +326,46 @@
 
   // The lyrics written in Latin letters. Other scripts (kana for Japanese) are
   // skipped.
+  const isLatinLang = (lang) => !lang || /-latn\b/i.test(lang);
+  const isEnglishLang = (lang) => /^en\b/i.test(lang);
+
   function parseRomanizations(xml) {
-    return parseHeadLines(xml, "transliteration", (lang) => !lang || /-latn\b/i.test(lang),
+    return parseHeadLines(xml, "transliteration", isLatinLang,
       (text, nodes, body) => parseRomanizedVoice(nodes, body, text),
       (text, node, body) => parseRomanizedVoice(node.children, body, text, { stripParentheses: true }));
   }
 
   // The English translation somebody wrote into the file.
   function parseTranslations(xml) {
-    return parseHeadLines(xml, "translation", (lang) => /^en\b/i.test(lang), (text) => text, (text) => text);
+    return parseHeadLines(xml, "translation", isEnglishLang, (text) => text, (text) => text);
+  }
+
+  // AMLL files write other versions of a line inside the line itself, as
+  // <span ttm:role="x-translation" xml:lang="es">, in the lead and in each
+  // backing vocal. They are not sung, so they come out of the body in every
+  // language. The ones we can show are returned in parseHeadLines' shape.
+  function takeInlineVersions(body) {
+    const roleOf = (node) => node.attrs["ttm:role"] || "";
+    const isVersion = (node) => /^x-(translation|roman)/.test(roleOf(node));
+    const lead = parseSpanTree(body);
+    const voices = [lead, ...lead.filter((node) => roleOf(node) === "x-bg").map((node) => node.children)];
+    const versions = voices.flatMap((nodes) => nodes.filter(isVersion));
+    if (!versions.length) return { body, romanization: null, translation: null };
+    const read = (role, wantsLang) => {
+      const [first, ...background] = voices.map((nodes, index) => {
+        const node = nodes.find((item) => roleOf(item).startsWith(role) && wantsLang(item.attrs["xml:lang"] || ""));
+        const text = node ? node.text : "";
+        return index ? text.replace(/[()\uff08\uff09]/g, "").trim() : text;
+      });
+      return { lead: first, background };
+    };
+    const romanized = read("x-roman", isLatinLang);
+    const voice = (text) => text ? { text, words: [] } : null;
+    return {
+      body: leadBodyWithoutBackground(body, versions),
+      romanization: { lead: voice(romanized.lead), background: romanized.background.map(voice) },
+      translation: read("x-translation", isEnglishLang),
+    };
   }
 
   // Returns the compact TTML form used by the YTMod adapter.
@@ -386,7 +417,9 @@
       primaryAgent = firstAgented ? firstAgented.agent : "";
     }
 
-    for (const { lineAttrs, body, agent } of rawLines) {
+    for (const { lineAttrs, body: rawBody, agent } of rawLines) {
+      const inline = takeInlineVersions(rawBody);
+      const body = inline.body;
       const lineBeginAttr = lineAttrs.begin || lineAttrs["ttm:begin"] || "";
       const lineEndAttr = lineAttrs.end || lineAttrs["ttm:end"] || "";
       const lineDurAttr = lineAttrs.dur || lineAttrs["ttm:dur"] || "";
@@ -420,8 +453,8 @@
       // parseSpicyLyrics below emits exactly this shape (`<span
       // ttm:role="x-bg">` with the timing only on the child spans), so the
       // parser must never rely on the wrapper's timing.
-      const romanization = romanizations.get(lineAttrs["itunes:key"]);
-      const translation = translations.get(lineAttrs["itunes:key"]);
+      const romanization = romanizations.get(lineAttrs["itunes:key"]) || inline.romanization;
+      const translation = translations.get(lineAttrs["itunes:key"]) || inline.translation;
       const background = backgroundNodes
         .map((node, nodeIndex) => {
           const rawBegin = node.attrs.begin || node.attrs["ttm:begin"];
